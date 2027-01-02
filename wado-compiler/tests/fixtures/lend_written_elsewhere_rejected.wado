@@ -56,6 +56,26 @@ test "what is lent is written elsewhere" {
     // So is a handler, once every one of its `with` is evaluated.
     install(&COUNT);
     install_then(&COUNT);
+    // A projection is lent the whole collection, so no two elements are apart.
+    let list = Shared::new([1, 2] as List<i32>);
+    swap(&mut list.value[0], &mut list.value[1]);
+    swap(&mut ITEMS[0], &mut ITEMS[0]);
+    // A path that panics is none that returns.
+    read_checked(&ORIGIN, 1);
+    // A closure is a function too.
+    let shift = |by: Shared<Point>| { ORIGIN.x += by.value.x; c.value.x = 0; by.value.y = 0; };
+    if let Point { x, .. } = &ORIGIN { shift(c); assert x == 1; }
+    let d = Shared::new(Point { x: 1, y: 2 });
+    match &c.value { p => { shift(d); assert p.x == 1; } }
+    match &d.value { p => { shift(d); assert p.y == 1; } }
+}
+
+fn swap(a: &mut i32, b: &mut i32) { [a, b] = [b, a]; }
+
+fn read_checked(p: &Point, n: i32) -> i32 {
+    if n < 0 { panic("negative"); }
+    ORIGIN.x = n;
+    return p.x;
 }
 
 interface Ping { fn ping() -> i32; }
@@ -99,6 +119,12 @@ __DATA__
     ":53:57: analysis error: `ORIGIN` is written while `&ORIGIN` is lent, until the arm ends",
     ":55:5: analysis error: this call is lent `&c.value`, and writes there by another route",
     ":57:5: analysis error: this call is lent `&COUNT`, and writes there by another route",
-    ":58:5: analysis error: this call is lent `&COUNT`, and writes there by another route"
+    ":58:5: analysis error: this call is lent `&COUNT`, and writes there by another route",
+    ":61:35: analysis error: `&mut list.value[0]` and `&mut list.value[1]` are of one place, and this call holds both at once",
+    ":62:30: analysis error: `&mut ITEMS[0]` and `&mut ITEMS[0]` are of one place, and this call holds both at once",
+    ":64:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":67:40: analysis error: this call writes what `&ORIGIN` lends, until the arm ends",
+    ":69:29: analysis error: this call writes what `&c.value` lends, until the arm ends",
+    ":70:29: analysis error: this call writes what `&d.value` lends, until the arm ends"
   ]
 }

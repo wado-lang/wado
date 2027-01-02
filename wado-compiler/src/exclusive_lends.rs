@@ -37,7 +37,6 @@ pub(crate) fn exclusive_lend_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
             guarded: Vec::new(),
             closures: Vec::new(),
             lent_to_closures: IndexMap::default(),
-            bound_closures: IndexMap::default(),
             out: &mut out,
         };
         for item in &module.items {
@@ -66,20 +65,15 @@ struct Use<'a> {
 
 impl Use<'_> {
     /// Whether the two may not start at once.
-    fn conflicts(&self, other: &Self, sem: &Semantics) -> bool {
-        [self.access, other.access].contains(&Access::Write)
-            && if self.place.is_reached_anywhere(sem) {
-                self.place.certainly_overlaps(&other.place)
-            } else {
-                self.place.overlaps(&other.place)
-            }
+    fn conflicts(&self, other: &Self) -> bool {
+        [self.access, other.access].contains(&Access::Write) && self.place.overlaps(&other.place)
     }
 
     /// Whether this may not start while `lent` lasts. A read of what is reached
     /// from anywhere may, since it writes nothing that is lent.
     fn breaks(&self, lent: &Self, sem: &Semantics) -> bool {
         let harmless = self.access == Access::Read && self.place.is_reached_anywhere(sem);
-        !harmless && self.conflicts(lent, sem)
+        !harmless && self.conflicts(lent)
     }
 
     fn spelled(&self) -> String {
@@ -144,16 +138,12 @@ struct Operand<'a> {
 impl<'a> Operand<'a> {
     /// The use of `other` that one of this operand's conflicts with, and that
     /// one.
-    fn conflict<'o>(
-        &'o self,
-        other: &'o Self,
-        sem: &Semantics,
-    ) -> Option<(&'o Use<'a>, &'o Use<'a>)> {
+    fn conflict<'o>(&'o self, other: &'o Self) -> Option<(&'o Use<'a>, &'o Use<'a>)> {
         if self.held == Held::Moved && other.held == Held::Moved {
             return None;
         }
         self.uses.iter().find_map(|used| {
-            let against = (other.uses.iter()).find(|against| used.conflicts(against, sem))?;
+            let against = (other.uses.iter()).find(|against| used.conflicts(against))?;
             Some((against, used))
         })
     }
@@ -179,8 +169,6 @@ struct Checker<'w, 'a> {
     closures: Vec<Frame<'a>>,
     /// By closure literal, the uses it makes of the variables it is lent.
     lent_to_closures: IndexMap<AstId, Vec<Use<'a>>>,
-    /// The literal each variable holding a closure was bound to.
-    bound_closures: IndexMap<AstId, AstId>,
     out: &'w mut Vec<Diagnostic>,
 }
 
@@ -263,16 +251,9 @@ impl<'a> Checker<'_, 'a> {
 
     /// What calling or lending the closure `expr` is, or names, uses.
     fn closure_uses(&self, expr: &Expr) -> &[Use<'a>] {
-        let literal = match moved(expr).unwrap_or(expr) {
-            Expr::Closure(closure) => Some(closure.id),
-            Expr::Ident(ident) => self
-                .sem
-                .referenced_symbol(ident.name_id())
-                .and_then(|variable| self.bound_closures.get(&variable).copied()),
-            _ => None,
-        };
+        let literal = self.writes.closure_at(moved(expr).unwrap_or(expr));
         literal
-            .and_then(|id| self.lent_to_closures.get(&id))
+            .and_then(|closure| self.lent_to_closures.get(&closure.id))
             .map_or(&[], Vec::as_slice)
     }
 
@@ -333,7 +314,7 @@ impl<'a> Checker<'_, 'a> {
         let operands = self.operands(expr);
         for (i, operand) in operands.iter().enumerate() {
             let conflict = operands[..i].iter().find_map(|other| {
-                let (against, used) = operand.conflict(other, self.sem)?;
+                let (against, used) = operand.conflict(other)?;
                 Some((other.held.described(against), used))
             });
             if let Some((other, used)) = conflict {
@@ -366,9 +347,8 @@ impl<'a> Checker<'_, 'a> {
             return;
         }
         let written = self.writes.written(expr);
-        let found = lends.find(|(lent, _)| {
-            (written.iter()).any(|written| written.certainly_overlaps(&lent.place))
-        });
+        let found =
+            lends.find(|(lent, _)| (written.iter()).any(|written| written.overlaps(&lent.place)));
         let Some((lent, until)) = found else {
             return;
         };
@@ -410,7 +390,6 @@ impl<'a> Checker<'_, 'a> {
             }
         }
     }
-
 }
 
 impl<'a> Run<'a> for Checker<'_, 'a> {
@@ -498,12 +477,9 @@ impl<'a> Run<'a> for Checker<'_, 'a> {
     }
 
     fn bind(&mut self, pattern: &'a Pattern, value: Option<&'a Expr>) {
-        let bound = bindings(pattern);
-        if let (Some(Expr::Closure(closure)), &[variable]) = (value, &bound[..]) {
-            self.bound_closures.insert(variable, closure.id);
-        }
+        self.writes.bind(pattern, value);
         if let Some(closure) = self.closures.last_mut() {
-            closure.own.extend(bound);
+            closure.own.extend(bindings(pattern));
         }
     }
 

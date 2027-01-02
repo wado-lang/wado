@@ -30,8 +30,6 @@ fn branch(p: &Point, write: bool) -> i32 {
     return p.x;
 }
 
-fn swap(a: &mut i32, b: &mut i32) { [a, b] = [b, a]; }
-
 fn both(a: &mut List<i32>, b: &List<i32>) { a.push(b[0]); }
 
 test "a field apart" {
@@ -67,13 +65,32 @@ test "a cell's holder is assigned" {
     assert n == 3 && c.value.len() == 3;
 }
 
-test "elements of two cells, and two elements of one" {
+test "elements of two cells" {
     let cells = [Shared::new([1] as List<i32>), Shared::new([2] as List<i32>)] as List<Shared<List<i32>>>;
     both(&mut cells[0].value, &cells[1].value);
     assert cells[0].value.len() == 2;
-    let c = Shared::new([1, 2] as List<i32>);
-    swap(&mut c.value[0], &mut c.value[1]);
-    assert c.value[0] == 2;
+}
+
+fn stop(p: &Point) -> i32 {
+    panic("no write follows");
+    ORIGIN.x = 7;
+    return p.x;
+}
+
+#[expect_trap]
+test "a write past a call that never returns" {
+    stop(&ORIGIN);
+}
+
+test "a closure's write that may not run, or reaches another cell" {
+    ORIGIN = Point { x: 1, y: 2 };
+    let c = Shared::new(Point { x: 1, y: 2 });
+    let set = |n: i32, d: Shared<Point>| {
+        if n > 0 { ORIGIN.x = n; }
+        d.value.x = 5;
+    };
+    if let Point { x, .. } = &ORIGIN { set(0, c); assert x == 1; }
+    if let Point { x, .. } = &c.value { set(0, Shared::new(Point { x: 0, y: 0 })); assert x == 5; }
 }
 
 test "a read while lent by `&mut`" {

@@ -123,6 +123,9 @@ pub(super) trait Run<'a>: Sized {
     /// Control may leave the function here, or a labeled block in it.
     fn leave(&mut self) {}
 
+    /// Nothing runs past here, and the function does not return.
+    fn diverge(&mut self) {}
+
     /// `rest` runs while what `hold` is lent stays lent.
     fn hold(&mut self, _hold: Hold<'a>, rest: Rest<'_, Self>) {
         rest(self);
@@ -373,7 +376,7 @@ fn call<'a, R: Run<'a>>(run: &mut R, call: &'a Expr) {
     start_lends(run, &given);
     run.call(call);
     if run.sem().expression_type(call.id()) == Some(TypeTable::NEVER) {
-        run.leave();
+        run.diverge();
     }
 }
 

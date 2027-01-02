@@ -61,14 +61,6 @@ impl Place {
             && self.fields.iter().zip(&other.fields).all(|(a, b)| a == b)
     }
 
-    /// [`Self::overlaps`], whichever element either is in.
-    pub(super) fn certainly_overlaps(&self, other: &Self) -> bool {
-        let within = |part: &Self, whole: &Self| {
-            !part.element || (!whole.element && whole.fields.len() <= part.fields.len())
-        };
-        self.overlaps(other) && within(self, other) && within(other, self)
-    }
-
     /// Whether code that does not name the variable may reach the place.
     pub(super) fn is_reached_anywhere(&self, sem: &Semantics) -> bool {
         self.storage == Storage::Cell || self.is_in_global(sem)
@@ -129,12 +121,18 @@ pub(super) fn named(sem: &Semantics, expr: &Expr) -> Option<Named> {
 /// wherever it is written: nothing replaces the cell in an immutable variable,
 /// and a subscript does not say which element it names.
 pub(super) fn names_one_cell(sem: &Semantics, expr: &Expr, holder: &Place) -> bool {
-    let immutable = match sem.symbol_at(holder.root).map(|symbol| &symbol.kind) {
+    is_immutable(sem, holder.root)
+        && !holder.element
+        && sem.lends(source_place::innermost(expr)) != Some(RefKind::Mut)
+}
+
+/// Whether nothing assigns the variable at `root` anew.
+pub(super) fn is_immutable(sem: &Semantics, root: AstId) -> bool {
+    match sem.symbol_at(root).map(|symbol| &symbol.kind) {
         Some(SymbolKind::Variable(variable)) => !variable.is_mut,
         Some(SymbolKind::Global(global)) => !global.is_mut,
         _ => false,
-    };
-    immutable && !holder.element && sem.lends(source_place::innermost(expr)) != Some(RefKind::Mut)
+    }
 }
 
 /// The field `t[1]` names of a tuple, which is `t.1`.
