@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798895104172,
+  "lastUpdate": 1798896192652,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110805,6 +110805,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/cb6991312310b394eff6eb2038c6702a2408500b"
         },
         "date": 1798895103380,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "819f37370c6dfed95e3387efc19ea254e3370a82",
+          "message": "Merge pull request #3511 from wado-lang/ccr-07f8fec4-kubm6k\n\nrefactor(lean): prove encoded_data_bits with vcgen, stating the bits it returns",
+          "timestamp": "2027-01-02T12:39:14Z",
+          "tree_id": "314cc75ac440c74bbc70fc162e23fd2b85ac9264",
+          "url": "https://github.com/wado-lang/wado/commit/819f37370c6dfed95e3387efc19ea254e3370a82"
+        },
+        "date": 1798896192141,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
