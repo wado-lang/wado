@@ -54,13 +54,13 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#name" = fn(i32);  // TypeId(12)
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#flag" = fn(i32);  // TypeId(13)
 
-type "functype//./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#count" = fn() -> ref "core:prelude/option.wado//Result<u32,u32>";  // TypeId(14)
+type "functype//./cm_import_user_result_error_type.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#name" = fn() -> ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:prelude/string.wado/String>";  // TypeId(15)
+type "functype//./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#count" = fn() -> ref "core:prelude/option.wado//Result<u32,u32>";  // TypeId(15)
 
-type "functype//./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#flag" = fn() -> ref "core:prelude/option.wado//Result<bool,()>";  // TypeId(16)
+type "functype//./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#name" = fn() -> ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:prelude/string.wado/String>";  // TypeId(16)
 
-type "functype//./cm_import_user_result_error_type.wado/$cm_export__run" = fn();  // TypeId(17)
+type "functype//./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#flag" = fn() -> ref "core:prelude/option.wado//Result<bool,()>";  // TypeId(17)
 
 type "functype//core:rt/memory_into_gc_array$dae[at]" = fn(ref Array<u8>, i32, i32);  // TypeId(18)
 
@@ -75,6 +75,13 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:core:builtin::$shared$core:prelude/string.wado//String$0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" {};
 global global:core:builtin::$shared$core:prelude/option.wado//Result<bool,()>$1: ref "core:prelude/option.wado//Result<bool,()>" = struct.new "core:prelude/option.wado//Result<bool,()>" { 1 };
+
+fn "./cm_import_user_result_error_type.wado/$cm_export__run"() {
+    drop("./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#count"());
+    drop("./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#name"());
+    drop("./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#flag"());
+    "wasi/task-return"(0);
+}
 
 fn "./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#count"() with Gfx {
     let $outptr: i32;
@@ -128,13 +135,6 @@ fn "./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#fla
     });
     drop("mem/realloc"($outptr, 2, 1, 0));
     return $result_val;
-}
-
-fn "./cm_import_user_result_error_type.wado/$cm_export__run"() {
-    drop("./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#count"());
-    drop("./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#name"());
-    drop("./cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#flag"());
-    "wasi/task-return"(0);
 }
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {

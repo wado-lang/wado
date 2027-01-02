@@ -14,12 +14,9 @@ runtime="$1"
 target_dir="$2"
 profile="$3"
 
-host="$(rustc -vV | grep '^host: ' | cut -d' ' -f2)"
-# On Linux the runtime targets musl whatever libc the host's toolchain links.
-target="${host/%-gnu/-musl}"
+target="$(tools/release-target.sh)"
 rm -rf "${runtime}"
 mkdir -p "${runtime}"
-rustup target add "${target}"
 
 lib=libwado_runtime.a
 # What the runtime library's build alone needs: exported, it would reach the
@@ -27,8 +24,6 @@ lib=libwado_runtime.a
 runtime_env=WADO_EXE_RUNTIME_BUILD=1
 case "${target}" in
 *-linux-musl)
-    # wasmtime's C code needs no musl toolchain: clang targets musl itself.
-    runtime_env="CC_${target//-/_}=clang"
     self_contained="$(rustc --print sysroot)/lib/rustlib/${target}/lib/self-contained"
     cp "${self_contained}"/{crt1.o,crti.o,crtbegin.o,crtend.o,crtn.o,libc.a,libunwind.a} "${runtime}/"
     ;;

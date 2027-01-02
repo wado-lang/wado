@@ -1,0 +1,135 @@
+//! SP 800-232, in its own order: what it prints an example or a second form of,
+//! and the package against the algorithms as they are printed.
+
+use { Bits, ascon_p, bits_of, bytes_of, concat, decrypt, encrypt, int64, pad, parse, sbox } from "./sp800_232.wado";
+use { AsconAead128Key, IV } from "../../src/lib.wado";
+use { Block, State } from "../../src/state.wado";
+
+fn counting(from: i32, len: i32) -> ByteList {
+    let mut out: ByteList = [];
+    for let i of 0..<len {
+        out.push((from + i) as u8);
+    }
+    return out;
+}
+
+test "2.1 the last block is empty where the length is a multiple" {
+    for let [len, blocks, last] of [
+        [0, 1, 0],
+        [127, 1, 127],
+        [128, 2, 0],
+        [129, 2, 1],
+    ] as List<[i32, i32, i32]> {
+        let parsed = parse(&Bits::filled(len, true), 128);
+        assert parsed.len() == blocks && parsed[blocks - 1].len() == last;
+    }
+}
+
+/// Table 6.
+global SBOX: List<i32> = [
+    0x4, 0xb, 0x1f, 0x14, 0x1a, 0x15, 0x9, 0x2, 0x1b, 0x5, 0x8, 0x12, 0x1d, 0x3, 0x6, 0x1c, 0x1e, 0x13, 0x7, 0xe, 0x0,
+    0xd, 0x11, 0x18, 0x10, 0xc, 0x1, 0x19, 0x16, 0xa, 0xf, 0x17,
+];
+
+// "𝑥 = 1 corresponds to (0, 0, 0, 0, 1)".
+
+test "3.3 equation 7 and Table 6 are one S-box" {
+    for let x of 0..<32 {
+        let y = sbox([x & 16 != 0, x & 8 != 0, x & 4 != 0, x & 2 != 0, x & 1 != 0]);
+        let mut value = 0;
+        for let bit of y {
+            value = value * 2 + bit as i32;
+        }
+        assert value == SBOX[x];
+    }
+}
+
+// Lengths of up to two blocks and a byte, on either side of every boundary.
+
+#[timeout(seconds = 60)]
+test "4.1 the package computes Algorithms 3 and 4" {
+    let key = counting(0, 16);
+    let nonce = counting(16, 16);
+    let [k, n] = [
+        bits_of(&key, 128),
+        bits_of(&nonce, 128),
+    ];
+    let package = AsconAead128Key::from_bytes(&key).unwrap();
+    for let ad_len of 0..=33 {
+        let ad = counting(48, ad_len);
+        let a = bits_of(&ad, ad_len * 8);
+        for let len of 0..=33 {
+            let message = counting(96, len);
+            let p = bits_of(&message, len * 8);
+
+            let [c, t] = encrypt(&k, &n, &a, &p);
+            assert decrypt(&k, &n, &a, &c, &t) == Option::Some(p);
+
+            let [ciphertext, tag] = [
+                bytes_of(&c),
+                bytes_of(&t),
+            ];
+            assert package.encrypt(&nonce, &message, &ad) == [ciphertext, tag];
+            assert package.decrypt_unverified(&nonce, &ciphertext, &ad) == [message, tag];
+        }
+    }
+}
+
+test "A.1 the first byte is the least significant of its word" {
+    let block = Block::read(counting(0, 16).as_byte_slice());
+    assert block.low == 0x0706050403020100 && block.high == 0x0f0e0d0c0b0a0908;
+    assert bits_of(&counting(0, 8), 64) == int64(block.low);
+}
+
+/// Table 11: bytes of 0xFF, and the padded block.
+global PADDED: List<u64> = [
+    0x0000000000000001, 0x00000000000001ff, 0x000000000001ffff, 0x0000000001ffffff, 0x00000001ffffffff,
+    0x000001ffffffffff, 0x0001ffffffffffff, 0x01ffffffffffffff,
+];
+
+test "A.2 padding sets the bit after the last byte" {
+    for let len of 0..<8 {
+        let bytes = ByteList::filled(len, 0xff);
+        assert Block::padded(bytes.as_byte_slice()).low == PADDED[len];
+        assert pad(&bits_of(&bytes, len * 8), 64) == int64(PADDED[len]);
+    }
+}
+
+/// Table 14's initial values of the hash and the two XOFs, and Table 12's states
+/// that 12 rounds give from each.
+global PRECOMPUTED: List<[u64, List<u64>]> = [
+    [
+        0x0000080100cc0002,
+        [0x9b1e5494e934d681, 0x4bc3a01e333751d2, 0xae65396c6b34b81a, 0x3c7fd4a4d56a4db3, 0x1a5c464906c5976d],
+    ],
+    [
+        0x0000080000cc0003,
+        [0xda82ce768d9447eb, 0xcc7ce6c75f1ef969, 0xe7508fd780085631, 0x0ee0ea53416b58cc, 0xe0547524db6f0bde],
+    ],
+    [
+        0x0000080000cc0004,
+        [0x675527c2a0e8de03, 0x43d12d7dc0377bbc, 0xe9901dec426e81b5, 0x2ab14907720780b6, 0x8f3f1d02d432bc46],
+    ],
+];
+
+test "A.3 twelve rounds give the precomputed states" {
+    for let [iv, words] of &PRECOMPUTED {
+        let mut state = State { s0: iv, s1: 0, s2: 0, s3: 0, s4: 0 };
+        state.permute(12);
+        assert [state.s0, state.s1, state.s2, state.s3, state.s4] as List<u64> == words;
+
+        let start = concat([
+            int64(iv),
+            Bits::filled(256, false),
+        ]);
+        let end = concat(words.into_iter().map(|word| int64(word)).collect());
+        assert ascon_p(12, &start) == end;
+    }
+}
+
+// "𝐼𝑉 = 𝑣 ∥ 08 ∥ 𝑎 ∥ 𝑏 ∥ 𝑡 ∥ 𝑟/8 ∥ 016", with Table 13's parameters.
+
+test "B the initial value states the parameters" {
+    let [v, a, b, t, r] = [1, 12, 8, 128, 128] as [u64, u64, u64, u64, u64];
+    assert IV == v | a << 16 | b << 20 | t << 24 | r / 8 << 40;
+}

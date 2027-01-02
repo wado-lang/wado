@@ -53,12 +53,9 @@ Prebuilt binaries are published on
 - macOS (`arm64`) — `tar.gz`
 - Windows (`x86_64`, `aarch64`) — `zip`
 
-HTTPS and TLS need a CPU with these features, in `wado` and in what `wado exe`
-links; without them, the first connection stops the program:
-
-- `x86_64` — AES, PCLMULQDQ, AVX, AVX2, BMI1, BMI2 and ADX, as most CPUs since
-  about 2014 have
-- `aarch64` — NEON, AES, PMULL and SHA-2, which a Raspberry Pi 4 lacks
+The Linux binaries are statically linked and run on any distribution.
+[Toolchain Requirements](./docs/spec-toolchain.md) lists what each platform
+needs, and which CPU features HTTPS does.
 
 Each archive contains the `wado` binary plus `LICENSE` and `README.md`.
 

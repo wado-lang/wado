@@ -78,11 +78,11 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./effects_handler_scope_leaves_out_family_member.wado/describe" = fn(ref extern, ref null "./effects_handler_scope_leaves_out_family_member.wado//$Dispatch_./effects_handler_scope_leaves_out_family_member.wado/EventTarget", ref null "./effects_handler_scope_leaves_out_family_member.wado//$Dispatch_./effects_handler_scope_leaves_out_family_member.wado/Node") -> [ref Array<u8>, i32];  // TypeId(23)
 
-type "functype//./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#tag" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(24)
+type "functype//./effects_handler_scope_leaves_out_family_member.wado/$cm_export__run" = fn();  // TypeId(24)
 
-type "functype//./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#name" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(25)
+type "functype//./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#tag" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(25)
 
-type "functype//./effects_handler_scope_leaves_out_family_member.wado/$cm_export__run" = fn();  // TypeId(26)
+type "functype//./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#name" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(26)
 
 type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(27)
 
@@ -228,40 +228,6 @@ fn "./effects_handler_scope_leaves_out_family_member.wado/describe"(n, $mv$$cont
     return $sroa_out_repr_1091, $sroa_out_used_1092;
 }
 
-fn "./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#tag"(self) with EventTarget {
-    let $str_len: i32;
-    let $outptr: i32;
-    let $str_ptr: i32;
-    let $lifted_string: ref "core:prelude/string.wado//String";
-    let arr_10: ref Array<u8>;
-    "wasi/$test:dom/dom#tag"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    $str_ptr = builtin::load_i32($outptr);
-    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_10(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($outptr + 4)))), $str_ptr, $str_len);
-    $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_10, used: $str_len };
-    if $str_len > 0 {
-        drop("mem/realloc"($str_ptr, $str_len, 1, 0));
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $lifted_string;
-}
-
-fn "./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#name"(self) with Node {
-    let $str_len: i32;
-    let $outptr: i32;
-    let $str_ptr: i32;
-    let $lifted_string: ref "core:prelude/string.wado//String";
-    let arr_10: ref Array<u8>;
-    "wasi/$test:dom/dom#name"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    $str_ptr = builtin::load_i32($outptr);
-    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_10(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($outptr + 4)))), $str_ptr, $str_len);
-    $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_10, used: $str_len };
-    if $str_len > 0 {
-        drop("mem/realloc"($str_ptr, $str_len, 1, 0));
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $lifted_string;
-}
-
 fn "./effects_handler_scope_leaves_out_family_member.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_28: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
@@ -309,6 +275,40 @@ fn "./effects_handler_scope_leaves_out_family_member.wado/$cm_export__run"() {
         unreachable;
     }).repr, $mv_arg_10.used);
     "wasi/task-return"(0);
+}
+
+fn "./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#tag"(self) with EventTarget {
+    let $str_len: i32;
+    let $outptr: i32;
+    let $str_ptr: i32;
+    let $lifted_string: ref "core:prelude/string.wado//String";
+    let arr_10: ref Array<u8>;
+    "wasi/$test:dom/dom#tag"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    $str_ptr = builtin::load_i32($outptr);
+    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_10(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($outptr + 4)))), $str_ptr, $str_len);
+    $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_10, used: $str_len };
+    if $str_len > 0 {
+        drop("mem/realloc"($str_ptr, $str_len, 1, 0));
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $lifted_string;
+}
+
+fn "./effects_handler_scope_leaves_out_family_member.wado/$cm_binding__test:dom/dom#name"(self) with Node {
+    let $str_len: i32;
+    let $outptr: i32;
+    let $str_ptr: i32;
+    let $lifted_string: ref "core:prelude/string.wado//String";
+    let arr_10: ref Array<u8>;
+    "wasi/$test:dom/dom#name"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    $str_ptr = builtin::load_i32($outptr);
+    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_10(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($outptr + 4)))), $str_ptr, $str_len);
+    $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_10, used: $str_len };
+    if $str_len > 0 {
+        drop("mem/realloc"($str_ptr, $str_len, 1, 0));
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $lifted_string;
 }
 
 fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {

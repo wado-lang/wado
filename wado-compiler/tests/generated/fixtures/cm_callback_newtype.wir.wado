@@ -92,11 +92,11 @@ type "functype//wasi/$example:demo/target#listen" = fn(ref extern, i32, ref exte
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
-type "functype//./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, i32, ref extern);  // TypeId(25)
+type "functype//./cm_callback_newtype.wado/$cm_export__run" = fn();  // TypeId(25)
 
-type "functype//./cm_callback_newtype.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(26)
+type "functype//./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, i32, ref extern);  // TypeId(26)
 
-type "functype//./cm_callback_newtype.wado/$cm_export__run" = fn();  // TypeId(27)
+type "functype//./cm_callback_newtype.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(27)
 
 type "functype//./cm_callback_newtype.wado/run$cold0$dae[$context]" = fn(i32);  // TypeId(28)
 
@@ -196,15 +196,6 @@ global global:./cm_callback_newtype.wado::$const_obj_0: ref "core:prelude/string
 global global:./cm_callback_newtype.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 global global:core:builtin::$shared$./cm_callback_newtype.wado//$Context$0: ref "./cm_callback_newtype.wado//$Context" = struct.new "./cm_callback_newtype.wado//$Context" { ./cm_callback_newtype.wado/Target: ref.null none };
 
-fn "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen"(self, phase, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, phase, listener);
-}
-
-fn "./cm_callback_newtype.wado/$cm_callback__call-handle"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_newtype.wado//$Context$0);
-}
-
 fn "./cm_callback_newtype.wado/$cm_export__run"() {
     let events: ref "core:prelude//$Cell<i32>";
     let listener_14: ref "canonical//CanonicalClosure_0";
@@ -231,6 +222,15 @@ fn "./cm_callback_newtype.wado/$cm_export__run"() {
         "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen"(target, 0, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_newtype.wado//$Closure_4@run" { $capture_0: events }, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_2" }));
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen"(self, phase, listener) with Target {
+    "wasi/$example:demo/target#listen"(self, phase, listener);
+}
+
+fn "./cm_callback_newtype.wado/$cm_callback__call-handle"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_newtype.wado//$Context$0);
 }
 
 fn "./cm_callback_newtype.wado/run$cold0$dae[$context]"($v_0) with Target {

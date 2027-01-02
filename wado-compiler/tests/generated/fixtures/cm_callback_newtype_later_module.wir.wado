@@ -82,9 +82,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(20)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
-type "functype//./cm_callback_newtype_later_module.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(22)
+type "functype//./cm_callback_newtype_later_module.wado/$cm_export__$test_0_a_callback_newtype_from_another_module_crosses_as_a_callback" = fn();  // TypeId(22)
 
-type "functype//./cm_callback_newtype_later_module.wado/$cm_export__$test_0_a_callback_newtype_from_another_module_crosses_as_a_callback" = fn();  // TypeId(23)
+type "functype//./cm_callback_newtype_later_module.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(23)
 
 type "functype//./cm_callback_newtype_later_module.wado/$test_0_a_callback_newtype_from_another_module_crosses_as_a_callback$cold0$dae[$context]" = fn(i32);  // TypeId(24)
 
@@ -183,11 +183,6 @@ global global:./cm_callback_newtype_later_module.wado::$const_obj_0: ref "core:p
 global global:./cm_callback_newtype_later_module.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 global global:core:builtin::$shared$./cm_callback_newtype_later_module.wado//$Context$0: ref "./cm_callback_newtype_later_module.wado//$Context" = struct.new "./cm_callback_newtype_later_module.wado//$Context" { ./sub/cm_callback_newtype_later_module_target.wado/Target: ref.null none };
 
-fn "./cm_callback_newtype_later_module.wado/$cm_callback__call-handle"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_newtype_later_module.wado//$Context$0);
-}
-
 fn "./cm_callback_newtype_later_module.wado/$cm_export__$test_0_a_callback_newtype_from_another_module_crosses_as_a_callback"() {
     let events: ref "core:prelude//$Cell<i32>";
     let $v_0: i32;
@@ -202,6 +197,11 @@ fn "./cm_callback_newtype_later_module.wado/$cm_export__$test_0_a_callback_newty
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_callback_newtype_later_module.wado/$cm_callback__call-handle"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_newtype_later_module.wado//$Context$0);
 }
 
 fn "./cm_callback_newtype_later_module.wado/$test_0_a_callback_newtype_from_another_module_crosses_as_a_callback$cold0$dae[$context]"($v_0) {

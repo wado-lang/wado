@@ -31,17 +31,17 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./cm_component_import_resource_pure.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#drops" = fn() -> u32;  // TypeId(13)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(14)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(14)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(15)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(15)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(16)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(16)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(17)
+type "functype//core:rt/unreachable" = fn();  // TypeId(17)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(18)
+type "functype//./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#drops" = fn() -> u32;  // TypeId(18)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(19)
 
@@ -146,22 +146,6 @@ fn "./cm_component_import_resource_pure.wado/$cm_export__run"() {
     "wasi/stream-drop-writable"($drop_spill_4);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(x);
     "wasi/task-return"(0);
-}
-
-fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#[constructor]counter"(start) with Counters::Counter {
-    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#[constructor]counter"(start);
-}
-
-fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#[static]counter.from"(start) with Counters::Counter {
-    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#[static]counter.from"(start);
-}
-
-fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#[method]counter.get"(self) with Counters::Counter {
-    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#[method]counter.get"(self);
-}
-
-fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#drops"() with Counters {
-    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#drops"();
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -292,6 +276,22 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#[constructor]counter"(start) with Counters::Counter {
+    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#[constructor]counter"(start);
+}
+
+fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#[static]counter.from"(start) with Counters::Counter {
+    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#[static]counter.from"(start);
+}
+
+fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#[method]counter.get"(self) with Counters::Counter {
+    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#[method]counter.get"(self);
+}
+
+fn "./sub/wasm_import_cm_resource.wat/$cm_binding__wado:test-dependency42bd2febd037f905/counters@0.1.0#drops"() with Counters {
+    return "wasi/$wado:test-dependency42bd2febd037f905/counters@0.1.0#drops"();
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

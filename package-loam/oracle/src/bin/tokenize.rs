@@ -6,6 +6,7 @@
 use loam_oracle::greedy::example;
 use loam_oracle::tokenized;
 
+#[allow(clippy::too_many_lines, reason = "a table of texts")]
 fn main() {
     let name = std::env::args().nth(1).expect("usage: tokenize <example>");
     let dir = example(&name);
@@ -91,7 +92,8 @@ fn main() {
                 "日本語のテキスト、カ\u{3099}タカナ。",
                 "emoji 😀👍🏽 👨\u{200d}👩\u{200d}👧 done",
                 "rare 𝔘𝔫𝔦𝔠𝔬𝔡𝔢 and \u{1} control",
-                "<|im_start|>user\nWhat is the capital of France?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+                "<|im_start|>user\nWhat is the capital of France?<|im_end|>\n<|im_start|>assistant\n",
+                "<think>\n\n</think>\n\nParis.<|im_end|>",
             ],
         ),
         "gpt2-124m" => (

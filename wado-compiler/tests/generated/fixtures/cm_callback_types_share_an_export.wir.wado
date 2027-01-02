@@ -71,13 +71,13 @@ type "functype//wasi/$example:demo/target#listen" = fn(ref extern, ref extern); 
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
-type "functype//./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#idle" = fn(ref extern, ref extern, ref "./cm_callback_types_share_an_export.wado//$Context");  // TypeId(23)
+type "functype//./cm_callback_types_share_an_export.wado/$cm_export__run" = fn();  // TypeId(23)
 
-type "functype//./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern, ref "./cm_callback_types_share_an_export.wado//$Context");  // TypeId(24)
+type "functype//./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#idle" = fn(ref extern, ref extern, ref "./cm_callback_types_share_an_export.wado//$Context");  // TypeId(24)
 
-type "functype//./cm_callback_types_share_an_export.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(25)
+type "functype//./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern, ref "./cm_callback_types_share_an_export.wado//$Context");  // TypeId(25)
 
-type "functype//./cm_callback_types_share_an_export.wado/$cm_export__run" = fn();  // TypeId(26)
+type "functype//./cm_callback_types_share_an_export.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(26)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(27)
 
@@ -161,10 +161,23 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global mut global:./cm_callback_types_share_an_export.wado::$web_call: ref null "./cm_callback_types_share_an_export.wado//$Context" = ref.null none;
 global global:./cm_callback_types_share_an_export.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 global global:./cm_callback_types_share_an_export.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(99, 104, 101, 101, 114, 102, 117, 108);
-global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Context$0: ref "./cm_callback_types_share_an_export.wado//$Context" = struct.new "./cm_callback_types_share_an_export.wado//$Context" { ./cm_callback_types_share_an_export.wado/Mood: ref.null none };
-global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//Cheerful$1: ref "./cm_callback_types_share_an_export.wado//Cheerful" = struct.new "./cm_callback_types_share_an_export.wado//Cheerful" {};
-global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_1@run$2: ref "./cm_callback_types_share_an_export.wado//$Closure_1@run" = struct.new "./cm_callback_types_share_an_export.wado//$Closure_1@run" {};
-global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_2@run$3: ref "./cm_callback_types_share_an_export.wado//$Closure_2@run" = struct.new "./cm_callback_types_share_an_export.wado//$Closure_2@run" {};
+global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//Cheerful$0: ref "./cm_callback_types_share_an_export.wado//Cheerful" = struct.new "./cm_callback_types_share_an_export.wado//Cheerful" {};
+global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_1@run$1: ref "./cm_callback_types_share_an_export.wado//$Closure_1@run" = struct.new "./cm_callback_types_share_an_export.wado//$Closure_1@run" {};
+global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_2@run$2: ref "./cm_callback_types_share_an_export.wado//$Closure_2@run" = struct.new "./cm_callback_types_share_an_export.wado//$Closure_2@run" {};
+global global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Context$3: ref "./cm_callback_types_share_an_export.wado//$Context" = struct.new "./cm_callback_types_share_an_export.wado//$Context" { ./cm_callback_types_share_an_export.wado/Mood: ref.null none };
+
+fn "./cm_callback_types_share_an_export.wado/$cm_export__run"() {
+    let target: ref extern;
+    let cheerful: ref "./cm_callback_types_share_an_export.wado//Cheerful";
+    let $context_4: ref "./cm_callback_types_share_an_export.wado//$Context";
+    target = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_types_share_an_export.wado::$const_obj_0 } });
+    cheerful = global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//Cheerful$0;
+    if black_box(0) {
+        "./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#idle"(target, extern.externalize(struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_1@run$1, func: ref.func "closure/./cm_callback_types_share_an_export.wado/$closure_wrapper_1" }), local.tee $context_4(struct.new "./cm_callback_types_share_an_export.wado//$Context" { ./cm_callback_types_share_an_export.wado/Mood: struct.new "./cm_callback_types_share_an_export.wado//$Dispatch_./cm_callback_types_share_an_export.wado/Mood" { op_name: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_types_share_an_export.wado//$Closure_0@run" { $capture_0: cheerful }, func: ref.func "closure/./cm_callback_types_share_an_export.wado/$closure_wrapper_0" } } }));
+        "./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#listen"(target, extern.externalize(struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_2@run$2, func: ref.func "closure/./cm_callback_types_share_an_export.wado/$closure_wrapper_2" }), $context_4);
+    }
+    "wasi/task-return"(0);
+}
 
 fn "./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#idle"(self, callback, $context) with Target {
     let outer: ref null "./cm_callback_types_share_an_export.wado//$Context";
@@ -192,20 +205,7 @@ fn "./cm_callback_types_share_an_export.wado/$cm_callback__call-handle"(closure,
         }
         break $inline__web_context_1;
     };
-    call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_1"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Context$0);
-}
-
-fn "./cm_callback_types_share_an_export.wado/$cm_export__run"() {
-    let target: ref extern;
-    let cheerful: ref "./cm_callback_types_share_an_export.wado//Cheerful";
-    let $context_4: ref "./cm_callback_types_share_an_export.wado//$Context";
-    target = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_types_share_an_export.wado::$const_obj_0 } });
-    cheerful = global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//Cheerful$1;
-    if black_box(0) {
-        "./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#idle"(target, extern.externalize(struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_1@run$2, func: ref.func "closure/./cm_callback_types_share_an_export.wado/$closure_wrapper_1" }), local.tee $context_4(struct.new "./cm_callback_types_share_an_export.wado//$Context" { ./cm_callback_types_share_an_export.wado/Mood: struct.new "./cm_callback_types_share_an_export.wado//$Dispatch_./cm_callback_types_share_an_export.wado/Mood" { op_name: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_types_share_an_export.wado//$Closure_0@run" { $capture_0: cheerful }, func: ref.func "closure/./cm_callback_types_share_an_export.wado/$closure_wrapper_0" } } }));
-        "./cm_callback_types_share_an_export.wado/$cm_binding__example:demo/target#listen"(target, extern.externalize(struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Closure_2@run$3, func: ref.func "closure/./cm_callback_types_share_an_export.wado/$closure_wrapper_2" }), $context_4);
-    }
-    "wasi/task-return"(0);
+    call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_1"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Context$3);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -523,7 +523,7 @@ fn "./cm_callback_types_share_an_export.wado/./cm_callback_types_share_an_export
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     a_end = local.tee $v_0($inline__effect_dispatch____cm_callback_types_share_an_export_wado_Mood__name_1: block -> ref "core:prelude/string.wado//String" {
         if ref.is_null(local.tee $match_scrut_0($context../cm_callback_types_share_an_export.wado/Mood)) == 0 {
-            break $inline__effect_dispatch____cm_callback_types_share_an_export_wado_Mood__name_1: call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($match_scrut_0.op_name).env, global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Context$0);
+            break $inline__effect_dispatch____cm_callback_types_share_an_export_wado_Mood__name_1: call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($match_scrut_0.op_name).env, global:core:builtin::$shared$./cm_callback_types_share_an_export.wado//$Context$3);
         } else {
             break $inline__effect_dispatch____cm_callback_types_share_an_export_wado_Mood__name_1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 110, 101), used: 4 };
         }

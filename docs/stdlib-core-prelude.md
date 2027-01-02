@@ -6373,7 +6373,7 @@ returned, which owns handles only a lift reaches.
 
 ## Variants
 
-### `pub variant Option<T>`
+### `pub variant Option<affine T>`
 
 Optional value - either None or Some(T). The derived order puts None first,
 as Rust's does.
@@ -6430,7 +6430,7 @@ Converts to a Result, mapping None to `Err(err)`.
 
 ##### `pub fn default() -> Option<T>`
 
-### `pub variant Result<T, E>`
+### `pub variant Result<affine T, affine E>`
 
 Result type - either Ok(T) or Err(E)
 

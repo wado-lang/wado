@@ -21,6 +21,7 @@ use crate::monomorphize::Instantiated;
 use crate::name::{FunctionId, global_init_target};
 use crate::nir_package::AmbientStream;
 use crate::prelower_reach::{Callee, callees, function_key};
+use crate::synthesis::effect_dispatch::unbound_routes;
 use crate::tir::{DeclarationLookup, TemplateId, TirExpr, TirExprKind, TirFunction};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
@@ -175,6 +176,13 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
                 .filter_map(resolve)
                 .collect();
             if let Node::Template(id) = key {
+                let mut unbound = UnboundCalls::new(flat);
+                unbound.walk_block(body);
+                imports.extend(unbound.interfaces);
+                called.extend((unbound.functions.into_iter()).filter_map(|name| {
+                    let (key, _) = functions.get_key_value(&Node::Function(name))?;
+                    Some(key)
+                }));
                 called.extend(instantiated.closed_selections(id).map(|name| {
                     (functions.get_key_value(&Node::Function(name)))
                         .expect("a closed selection is instantiated")
@@ -345,6 +353,42 @@ impl AuthoredKind {
             Self::Function => "function",
             Self::Initializer => "initializer",
         }
+    }
+}
+
+/// What the calls of a template reach, which only an instance's are bound to.
+struct UnboundCalls<'a> {
+    flat: &'a FlatPackage,
+    /// The interfaces of the CM imports called.
+    interfaces: IndexSet<String>,
+    /// The functions an instance's calls may be bound to. An import's adapter
+    /// exists only where some call reaches it.
+    functions: IndexSet<FunctionId>,
+}
+
+impl<'a> UnboundCalls<'a> {
+    fn new(flat: &'a FlatPackage) -> Self {
+        Self {
+            flat,
+            interfaces: IndexSet::default(),
+            functions: IndexSet::default(),
+        }
+    }
+}
+
+impl TirRefVisitor for UnboundCalls<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        let routes = unbound_routes(expr, self.flat);
+        self.functions.extend(routes.functions);
+        let call_sites = &self.flat.cm_call_sites;
+        if routes.may_bind
+            && let Some((key, _, import)) = call_sites.import_of(expr, self.flat)
+        {
+            let interface = import.interface().map(|interface| interface.path.clone());
+            self.interfaces.extend(interface);
+            self.functions.insert(call_sites.adapter_id(&key, import));
+        }
+        self.walk_expr(expr);
     }
 }
 
