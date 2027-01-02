@@ -18,9 +18,9 @@
   so a stream decoding a second gzip member, or reused after `reset`, is not
   shown to decode as the spec does.
 - [ ] `inflate_sync_find` and `compress_bound` are not proved: no theorem says
-  `compress_bound` bounds what `compress` writes, or that `inflate_sync_find`
-  returns the offset past the first sync point (`00 00 FF FF`) at or after
-  `start`.
+  `compress_bound` bounds what `compress` writes, or which offset
+  `inflate_sync_find` returns for the first sync point (`00 00 FF FF`) at or
+  after `start`, and that it returns `-1` where there is none.
 
 ## `wado lean`
 
