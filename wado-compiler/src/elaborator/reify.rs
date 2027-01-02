@@ -111,16 +111,8 @@ use crate::tir_place::{
     reads_alike_later, source_root, strip_casts,
 };
 use crate::tir_visitor::{TirMutVisitor, remap_pattern_locals};
-<<<<<<< HEAD
 use crate::token::Span;
-use crate::unparse::{unparse_expr_source, unparse_pattern_source};
-||||||| 93430ac81b3
-use crate::token::{Quote, Span};
-use crate::unparse::{unparse_expr_source, unparse_pattern_source};
-=======
-use crate::token::{Quote, Span};
 use crate::unparse::{unparse_closure_source, unparse_expr_source};
->>>>>>> origin/main
 
 /// A template's text and holes as reify assembles it: one segment more than
 /// holes, each segment cooked and raw.
