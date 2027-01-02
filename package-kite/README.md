@@ -1,0 +1,68 @@
+# Kite — Read arXiv from an AI Client
+
+Kite is a [Model Context Protocol](https://modelcontextprotocol.io/) server for
+the papers on arXiv. It needs no account and only reads. A kite is high up and
+far away, and its string brings it to hand.
+
+| Tool     | Gives                                                                          |
+| -------- | ------------------------------------------------------------------------------ |
+| `search` | papers, by words, title, author, category and date                             |
+| `get`    | the abstract, comment, journal reference and DOI of papers, by their ids       |
+| `read`   | a paper's outline, and then the sections asked for, as Markdown with TeX in it |
+
+A paper is long and a question is about a part of it. So `read` first gives the
+outline, with the length of each section:
+
+```text
+# Attention Is All You Need
+
+- `front` Title and abstract (1357)
+- `S1` 1 Introduction (1937)
+- `S3` 3 Model Architecture (10404)
+  - `S3.SS2` 3.2 Attention (5352)
+```
+
+One call returns 40,000 bytes at most, and says how to read on.
+
+[`docs/design.md`](./docs/design.md) says why Kite works as it does, and
+[`TODO.md`](./TODO.md) lists what it cannot do yet.
+
+## What It Can Read
+
+The text comes from the HTML version arXiv makes of a paper's TeX. Some papers
+have none, because their authors sent a PDF or because arXiv could not convert
+the TeX. `read` then answers with the address of the PDF.
+
+## The Wait
+
+arXiv asks a program for one request every 3 seconds to its API and every 15
+seconds to its pages, and Kite keeps to both. A call may wait for its turn. The
+last 8 papers read are kept, so reading another section of one asks arXiv for
+nothing.
+
+## Run
+
+Over stdio, the client starts the server itself:
+
+```sh
+claude mcp add kite -- wado run "$PWD/src/stdio.wado"
+```
+
+Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
+needs.
+
+Over HTTP, the server runs on its own, at `/mcp`. One worker keeps one pace and
+one set of papers:
+
+```sh
+wado serve --addr 127.0.0.1:8080 --workers 1
+claude mcp add --transport http kite http://127.0.0.1:8080/mcp
+```
+
+[`cloudflare-worker/README.md`](../cloudflare-worker/README.md) says how to serve
+it from a Cloudflare Worker.
+
+## Protocol
+
+[`package-mcp`](../package-mcp/README.md#protocol) says which revision of the
+protocol the server speaks, and what of it.

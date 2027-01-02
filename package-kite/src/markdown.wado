@@ -1,0 +1,510 @@
+//! Writes an element of a paper's page as Markdown. LaTeXML makes the page from
+//! the paper's TeX, and its class names say what each element was there.
+
+use { Element, Namespace } from "wado-lang:html";
+
+/// A section, with those below it.
+pub struct Section {
+    /// As in the page, where links go to it: `S3.SS2`.
+    pub id: String,
+    /// With its number.
+    pub title: String,
+    /// How many sections it is in.
+    pub depth: i32,
+    /// Where it is in the Markdown.
+    pub start: i32,
+    pub end: i32,
+}
+
+/// More columns than a table anyone can follow has. A cell may claim any number.
+global MAX_COLUMNS: i32 = 64;
+
+pub struct Writer {
+    /// Where the page's relative links start.
+    base: String,
+    pub sections: List<Section> = [],
+    /// How many sections are open.
+    depth: i32 = 0,
+    /// Whether this writes a part that another puts in its place, where a section
+    /// would have no place of its own.
+    is_part: bool = false,
+    /// Whether this writes a line of code, where a mark would be read as code.
+    is_code: bool = false,
+    is_bold: bool = false,
+    /// The blocks that are complete, an empty line between them.
+    out: String = "",
+    /// The text of the block being written.
+    line: String = "",
+    /// How many blocks were completed, which says whether `line` is still the one
+    /// it was.
+    blocks: i32 = 0,
+}
+
+impl Writer {
+    pub fn new(base: String) -> Writer {
+        return Writer { base };
+    }
+
+    /// What `element` holds, on one line.
+    pub fn line_of(base: String, element: &Element) -> String {
+        let mut writer = Writer { base, is_part: true, is_bold: true };
+        writer.children(&element);
+        return one_line(writer.finish());
+    }
+
+    pub fn finish(&mut self) -> String {
+        self.end_block();
+        return self.out;
+    }
+
+    /// What `element` holds, apart from the rest.
+    fn part(&self, element: &Element) -> String {
+        let mut writer = Writer { base: self.base, is_part: true, is_bold: self.is_bold };
+        writer.children(&element);
+        return writer.finish();
+    }
+
+    fn end_block(&mut self) {
+        let text = self.line.trim_ascii_end();
+        if !text.is_empty() {
+            if !self.out.is_empty() {
+                self.out.push_str("\n\n");
+            }
+            self.out.push_str(text);
+        }
+        self.line = "";
+        self.blocks += 1;
+    }
+
+    /// Writes `text`, which is Markdown, as a block of its own.
+    fn block(&mut self, text: String) {
+        self.end_block();
+        self.line = text;
+        self.end_block();
+    }
+
+    fn text(&mut self, text: StrSlice) {
+        let mut is_space = self.line.is_empty() || self.line.ends_with(" ");
+        for let c of text.chars() {
+            if c == '\u{A0}' && self.is_code {
+                self.line.push(' ');
+                is_space = true;
+            } else if c.is_ascii_whitespace() || c == '\u{A0}' {
+                if !is_space {
+                    self.line.push(' ');
+                }
+                is_space = true;
+            } else {
+                self.line.push(c);
+                is_space = false;
+            }
+        }
+    }
+
+    fn children(&mut self, parent: &Element) {
+        for let node of parent.children() {
+            match node {
+                Text(text) => self.text(text),
+                Element(element) => self.write(&element),
+                _ => {
+                },
+            }
+        }
+    }
+
+    pub fn write(&mut self, element: &Element) {
+        if element.namespace() != Namespace::Html {
+            if element.name() == "math" {
+                self.formula(&element);
+            } else {
+                self.text("[drawing]");
+            }
+            return;
+        }
+        match element.name() {
+            "script" | "style" | "button" | "nav" | "template" => {
+            },
+            "section" => self.section(&element),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => self.heading(&element),
+            "ul" | "ol" => self.list(&element),
+            "dl" => self.definitions(&element),
+            "table" => self.table(&element),
+            "pre" => self.code(&element),
+            "a" => self.link(&element),
+            "img" => self.picture(&element),
+            "br" => self.text(" "),
+            "article" | "blockquote" | "figcaption" | "figure" | "p" => self.content(&element),
+            "div" => self.division(&element),
+            _ => self.inline(&element),
+        }
+    }
+
+    /// Writes what `element` holds as blocks of their own.
+    fn content(&mut self, element: &Element) {
+        self.end_block();
+        self.children(&element);
+        self.end_block();
+    }
+
+    fn division(&mut self, element: &Element) {
+        // The authors are in what the API says of the paper.
+        if element.has_class("ltx_authors") || element.has_class("ltx_listing_data") {
+            return;
+        }
+        if element.has_class("ltx_listing") {
+            self.code(&element);
+        } else if element.has_class("ltx_tabular") {
+            self.table(&element);
+        } else {
+            self.content(&element);
+        }
+    }
+
+    fn section(&mut self, element: &Element) {
+        let id = element.attribute("id").unwrap_or("").to_string();
+        let heading = element.elements().find(&|e| is_heading(e.name()));
+        // A paragraph with a title is too short to ask for alone.
+        let is_small = element.has_class("ltx_paragraph") || element.has_class("ltx_subparagraph");
+        if self.is_part || id.is_empty() || is_small || heading matches { null } {
+            self.content(&element);
+            return;
+        }
+        self.end_block();
+        let at = self.sections.len();
+        self.sections.push(Section {
+            id,
+            title: Writer::line_of(self.base, &heading.unwrap()),
+            depth: self.depth,
+            start: self.out.len(),
+            end: 0,
+        });
+        self.depth += 1;
+        self.content(&element);
+        self.depth -= 1;
+        self.sections[at].end = self.out.len();
+    }
+
+    fn heading(&mut self, element: &Element) {
+        let title = Writer::line_of(self.base, &element);
+        if title.is_empty() {
+            return;
+        }
+        // LaTeXML gives a title that is in no outline the lowest level.
+        self.block(match element.name() {
+            "h6" => `**${title}**`,
+            name => `${"#".repeat((name.byte_at(1) - b'0') as i32)} ${title}`,
+        });
+    }
+
+    fn formula(&mut self, element: &Element) {
+        let tex = tex_of(&element);
+        if tex.is_empty() {
+            return;
+        }
+        if element.attribute("display") matches { Some(d) && d == "block" } {
+            self.block(`$$\n${tex}\n$$`);
+        } else {
+            self.line.push_str(`$${tex}$`);
+        }
+    }
+
+    fn inline(&mut self, element: &Element) {
+        let class = element.attribute("class").unwrap_or("");
+        for let name of class.split_whitespace() {
+            match name {
+                // What LaTeXML could not read, a ruler, and the marks and labels
+                // around a note.
+                "ltx_ERROR" | "ltx_rule" | "ltx_phantom" | "ltx_note_mark" | "ltx_note_type" | "ltx_tag_note" | "ltx_role_footnotemark" => {
+                    return;
+                },
+                "ltx_note" => {
+                    self.text(" ");
+                    self.line.push_str(`(note: ${one_line(self.part(&element))})`);
+                    return;
+                },
+                // The spaces of code. Any others are the page's own layout.
+                "ltx_lst_space" => {
+                    self.line.push_str(element.text());
+                    return;
+                },
+                "ltx_tabular" => {
+                    self.table(&element);
+                    return;
+                },
+                "ltx_font_typewriter" | "ltx_verbatim" => {
+                    self.marked(&element, "`");
+                    return;
+                },
+                "ltx_font_bold" => {
+                    let was_bold = self.is_bold;
+                    self.is_bold = true;
+                    self.marked(&element, if was_bold { "" } else { "**" });
+                    self.is_bold = was_bold;
+                    return;
+                },
+                "ltx_emph" => {
+                    self.marked(&element, "*");
+                    return;
+                },
+                _ => {
+                },
+            }
+        }
+        match element.name() {
+            "sup" => self.line.push('^'),
+            "sub" => self.line.push('_'),
+            _ => {
+            },
+        }
+        self.children(&element);
+    }
+
+    /// Writes what `element` holds between two of `mark`, which touch its text.
+    fn marked(&mut self, element: &Element, mark: String) {
+        let start = self.line.len();
+        let blocks = self.blocks;
+        self.children(&element);
+        if self.is_code || self.blocks != blocks {
+            return;
+        }
+        let line = self.line.as_str_slice();
+        let written = line.slice(start, line.len());
+        let text = written.trim_ascii();
+        if text.is_empty() {
+            return;
+        }
+        let before: StrSlice = if written.starts_with(" ") { " " } else { "" };
+        let after: StrSlice = if written.ends_with(" ") { " " } else { "" };
+        self.line = `${line.slice(0, start)}${before}${mark}${text}${mark}${after}`;
+    }
+
+    fn link(&mut self, element: &Element) {
+        let target = element.attribute("href").unwrap_or("");
+        // One within the paper says nothing more than its text, as "[12]".
+        let is_outward = element.has_class("ltx_href") || element.has_class("ltx_url");
+        if self.is_code || !is_outward || !target.starts_with("http") {
+            self.children(&element);
+            return;
+        }
+        let text = Writer::line_of(self.base, &element).replace("`", "");
+        self.line.push_str(if text.is_empty() || text == target.to_string() {
+            target.to_string();
+        } else {
+            `[${text}](${target})`;
+        });
+    }
+
+    fn picture(&mut self, element: &Element) {
+        let source = element.attribute("src").unwrap_or("");
+        if source.is_empty() || source.starts_with("data:") {
+            self.text("[picture]");
+            return;
+        }
+        let address = if source.starts_with("http") { source.to_string() } else { `${self.base}${source}` };
+        self.line.push_str(`![picture](${address}) `);
+    }
+
+    fn code(&mut self, element: &Element) {
+        let lines: List<Element> = element.descendants().filter(|e| e.has_class("ltx_listingline")).collect();
+        let mut text = "";
+        if lines.is_empty() {
+            text = element.text();
+        }
+        for let line of &lines {
+            let mut writer = Writer { base: self.base, is_part: true, is_code: true };
+            writer.children(&line);
+            text.push_str(writer.line.trim_ascii_end());
+            text.push_str("\n");
+        }
+        self.block(`\`\`\`\n${text.trim_end()}\n\`\`\``);
+    }
+
+    fn list(&mut self, element: &Element) {
+        let mut items = "";
+        for let item of element.elements() {
+            let tag = item.elements().find(&|e| e.has_class("ltx_tag"));
+            let mut writer = Writer { base: self.base, is_part: true, is_bold: self.is_bold };
+            for let node of item.children() {
+                match node {
+                    Text(text) => writer.text(text),
+                    Element(held) => {
+                        if !held.has_class("ltx_tag") {
+                            writer.write(&held);
+                        }
+                    },
+                    _ => {
+                    },
+                }
+            }
+            let label = if let Some(tag) = tag {
+                Writer::line_of(self.base, &tag);
+            } else {
+                "";
+            };
+            push_item(&mut items, label, writer.finish());
+        }
+        self.block(items);
+    }
+
+    fn definitions(&mut self, element: &Element) {
+        let mut items = "";
+        let mut term = "";
+        for let held of element.elements() {
+            if held.name() == "dt" {
+                term = Writer::line_of(self.base, &held);
+            } else {
+                push_item(&mut items, if term.is_empty() { "" } else { `**${term}**` }, self.part(&held));
+                term = "";
+            }
+        }
+        self.block(items);
+    }
+
+    fn table(&mut self, element: &Element) {
+        if element.has_class("ltx_eqn_table") {
+            self.equations(&element);
+            return;
+        }
+        // A table that only places other tables is not one to the reader.
+        if element.descendants().any(&|e| is_table(&e)) {
+            self.content(&element);
+            return;
+        }
+        let mut rows: List<Element> = [];
+        collect_rows(&element, &mut rows);
+        // How many rows more a cell above reaches down, by column.
+        let mut reach: List<i32> = [];
+        let mut lines: List<List<String>> = [];
+        for let row of &rows {
+            let mut cells: List<String> = [];
+            for let cell of row.elements() {
+                skip_reached(&mut cells, &mut reach);
+                let text = one_line(self.part(&cell)).replace("|", "\\|");
+                let down = span_of(&cell, "rowspan") - 1;
+                for let i of 0..<span_of(&cell, "colspan") {
+                    if cells.len() == MAX_COLUMNS {
+                        break;
+                    }
+                    if cells.len() == reach.len() {
+                        reach.push(0);
+                    }
+                    reach[cells.len()] = down;
+                    cells.push(if i == 0 { text } else { "" });
+                }
+            }
+            skip_reached(&mut cells, &mut reach);
+            if cells.iter_value().any(&|c| !c.is_empty()) {
+                lines.push(cells);
+            }
+        }
+        let width = lines.iter_value().map(|cells| cells.len()).max().unwrap_or(0);
+        let mut text = "";
+        for let i of 0..<lines.len() {
+            let mut cells = lines[i];
+            while cells.len() < width {
+                cells.push("");
+            }
+            text.push_str(`| ${cells.join(" | ")} |\n`);
+            if i == 0 {
+                text.push_str(`|${" --- |".repeat(width)}\n`);
+            }
+        }
+        self.block(text);
+    }
+
+    /// Writes the formulas of a table that only places them, each row on a line.
+    fn equations(&mut self, element: &Element) {
+        let mut rows: List<Element> = [];
+        collect_rows(&element, &mut rows);
+        let mut lines: List<String> = [];
+        for let row of &rows {
+            let mut line = "";
+            for let cell of row.elements() {
+                if cell.has_class("ltx_eqn_eqno") {
+                    let number = Writer::line_of(self.base, &cell).trim_prefix("(").trim_suffix(")").to_string();
+                    if !number.is_empty() {
+                        line.push_str(` \\tag{${number}}`);
+                    }
+                    continue;
+                }
+                let mut has_formula = false;
+                for let formula of cell.descendants().filter(|e| e.name() == "math") {
+                    has_formula = true;
+                    line.push_str(` ${tex_of(&formula)}`);
+                }
+                if !has_formula {
+                    let words = one_line(self.part(&cell));
+                    if !words.is_empty() {
+                        line.push_str(` \\text{${words}}`);
+                    }
+                }
+            }
+            if !line.is_empty() {
+                lines.push(line.trim_ascii().to_string());
+            }
+        }
+        if !lines.is_empty() {
+            self.block(`$$\n${lines.join(" \\\\\n")}\n$$`);
+        }
+    }
+}
+
+fn is_heading(name: StrSlice) -> bool {
+    return name matches { "h1" | "h2" | "h3" | "h4" | "h5" | "h6" };
+}
+
+fn is_table(element: &Element) -> bool {
+    return element.name() == "table" || element.has_class("ltx_tabular");
+}
+
+fn one_line(text: String) -> String {
+    return text.split_whitespace().collect().join(" ");
+}
+
+/// The TeX that a formula was made from.
+fn tex_of(formula: &Element) -> String {
+    let tex = formula.attribute("alttext").unwrap_or("").trim_prefix("\\displaystyle");
+    return one_line(tex.to_string());
+}
+
+/// Adds an item to a list, each of its lines past the first under the first.
+fn push_item(items: &mut String, label: String, body: String) {
+    // A bullet is the mark of a list in TeX, and a number is that of one in
+    // Markdown too.
+    let is_plain = !label.chars().any(&|c| c.is_ascii_alphanumeric());
+    let is_number = label.strip_suffix(".") matches { Some(n) && n.bytes().all(&|b| b.is_ascii_digit()) };
+    let mark = if is_plain {
+        "- ";
+    } else if is_number {
+        `${label} `;
+    } else {
+        `- ${label} `;
+    };
+    items.push_str(mark);
+    items.push_str(body.replace("\n", "\n  "));
+    items.push_str("\n");
+}
+
+/// The rows of a table, in its head and body too.
+fn collect_rows(table: &Element, rows: &mut List<Element>) {
+    for let element of table.elements() {
+        if element.name() == "tr" || element.has_class("ltx_tr") {
+            rows.push(element);
+        } else {
+            collect_rows(&element, &mut rows);
+        }
+    }
+}
+
+/// Adds an empty cell for each that one above reaches down to next.
+fn skip_reached(cells: &mut List<String>, reach: &mut List<i32>) {
+    while cells.len() < reach.len() && reach[cells.len()] > 0 {
+        reach[cells.len()] -= 1;
+        cells.push("");
+    }
+}
+
+/// How many rows or columns a cell takes.
+fn span_of(cell: &Element, name: String) -> i32 {
+    return i32::clamp(i32::from_str(cell.attribute(name).unwrap_or("1")).unwrap_or(1), 1, MAX_COLUMNS);
+}

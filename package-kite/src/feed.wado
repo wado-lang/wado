@@ -1,0 +1,103 @@
+//! The answers of arXiv's API, which are Atom feeds.
+
+use { Document, Element } from "wado-lang:xml";
+
+global ATOM: String = "http://www.w3.org/2005/Atom";
+global ARXIV: String = "http://arxiv.org/schemas/atom";
+global OPEN_SEARCH: String = "http://a9.com/-/spec/opensearch/1.1/";
+
+/// A collaboration's paper names thousands of authors.
+global MAX_AUTHORS: i32 = 20;
+
+pub struct Feed {
+    /// How many papers match, of which `papers` are some.
+    pub total: i32,
+    pub papers: List<Paper>,
+}
+
+/// A paper as the API describes it.
+pub struct Paper {
+    /// With the version.
+    pub id: String,
+    pub title: String,
+    /// The first ones, where there are more than `MAX_AUTHORS`.
+    pub authors: List<String>,
+    pub authors_omitted: i32,
+    /// When the first version was submitted.
+    pub submitted: String,
+    /// When this version was.
+    pub updated: String,
+    /// The primary one first.
+    pub categories: List<String>,
+    pub summary: String,
+    pub comment: Option<String>,
+    pub journal: Option<String>,
+    pub doi: Option<String>,
+}
+
+/// Reads an answer of the API, or the reason it gives for a refusal.
+pub fn read_feed(text: String) -> Result<Feed, String> {
+    let page = match Document::parse(text) {
+        Ok(page) => page,
+        Err(e) => {
+            return Result::Err(`arXiv's answer could not be read: ${e}`);
+        },
+    };
+    let root = page.root();
+    let mut papers: List<Paper> = [];
+    for let entry of root.elements_named(ATOM, "entry") {
+        let id = text_of(&entry, ATOM, "id").unwrap_or("");
+        // A refusal is a feed of one entry, whose id is a place in the manual.
+        if id.contains("/api/errors") {
+            return Result::Err(`arXiv refused: ${text_of(&entry, ATOM, "summary").unwrap_or("no reason given")}`);
+        }
+        papers.push(read_paper(&entry, id));
+    }
+    let total = i32::from_str(text_of(&root, OPEN_SEARCH, "totalResults").unwrap_or("")).unwrap_or(papers.len());
+    return Result::Ok(Feed { total, papers });
+}
+
+fn read_paper(entry: &Element, id: String) -> Paper {
+    let mut authors: List<String> = entry
+        .elements_named(ATOM, "author")
+        .map(|a| text_of(&a, ATOM, "name").unwrap_or(""))
+        .collect();
+    let authors_omitted = i32::max(authors.len() - MAX_AUTHORS, 0);
+    authors.truncate(MAX_AUTHORS);
+    let mut categories: List<String> = [];
+    if let Some(primary) = entry.element(ARXIV, "primary_category") && let Some(term) = primary.attribute("term") {
+        categories.push(term.to_string());
+    }
+    for let category of entry.elements_named(ATOM, "category") {
+        if let Some(term) = category.attribute("term") && !categories.contains_str(term) {
+            categories.push(term.to_string());
+        }
+    }
+    return Paper {
+        id: match id.find("/abs/") {
+            Some(at) => id.as_str_slice().slice(at + 5, id.len()).to_string(),
+            null => id,
+        },
+        title: text_of(&entry, ATOM, "title").unwrap_or(""),
+        authors,
+        authors_omitted,
+        submitted: day_of(&entry, "published"),
+        updated: day_of(&entry, "updated"),
+        categories,
+        summary: text_of(&entry, ATOM, "summary").unwrap_or(""),
+        comment: text_of(&entry, ARXIV, "comment"),
+        journal: text_of(&entry, ARXIV, "journal_ref"),
+        doi: text_of(&entry, ARXIV, "doi"),
+    };
+}
+
+/// The text of the child `name`, on one line, or `None` where that is empty.
+fn text_of(parent: &Element, namespace: String, name: String) -> Option<String> {
+    let words = parent.element(namespace, name)?.text().split_whitespace().collect();
+    return if words.is_empty() { null } else { Some(words.join(" ")) };
+}
+
+/// The date of a timestamp.
+fn day_of(entry: &Element, name: String) -> String {
+    return text_of(&entry, ATOM, name).unwrap_or("").split("T").next().unwrap().to_string();
+}

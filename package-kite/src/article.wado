@@ -1,0 +1,49 @@
+//! The HTML version of a paper, as Markdown in sections.
+
+use { Document } from "wado-lang:html";
+use { Section, Writer } from "./markdown.wado";
+
+/// The id of what comes before the first section, which has none in the page.
+global FRONT: String = "front";
+
+/// A paper read whole.
+pub struct Article {
+    pub title: String,
+    pub sections: List<Section>,
+    /// The paper as Markdown, of which each section is a part.
+    text: String,
+}
+
+impl Article {
+    /// Reads the page of the paper `id`, or answers `None` where it holds none.
+    pub fn read(id: String, page: String) -> Option<Article> {
+        let root = Document::parse(page).root().descendants().find(&|e| e.name() == "article")?;
+        // A page links its pictures from the directory it is in.
+        let directory: StrSlice = match id.rfind("/") {
+            Some(at) => id.as_str_slice().slice(0, at + 1),
+            null => "",
+        };
+        let base = `https://arxiv.org/html/${directory}`;
+        let mut writer = Writer::new(base);
+        writer.write(&root);
+        let mut sections = writer.sections;
+        let text = writer.finish();
+        let end = if sections.is_empty() { text.len() } else { sections[0].start };
+        sections.insert(0, Section { id: FRONT, title: "Title and abstract", depth: 0, start: 0, end });
+        let title = root.descendants().find(&|e| e.has_class("ltx_title_document"));
+        return Some(Article {
+            title: if let Some(heading) = title {
+                Writer::line_of(base, &heading);
+            } else {
+                id;
+            },
+            sections,
+            text,
+        });
+    }
+
+    pub fn section(&self, id: String) -> Option<StrSlice> {
+        let section = self.sections.into_iter().find(&|s| s.id == id)?;
+        return Some(self.text.as_str_slice().slice(section.start, section.end).trim_ascii());
+    }
+}

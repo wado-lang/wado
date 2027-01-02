@@ -23,17 +23,22 @@ curl --compressed -X POST -d '{"a":1}' localhost:8787/post
 `npx cf deploy` once the `name` in `cloudflare.config.ts` suits the account. `cf`
 builds and serves the Worker with the `wrangler` installed beside it.
 
-`--mode skein`, given to `cf dev` and `cf deploy`, serves
-[Skein](../package-skein/README.md) as a Worker of its own:
+`--mode`, given to `cf dev` and `cf deploy`, serves an MCP server as a Worker of
+its own: `skein` is [Skein](../package-skein/README.md), and `kite` is
+[Kite](../package-kite/README.md). Build the one you name:
 
 ```sh
 ./build.sh ../package-skein/src/service.wado
 npx cf dev --mode skein
 ```
 
-It allows each client address 60 requests a minute, through the `RATE_LIMITER`
+Each allows a client address 60 requests a minute, through the `RATE_LIMITER`
 binding, and answers `429` past that. Cloudflare counts approximately, and each
 location counts its own.
+
+`REQUEST_GAPS_MS` names the hosts that ask for a pace, and how far apart the
+requests to each must be. Kite's are arXiv's. The instances of one isolate keep
+that pace together, and another isolate keeps its own.
 
 ## What the platform requires
 

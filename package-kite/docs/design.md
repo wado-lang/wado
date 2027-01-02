@@ -1,0 +1,42 @@
+# kite Design
+
+[The README](../README.md) says how to use Kite. This file says why it works as
+it does, and [`TODO.md`](../TODO.md) lists what it cannot do yet.
+
+## The Text Comes From HTML
+
+arXiv makes an HTML version of a paper from its TeX with LaTeXML. That version
+says what each part is: a section, a theorem, a table cell. It also holds the TeX
+of every formula. A PDF holds only where each letter goes, so its formulas and
+tables must be guessed.
+
+LaTeXML's class names carry the meaning, and Kite reads those. An element it does
+not know gives its text.
+
+## Sections, by the Page's Own Ids
+
+A whole paper would fill much of a model's context. So `read` gives an outline
+with lengths, and the model chooses.
+
+A section is named by its id in the page, such as `S3.SS2`. A paper's own numbers
+would not do: an appendix, the references and the acknowledgements may have none,
+and two sections may have one title.
+
+The paper is written as one Markdown text, and a section is a range of it. A
+section thus holds those below it, and asking for a part never changes its text.
+
+## Search Takes Conditions, Not arXiv's Query Language
+
+The API's language has field prefixes, operators and a date range of its own. A
+mistake in it does not fail; it finds other papers. Each condition is therefore an
+argument with a type, and Kite writes the query.
+
+## arXiv's Pace
+
+arXiv asks for a pace, and the server must keep it, since a model sends several
+calls at once. A call takes its turn before it waits. Two calls that arrive
+together are then a gap apart.
+
+An instance keeps its pace from one request to the next. A Cloudflare Worker runs
+several instances, which cannot see each other, so there the Worker spaces their
+requests too.
