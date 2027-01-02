@@ -17,7 +17,6 @@ use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
 use crate::nir_package::{FieldForm, ReturnShape};
 use crate::syntax::{CONTEXTUAL_KEYWORDS, KEYWORDS, NAME_KEYWORDS};
-use crate::token::Span;
 use heck::{ToKebabCase, ToSnakeCase, ToUpperCamelCase};
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -181,11 +180,12 @@ pub fn contract_holder_name(method: &str) -> String {
 
 const CONTRACT_HOLDER_PREFIX: &str = "$contract$";
 
-/// The name of the function holding the default written at `at` in the
-/// declaration named `owner`. The declaration's module holds it, where no two
-/// defaults are written at one place.
-pub fn default_holder_name(owner: &str, at: &Span) -> String {
-    format!("{DEFAULT_HOLDER_PREFIX}{owner}${}_{}", at.line, at.column)
+/// The name of the function holding the default of `member`, a parameter or a
+/// field of the declaration `owner` names. The declaration's module holds it,
+/// where `owner` names one declaration, so an edit elsewhere leaves the name as
+/// it is.
+pub fn default_holder_name(owner: &str, member: &str) -> String {
+    format!("{DEFAULT_HOLDER_PREFIX}{owner}${member}")
 }
 
 const DEFAULT_HOLDER_PREFIX: &str = "$default$";
@@ -241,10 +241,11 @@ pub fn display_function_name(name: &str, module: &ModuleSource) -> String {
         return global.to_string();
     }
     if let Some(rest) = name.strip_prefix(DEFAULT_HOLDER_PREFIX) {
-        let (owner, at) = (rest.split_once('$'))
-            .expect("a default holder's name ends in the place of its default");
-        let closures = at.find("::").map_or("", |from| &at[from..]);
-        return format!("{owner}{closures}");
+        let (owner, member) = (rest.split_once('$'))
+            .expect("a default holder's name ends in the member it is the default of");
+        let declared = owner.rsplit("::").next().unwrap_or(owner);
+        let closures = member.find("::").map_or("", |from| &member[from..]);
+        return format!("{declared}{closures}");
     }
     let Some(rest) = name.strip_prefix(EFFECT_DEFAULT_PREFIX) else {
         return name.to_string();
