@@ -24,9 +24,10 @@ any other. So the optimizer can inline a small binding and fold its branches,
 and codegen knows nothing about lifting or lowering. `wado dump` shows the whole
 CM glue as TIR.
 
-What the host calls is bound before monomorphization: an export's signature is
-concrete. What the program calls is bound after it: an import, an operation on a
-stream or a future, and the release of a resource. A generic body leaves a
+An export is bound before monomorphization: its signature is concrete. What the
+program calls is bound after it: an import, with the exports through which the
+host calls back a closure passed to it, an operation on a stream or a future,
+and the release of a resource. A generic body leaves a
 payload or a resource's type arguments open until then, and drop elaboration,
 which inserts most releases, runs there. An installed handler takes a call before
 any binding does. A binding calls generics of its own, whose instances hold
