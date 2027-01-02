@@ -16,6 +16,11 @@
 //!   none, or `1 text hcrc u32:mtime u32:os u32:len extra u32:len name u32:len
 //!   comment`, the name and comment in UTF-8.
 //! - `3 u32:len data u32:adler32 u32:crc32`: core:deflate's checksums of `data`.
+//! - `4 format window_bits u32:len plain u32:len stream`: a `DeflateStream`
+//!   with a window of 2^`window_bits` compressed `plain` into `stream`, handed
+//!   it in pieces cut at random, with `flush`, `params` and `reset` at random
+//!   between them. `plain` and `stream` are what the stream took and returned
+//!   since the last `reset`.
 //!
 //! `format` is 0 for raw DEFLATE, 1 for zlib and 2 for gzip. `strategy` counts
 //! the cases of `Strategy` from 0.
@@ -36,6 +41,7 @@ use {
     decompress,
     GzipHeader,
     DeflateError,
+    DeflateStream,
     Strategy,
 } from "core:deflate";
 use { inflate_pieces } from "./deflate_entry.wado";
@@ -179,6 +185,47 @@ fn push_split_answer(out: &mut ByteList, rng: &mut Xoshiro256pp, format: Format,
     push_header(&mut out, &no_header);
 }
 
+fn random_strategy(rng: &mut Xoshiro256pp) -> Strategy {
+    let strategies: List<Strategy> = [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed];
+    return strategies[rng.random_range(0..<strategies.len())];
+}
+
+/// What a `DeflateStream` with a window of 2^`window_bits` returns for
+/// `plain` handed to `update` in pieces cut at random, with `flush`, `params`
+/// and `reset` at random between them: what it took and returned since the
+/// last `reset`.
+fn stream_pieces(
+    rng: &mut Xoshiro256pp,
+    format: Format,
+    window_bits: i32,
+    plain: &ByteList,
+    header: &GzipHeader,
+) -> [ByteList, ByteList] {
+    let mut stream = DeflateStream::new(format, rng.random_range(0..=9), random_strategy(&mut rng), window_bits);
+    stream.set_header(&header);
+    let mut output: ByteList = [];
+    let mut since = 0;
+    let mut at = 0;
+    while at < plain.len() {
+        let most = ([1, 64, 4096, 70_000, plain.len()] as List<i32>)[rng.random_range(0..<5)];
+        let len = i32::min(rng.random_range(1..=most), plain.len() - at);
+        output.extend(&stream.update(plain.slice(at, at + len) as ByteSlice));
+        at += len;
+        let op = rng.random_range(0..<16);
+        if op < 4 {
+            output.extend(&stream.flush());
+        } else if op < 6 {
+            stream.params(rng.random_range(0..=9), random_strategy(&mut rng));
+        } else if op == 6 {
+            stream.reset();
+            output = [];
+            since = at;
+        }
+    }
+    output.extend(&stream.finish());
+    return [plain.slice(since, plain.len()).to_list() as ByteList, output];
+}
+
 /// `stream` damaged in one of the ways a decoder must survive.
 fn mutate(rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) -> ByteList {
     let mut out = stream;
@@ -273,6 +320,15 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
             }
             push_split_answer(&mut corpus, &mut rng, format, &damaged);
         }
+
+        let window_bits = rng.random_range(8..=15);
+        let [taken, streamed] = stream_pieces(&mut rng, format, window_bits, &plain, &header);
+        assert decompress(streamed, format) matches { Ok(r) && r == taken };
+        corpus.push(4);
+        corpus.push(format_code as u8);
+        corpus.push(window_bits as u8);
+        push_bytes(&mut corpus, &taken);
+        push_bytes(&mut corpus, &streamed);
 
         corpus.push(3);
         push_bytes(&mut corpus, &plain);

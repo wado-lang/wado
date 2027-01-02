@@ -10,8 +10,8 @@
 
 ## `core:deflate`
 
-- [ ] `DeflateStream` is not translated, so no proof covers streaming
-  compression: a change to `update`, `flush`, `finish`, `params` or `reset`
+- [ ] No proof covers `DeflateStream`, so streaming compression is checked
+  only by running it on a few inputs: a change to `update`, `flush`, `finish`, `params` or `reset`
   breaks no theorem. Done when, however the input is split and wherever
   `flush`, `params` or `reset` falls, `decode` decodes what the calls since the
   last `reset` returned to the input given since it.
