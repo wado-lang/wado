@@ -188,12 +188,12 @@ theorem gzipHeaderEnd_eq (input : ByteArray) (start : Nat) :
   unfold gzipHeaderEnd
   cases gzipHeader input start <;> rfl
 
-/-- One member at `start`: its header, its compressed blocks, then their CRC-32
-and size. -/
-def gzipAt (input : ByteArray) (start : Nat) : Except Error (ByteArray × Nat) := do
+/-- One member at `start`: its header, its compressed blocks under `window`,
+then their CRC-32 and size. -/
+def gzipAt (input : ByteArray) (start : Nat) (window : Nat := 32768) : Except Error (ByteArray × Nat) := do
   let i ← gzipHeaderEnd input start
   if i > input.size then throw (.header "header extends past the end")
-  let (out, trailer) ← rawAt input i
+  let (out, trailer) ← rawAt input i window
   -- CRC32 "of the uncompressed data", then ISIZE, "the size of the original
   -- (uncompressed) input data modulo 2^32".
   if (← u32le input trailer) != crc32 out then throw .checksumMismatch

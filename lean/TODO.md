@@ -10,9 +10,6 @@
 
 ## `core:deflate`
 
-- [ ] A gzip member streamed under a `window_bits` below 15 is not shown to
-  end with no call failing, even where no distance in it reaches past that
-  window.
 - [ ] A fast decoder, proved equal to the spec one
 
 ## `wado lean`
