@@ -14,24 +14,27 @@ use wado_host::test_serve::{self, Session, TestGuest, TestParts};
 use wado_host::worker_host::WorkerState;
 use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
-    Adapter, Owned, PollDevicesRequest, PollNotifier, WasiWebGpuCtx, WasiWebGpuCtxView,
-    WasiWebGpuOptions, add_to_linker as add_webgpu_to_linker,
+    Adapter, PollDevicesRequest, PollNotifier, WasiWebGpuCtx, WasiWebGpuCtxView, WasiWebGpuOptions,
+    add_to_linker as add_webgpu_to_linker,
 };
 use wasmtime::Engine;
 use wasmtime::component::{Accessor, Component, Linker, Resource};
-use wgpu_core::global::Global;
-use wgpu_core::id::AdapterId;
-use wgpu_core::instance::RequestAdapterOptions;
-use wgpu_types::{AdapterInfo, Backends, InstanceDescriptor, PowerPreference, RequestAdapterError};
+use wgpu_core::instance::{Instance, Surface};
+use wgpu_types::{
+    AdapterInfo, Backends, InstanceDescriptor, InstanceFlags, PowerPreference, RequestAdapterError,
+    RequestAdapterOptions,
+};
 
 use crate::args::AdapterSelector;
 
 /// The wgpu instance every `wasi:webgpu` call draws on, the adapter
-/// `--gpu-adapter` hands every `request-adapter`, and the options the host
-/// crate serves them with.
+/// `--gpu-adapter` answers every `request-adapter` with, and the options the
+/// host crate serves them with.
 pub struct Gpu {
-    instance: Arc<Global>,
-    pinned: Option<Adapter>,
+    instance: Arc<Instance>,
+    /// An index into [`adapters`] rather than an adapter: WebGPU spends an
+    /// adapter on its first device, so each request takes a new one.
+    pinned: Option<usize>,
     options: WasiWebGpuOptions,
     /// See [`identity`].
     identity: String,
@@ -86,9 +89,9 @@ impl Host {
     ) -> wasmtime::Result<Option<Resource<Adapter>>> {
         let adapter = self.choose_adapter(options)?;
         match &adapter {
-            Some(id) if self.log_level >= LogLevel::Info => eprintln!(
+            Some(adapter) if self.log_level >= LogLevel::Info => eprintln!(
                 "wado-run-webgpu: info: request-adapter: {}",
-                describe(&self.gpu.instance.adapter_get_info(***id))
+                describe(&adapter.get_info())
             ),
             None if self.log_level >= LogLevel::Warn => eprintln!(
                 "wado-run-webgpu: warning: request-adapter: no adapter satisfies the options the program passed"
@@ -104,19 +107,20 @@ impl Host {
         &self,
         options: Option<&GpuRequestAdapterOptions>,
     ) -> wasmtime::Result<Option<Adapter>> {
-        if let Some(pinned) = &self.gpu.pinned {
-            return Ok(Some(Arc::clone(pinned)));
+        if !names_a_feature_level(options) {
+            return Ok(None);
+        }
+        if let Some(pinned) = self.gpu.pinned {
+            return Ok(Some(
+                adapters(&self.gpu.instance, &self.gpu.options).swap_remove(pinned),
+            ));
         }
         let options = RequestAdapterOptions {
             apply_limit_buckets: self.gpu.options.apply_limit_buckets,
             ..options.map_or_else(RequestAdapterOptions::default, core_options)
         };
-        match self
-            .gpu
-            .instance
-            .request_adapter(&options, Backends::all(), None)
-        {
-            Ok(id) => Ok(Some(Arc::new(Owned::new(&self.gpu.instance, id)))),
+        match self.gpu.instance.request_adapter(&options, Backends::all()) {
+            Ok(adapter) => Ok(Some(adapter)),
             Err(RequestAdapterError::NotFound { .. }) => Ok(None),
             // `RequestAdapterError` is `#[non_exhaustive]`.
             Err(error) => Err(wasmtime::Error::msg(error.to_string())),
@@ -124,9 +128,18 @@ impl Host {
     }
 }
 
-/// What the host's bindings make of the options, `feature-level` and
-/// `xr-compatible` ignored as they are there.
-fn core_options(options: &GpuRequestAdapterOptions) -> RequestAdapterOptions {
+/// Whether the options ask for a level WebGPU defines: any other is answered
+/// with no adapter. wgpu serves `compatibility` as `core`, as WebGPU allows.
+fn names_a_feature_level(options: Option<&GpuRequestAdapterOptions>) -> bool {
+    matches!(
+        options.and_then(|options| options.feature_level.as_deref()),
+        None | Some("core" | "compatibility")
+    )
+}
+
+/// What the host's bindings make of the options, `xr-compatible` ignored as it
+/// is there.
+fn core_options(options: &GpuRequestAdapterOptions) -> RequestAdapterOptions<&Surface> {
     RequestAdapterOptions {
         power_preference: options
             .power_preference
@@ -165,7 +178,7 @@ impl WasiWebGpuCtxView for Host {
 /// Run a component that exports `wasi:cli/run`, on the GPU already found.
 pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<(), CliExit> {
     let guest = options.guest(program)?;
-    polled(gpu, async |gpu, polls| {
+    polled(gpu, options.log_level, async |gpu, polls| {
         let host = Host {
             guest,
             gpu,
@@ -188,7 +201,7 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
 /// Serve `wado test` the tests it hands over, on the GPU already found.
 pub async fn serve(session: Session, gpu: Gpu) -> Result<(), CliExit> {
     let log_level = session.log_level();
-    polled(gpu, async |gpu, polls| {
+    polled(gpu, log_level, async |gpu, polls| {
         let device = gpu.identity.clone();
         test_serve::serve(
             session,
@@ -210,9 +223,11 @@ pub async fn serve(session: Session, gpu: Gpu) -> Result<(), CliExit> {
 /// `body`, on `gpu` and with a poller of its instance, which ends with it.
 async fn polled(
     gpu: Gpu,
+    log_level: LogLevel,
     body: impl AsyncFnOnce(Arc<Gpu>, Polls) -> Result<(), CliExit>,
 ) -> Result<(), CliExit> {
-    let (polls, poller) = spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
+    let (polls, poller) =
+        spawn_poller(Arc::clone(&gpu.instance), log_level).map_err(anyhow::Error::from)?;
     let ran = body(Arc::new(gpu), polls.clone()).await;
     // Joined rather than left to the exit: the driver's teardown at exit
     // deadlocks with a poll, or with the instance's drop, still running on
@@ -252,7 +267,10 @@ impl PollNotifier for Polls {
     }
 }
 
-fn spawn_poller(instance: Arc<Global>) -> io::Result<(Polls, JoinHandle<()>)> {
+fn spawn_poller(
+    instance: Arc<Instance>,
+    log_level: LogLevel,
+) -> io::Result<(Polls, JoinHandle<()>)> {
     let (sender, requests) = mpsc::channel();
     let poller = thread::Builder::new()
         .name("wasi-webgpu-poll".into())
@@ -261,9 +279,13 @@ fn spawn_poller(instance: Arc<Global>) -> io::Result<(Polls, JoinHandle<()>)> {
                 if requests.try_iter().any(|poll| matches!(poll, Poll::Stop)) {
                     return;
                 }
-                instance
-                    .poll_all_devices(true)
-                    .expect("a device the guest waits on must poll");
+                // wgpu loses the device a poll fails on, which settles what the
+                // guest waits for on it.
+                if let Err(error) = instance.poll_all_devices(true)
+                    && log_level >= LogLevel::Warn
+                {
+                    eprintln!("wado-run-webgpu: warning: a GPU device was lost: {error}");
+                }
             }
         })?;
     Ok((Polls(sender), poller))
@@ -307,29 +329,18 @@ fn webgpu_import(engine: &Engine, component: &Component) -> Option<String> {
 /// would otherwise see `request-adapter` answer `none` and have nothing to say
 /// about why. `--gpu-adapter` is settled here too, before anything compiles.
 pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
-    let global = Arc::new(instance());
+    let instance = instance();
     let options = host_options();
-    let adapters = adapters(&global, &options);
-    if adapters.is_empty() {
+    let infos = adapter_infos(&instance, &options);
+    if infos.is_empty() {
         bail!("{NO_ADAPTER}");
     }
-    let pinned = selector
-        .map(|selector| pin(&global, &adapters, selector))
-        .transpose()?;
-    let identity = identity(
-        &adapter_infos(&global, &adapters),
-        adapters.iter().position(|&id| pinned == Some(id)),
-    );
-    for id in adapters {
-        if pinned != Some(id) {
-            global.adapter_drop(id);
-        }
-    }
+    let pinned = selector.map(|selector| pin(&infos, selector)).transpose()?;
     Ok(Gpu {
-        pinned: pinned.map(|id| Arc::new(Owned::new(&global, id))),
-        instance: global,
+        instance,
+        pinned,
         options,
-        identity,
+        identity: identity(&infos, pinned),
     })
 }
 
@@ -352,33 +363,30 @@ const NO_ADAPTER: &str = "no GPU adapter found. wasi:webgpu needs one, and a dri
      or set WGPU_BACKEND to pick another backend";
 
 /// The wgpu instance over whichever backends the platform and `WGPU_BACKEND`
-/// offer: Vulkan, Metal, D3D12 or GL.
-fn instance() -> Global {
-    Global::new(
-        "wado-run-webgpu",
-        InstanceDescriptor::new_without_display_handle_from_env(),
-        None,
-    )
+/// offer: Vulkan, Metal, D3D12 or GL. The host crate requires the strict flag.
+fn instance() -> Arc<Instance> {
+    let mut descriptor = InstanceDescriptor::new_without_display_handle_from_env();
+    descriptor.flags |= InstanceFlags::STRICT_WEBGPU_COMPLIANCE;
+    Instance::new("wado-run-webgpu", descriptor, None)
 }
 
 /// Every adapter the instance offers, its limits bucketed as `options` buckets
 /// a `request-adapter`.
-fn adapters(global: &Global, options: &WasiWebGpuOptions) -> Vec<AdapterId> {
-    global.enumerate_adapters(Backends::all(), options.apply_limit_buckets)
+fn adapters(instance: &Arc<Instance>, options: &WasiWebGpuOptions) -> Vec<Adapter> {
+    instance.enumerate_adapters(Backends::all(), options.apply_limit_buckets)
 }
 
-fn adapter_infos(global: &Global, adapters: &[AdapterId]) -> Vec<AdapterInfo> {
-    adapters
+fn adapter_infos(instance: &Arc<Instance>, options: &WasiWebGpuOptions) -> Vec<AdapterInfo> {
+    adapters(instance, options)
         .iter()
-        .map(|&id| global.adapter_get_info(id))
+        .map(|adapter| adapter.get_info())
         .collect()
 }
 
 /// This machine's adapters under the indices `--gpu-adapter` takes, as the
 /// end of `--help`.
 pub fn adapter_list() -> String {
-    let global = instance();
-    let infos = adapter_infos(&global, &adapters(&global, &host_options()));
+    let infos = adapter_infos(&instance(), &host_options());
     if infos.is_empty() {
         return format!("GPU adapters: {NO_ADAPTER}\n");
     }
@@ -388,32 +396,29 @@ pub fn adapter_list() -> String {
     )
 }
 
-/// The one adapter `selector` names.
-fn pin(global: &Global, adapters: &[AdapterId], selector: &AdapterSelector) -> Result<AdapterId> {
-    let infos = adapter_infos(global, adapters);
-    let all = || listed(&infos, 0..infos.len());
+/// The index of the one adapter `selector` names.
+fn pin(infos: &[AdapterInfo], selector: &AdapterSelector) -> Result<usize> {
+    let all = || listed(infos, 0..infos.len());
     match selector {
-        AdapterSelector::Index(index) => match adapters.get(*index) {
-            Some(&id) => Ok(id),
-            None => bail!(
-                "no GPU adapter at index {index}. The adapters here:\n  {}",
-                all()
-            ),
-        },
+        AdapterSelector::Index(index) if *index < infos.len() => Ok(*index),
+        AdapterSelector::Index(index) => bail!(
+            "no GPU adapter at index {index}. The adapters here:\n  {}",
+            all()
+        ),
         AdapterSelector::Name(name) => {
             let needle = name.to_lowercase();
             let matching: Vec<usize> = (0..infos.len())
                 .filter(|&i| infos[i].name.to_lowercase().contains(&needle))
                 .collect();
             match *matching.as_slice() {
-                [only] => Ok(adapters[only]),
+                [only] => Ok(only),
                 [] => bail!(
                     "no GPU adapter matches '{name}'. The adapters here:\n  {}",
                     all()
                 ),
                 [..] => bail!(
                     "'{name}' matches more than one GPU adapter; name one by its index:\n  {}",
-                    listed(&infos, matching)
+                    listed(infos, matching)
                 ),
             }
         }

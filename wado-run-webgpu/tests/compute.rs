@@ -667,6 +667,48 @@ fn an_integer_selects_the_adapter_at_that_index() {
     assert_eq!(adapter_selected_by(&last.to_string()), names[last]);
 }
 
+/// WebGPU spends an adapter on its first device, so a pinned one is a new
+/// adapter for each request.
+#[test]
+fn each_request_opens_a_device_and_an_unknown_feature_level_gets_no_adapter() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let path = dir.path().join("devices.wado");
+    std::fs::write(
+        &path,
+        r#"use { println, Stdout } from "core:cli";
+use { Webgpu, Gpu, GpuAdapter } from "wasi:webgpu";
+
+export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter) {
+    let gpu = Webgpu::get_gpu();
+    let Some(first) = gpu.request_adapter(null).wait() else { panic("no adapter"); };
+    let Some(second) = gpu.request_adapter(null).wait() else { panic("no adapter"); };
+    let one = first.request_device(null).wait();
+    let other = second.request_device(null).wait();
+    println(`${one matches { Ok(_) }} ${other matches { Ok(_) }}`);
+    let unknown = gpu.request_adapter(Option::Some({
+        feature_level: Option::Some("no-such-level"),
+        power_preference: null,
+        force_fallback_adapter: null,
+        xr_compatible: null,
+    })).wait();
+    println(`${unknown matches { Some(_) }}`);
+}
+"#,
+    )
+    .expect("writing the program");
+    let path = path.to_str().unwrap();
+    for args in [&[path][..], &["--gpu-adapter", "0", path]] {
+        let output = run(args);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{args:?} stderr: {stderr}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "true true\nfalse\n",
+            "{args:?}"
+        );
+    }
+}
+
 #[test]
 fn an_index_past_the_last_adapter_is_refused_with_the_adapters_there_are() {
     let count = adapter_names().len();

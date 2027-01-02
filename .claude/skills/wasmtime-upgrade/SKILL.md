@@ -75,17 +75,19 @@ It is a workspace of its own so that no root build compiles wgpu, but it links
 Re-pin its `wasmtime`, `wasmtime-wasi` and `wat` in `wado-run-webgpu/Cargo.toml`.
 
 `wasi-webgpu-wasmtime` and `wasi-gfx-runtime-shared` (wasi-gfx/wasi-gfx-runtime)
-cap wasmtime with an upper bound. When no release accepts the new version,
-patch them from the fork `wado-lang/wasi-gfx-runtime`:
+cap wasmtime with an upper bound. When no release accepts the new version, or
+none has the fixes the comment above `[patch.crates-io]` names, patch them from
+the fork `wado-lang/wasi-gfx-runtime`:
 
 1. Where the fork's main and upstream's differ under `.github/`, have the user
    press "Sync fork" on GitHub first. Pushing a workflow change needs the
    `workflow` OAuth scope, which the session's token lacks.
-2. Branch from upstream main (`chore/wasmtime-<N>`). Cherry-pick the previous
-   `chore/wasmtime-*` branch's commits that upstream still lacks, raise the
-   workspace's `wasmtime` and `wasmtime-wasi` bounds, and
+2. Cut a new branch from upstream main (`chore/wasmtime-<N>`), and keep the old
+   ones, whose revs Wado's history pins. Cherry-pick the commits under the
+   pinned rev that upstream still lacks. Where upstream lacks the new wasmtime,
+   raise the workspace's `wasmtime` and `wasmtime-wasi` bounds, and
    `cargo update -p wasmtime -p wasmtime-wasi --precise <version>`. Then run
-   `cargo check --workspace --all-targets` and push. Main is what an upstream
+   `cargo test --workspace --exclude cts` and push. Main is what an upstream
    pull request can target; the user sends that pull request.
 3. Point `[patch.crates-io]` in `wado-run-webgpu/Cargo.toml` at the pushed rev,
    for both crates.
