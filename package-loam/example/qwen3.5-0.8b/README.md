@@ -10,23 +10,25 @@ whole text. A file runs it on each device:
     cd package-loam/example/qwen3.5-0.8b
     wado run -f no-contract-checks cpu.wado
     wado run-webgpu -f no-contract-checks webgpu.wado
+    wado run-pjrt -f no-contract-checks pjrt.wado
 
-Each continues every prompt `generate.json` records, and says whether it picks
+`wado run-pjrt` runs on XLA's CPU plugin unless `--plugin` names another. Each continues every prompt `generate.json` records, and says whether it picks
 the tokens onnxruntime picks. A pass picks its token on the device and reads
 back that token alone.
 
 `-f no-contract-checks` drops the checks the default `-O1` makes of each load a
 product does. `-O2` takes minutes to compile and runs little faster on WebGPU.
 
-On an AMD Ryzen 7 5700X with an NVIDIA RTX 4060 Ti over Vulkan, both pick
+On an AMD Ryzen 7 5700X with an NVIDIA RTX 4060 Ti over Vulkan, each picks
 onnxruntime's tokens. Each figure is a first run, which compiles the programs as
 it meets them:
 
-| Run                     | A token, "Hello, my name is" | A token, the France prompt |
-| ----------------------- | ---------------------------- | -------------------------- |
-| `cpu.wado`, as above    | 1,210 ms                     | 1,206 ms                   |
-| `webgpu.wado`, as above | 19.2 ms                      | 10.6 ms                    |
-| onnxruntime on the CPU  | 41.1 ms                      | 40.2 ms                    |
+| Run                                     | A token, "Hello, my name is" | A token, the France prompt |
+| --------------------------------------- | ---------------------------- | -------------------------- |
+| `cpu.wado`, as above                    | 1,210 ms                     | 1,206 ms                   |
+| `webgpu.wado`, as above                 | 19.2 ms                      | 10.6 ms                    |
+| `pjrt.wado`, as above, on the processor | 1,683 ms                     | 980 ms                     |
+| onnxruntime on the CPU                  | 41.1 ms                      | 40.2 ms                    |
 
 `CpuBackend` runs on one core, and onnxruntime on every core. [The
 benchmark](../../benchmark/README.md#qwen-35-08b) compares Loam with onnxruntime
