@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798907523927,
+  "lastUpdate": 1798909177674,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -111025,6 +111025,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3e272b0d68013222d99be74ee31517d72ae44204"
         },
         "date": 1798907522743,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8fe2d10073c2b7766d0c9b5049f7bba12c21cc32",
+          "message": "Merge pull request #3513 from wado-lang/gfx/intelligent-albattani-trldge\n\nperf(compiler): derive impls only for the types a program holds, cutting 7% of the instructions to compile a small file",
+          "timestamp": "2027-01-02T15:33:47Z",
+          "tree_id": "4821e9d2f8e269fa46012f7d6480c53be8aeb337",
+          "url": "https://github.com/wado-lang/wado/commit/8fe2d10073c2b7766d0c9b5049f7bba12c21cc32"
+        },
+        "date": 1798909176550,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
