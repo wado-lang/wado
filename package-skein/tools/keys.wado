@@ -1,0 +1,22 @@
+#!/usr/bin/env -S wado run
+//! Prints new keys for the service, as the lines of a `.env` file. They are
+//! secrets, so send the output to a file rather than a terminal.
+
+use { encode_url } from "core:base64";
+use { println, Stdout } from "core:cli";
+use { to_string } from "core:json";
+use { token_base64url } from "core:secure_random";
+use { Command } from "wasi:cli";
+use { Random } from "wasi:random";
+use { AsconAead128Key } from "wado-lang:crypto-ascon";
+use { P384PrivateKey } from "wado-lang:crypto-ecdsa";
+use { PrivateJwk } from "wado-lang:jwt";
+
+export(Command::run) fn main() with (Stdout, Random) {
+    let mut client_key = PrivateJwk::from(P384PrivateKey::generate());
+    client_key.kid = Some(token_base64url(8));
+    client_key.alg = Some("ES384");
+    client_key.use = Some("sig");
+    println(`SKEIN_SEAL_KEY=${encode_url(&AsconAead128Key::generate().to_bytes())}`);
+    println(`SKEIN_CLIENT_KEY='${to_string(&client_key).unwrap()}'`);
+}

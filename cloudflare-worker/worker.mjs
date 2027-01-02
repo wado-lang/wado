@@ -21,10 +21,13 @@ const idle = [];
 // Resolves to an instance that this request alone uses until `release`. Two
 // requests never share one: jco keeps one timer per instance, in the context of
 // the request that set it, and a Worker drops a request's timers when it ends.
-async function acquire() {
+async function acquire(env) {
   const pooled = idle.pop();
   if (pooled) return pooled;
-  const cli = createCli();
+  // `GUEST_ENV` names what the guest may read, so a secret meant for the Worker
+  // itself stays with it.
+  const names = (env.GUEST_ENV ?? "").split(" ").filter((name) => typeof env[name] === "string");
+  const cli = createCli(names.map((name) => [name, env[name]]));
   const instance = { trapped: false, settled: cli.settled };
   const exports = await instantiate((name) => {
     const core = CORES[name];
@@ -118,7 +121,7 @@ export default {
       if (!success) return new Response("Too Many Requests", { status: 429 });
     }
 
-    const instance = await acquire();
+    const instance = await acquire(env);
     const url = new URL(request.url);
     const [headers] = toWasiRequest(request, url);
 

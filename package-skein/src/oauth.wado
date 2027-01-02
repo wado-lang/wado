@@ -1,0 +1,432 @@
+//! Skein as an OAuth client of whichever server signs a Bluesky account in.
+//! Read from https://atproto.com/specs/oauth, RFC 9449 (DPoP), RFC 9126 (pushed
+//! authorization requests) and RFC 7523 §3 (client assertions).
+
+use { decode_url_strict, encode_url } from "core:base64";
+use { HashMap } from "core:collections";
+use { sha256 } from "core:digest";
+use { from_string, to_string } from "core:json";
+use { token_base64url } from "core:secure_random";
+use { format_query, Url } from "core:url";
+use { Value } from "core:value";
+use { SystemClock } from "wasi:clocks";
+use { Random } from "wasi:random";
+use { P384PrivateKey } from "wado-lang:crypto-ecdsa";
+use { Header, Jwk, PrivateJwk, sign } from "wado-lang:jwt";
+use { Refusal, Web, WebRequest, WebResponse } from "wado-lang:mcp";
+use { Account } from "./account.wado";
+use { Query } from "./bluesky.wado";
+
+/// The service that answers the queries, as the account's own server is told to
+/// reach it.
+internal global APP_VIEW: String = "did:web:api.bsky.app#bsky_appview";
+
+/// What Skein asks an account for: to run its queries, and nothing else.
+internal fn scope() -> String {
+    let audience = APP_VIEW.replace("#", "%23");
+    let mut scopes: List<String> = ["atproto"];
+    for let query of Query::all() {
+        scopes.push(`rpc:${query.nsid()}?aud=${audience}`);
+    }
+    return scopes.join(" ");
+}
+
+/// A key that says to an authorization server that a request is Skein's.
+internal struct ClientKey {
+    public: Jwk,
+    private: P384PrivateKey,
+}
+
+impl ClientKey {
+    /// The key that `text`, a private JWK, holds. `tools/keys.wado` makes one.
+    internal fn parse(text: String) -> ClientKey {
+        let private = from_string::<PrivateJwk>(text).expect("a client key is a private JWK");
+        assert private.kid matches { Some(_) }, "a client key has a `kid`";
+        return ClientKey {
+            // Read as a public key, the secret is left behind.
+            public: from_string::<Jwk>(text).unwrap(),
+            private: P384PrivateKey::from_bytes(&decode_url_strict(&private.d).unwrap()).unwrap(),
+        };
+    }
+}
+
+/// Skein as the client it is at `origin`.
+internal struct Client {
+    internal origin: String,
+    /// The first one signs for new sessions. A session stays with its key.
+    internal keys: List<ClientKey>,
+}
+
+impl Client {
+    /// A server on a developer's own machine has no address where an
+    /// authorization server could read its metadata, so it is the one client that
+    /// needs none.
+    fn is_public(&self) -> bool {
+        return self.origin.starts_with("http:");
+    }
+
+    fn id(&self) -> String {
+        return if self.is_public() {
+            `http://localhost/?${format_query({
+                redirect_uri: self.redirect_uri(),
+                scope: scope(),
+            })}`;
+        } else {
+            `${self.origin}${METADATA_PATH}`;
+        };
+    }
+
+    fn redirect_uri(&self) -> String {
+        return `${self.origin}/callback`;
+    }
+
+    /// What an authorization server is to know of Skein.
+    internal fn metadata(&self) -> Option<String> {
+        struct Keys {
+            keys: List<Jwk>,
+        }
+
+        struct Metadata {
+            client_id: String,
+            client_name: String,
+            client_uri: String,
+            application_type: String,
+            grant_types: List<String>,
+            response_types: List<String>,
+            redirect_uris: List<String>,
+            scope: String,
+            token_endpoint_auth_method: String,
+            token_endpoint_auth_signing_alg: String,
+            dpop_bound_access_tokens: bool,
+            jwks: Keys,
+        }
+
+        if self.is_public() {
+            return null;
+        }
+        return Option::Some(to_string(&Metadata {
+            client_id: self.id(),
+            client_name: "Skein",
+            client_uri: self.origin,
+            application_type: "web",
+            grant_types: ["authorization_code", "refresh_token"],
+            response_types: ["code"],
+            redirect_uris: [self.redirect_uri()],
+            scope: scope(),
+            token_endpoint_auth_method: "private_key_jwt",
+            token_endpoint_auth_signing_alg: "ES384",
+            dpop_bound_access_tokens: true,
+            jwks: { keys: self.keys.into_iter().map(|k| k.public).collect() },
+        }).unwrap());
+    }
+
+    /// The `kid` a session that begins now belongs to.
+    fn current_key(&self) -> Option<String> {
+        return if self.is_public() { null } else { self.keys[0].public.kid };
+    }
+}
+
+internal global METADATA_PATH: String = "/oauth-client-metadata.json";
+
+/// The key an account's tokens are bound to, written as its JWK parameters.
+internal struct TokenKey {
+    internal d: String,
+
+    // Kept beside the secret, since working them out costs what a signature does.
+
+    internal x: String,
+    internal y: String,
+}
+
+impl TokenKey {
+    fn generate() -> TokenKey with Random {
+        let { d, x, y, .. } = PrivateJwk::from(P384PrivateKey::generate());
+        return TokenKey {
+            d,
+            x: x.unwrap(),
+            y: y.unwrap(),
+        };
+    }
+
+    /// The proof that whoever sends a request to `url` holds this key (RFC 9449
+    /// §4.2).
+    fn prove(
+        &self,
+        method: String,
+        url: String,
+        nonce: Option<String>,
+        token: Option<String>,
+    ) -> String with (Random, SystemClock) {
+        let mut claims: HashMap<String, Value> = {
+            jti: Value::String(token_base64url(16)),
+            htm: Value::String(method),
+            // "without query and fragment parts".
+            htu: Value::String(url.split_once("?").unwrap_or([url.as_str_slice(), ""]).0.to_string()),
+            iat: Value::Int(SystemClock::now().seconds as i64),
+        };
+        if let Some(nonce) = nonce {
+            claims["nonce"] = Value::String(nonce);
+        }
+        if let Some(token) = token {
+            claims["ath"] = Value::String(encode_url(&sha256(&token)));
+        }
+        let private = P384PrivateKey::from_bytes(&decode_url_strict(&self.d).unwrap()).unwrap();
+        let jwk = Jwk {
+            kty: "EC",
+            crv: Some("P-384"),
+            x: Some(self.x),
+            y: Some(self.y),
+        };
+        return sign(&claims, &private, Header { typ: "dpop+jwt", jwk: Some(jwk) });
+    }
+}
+
+/// The nonce each server last gave, by its origin. A server takes one nonce from
+/// all its clients' sessions, and says so when it has changed.
+global mut NONCES: HashMap<String, String> = {};
+
+/// How many servers' nonces to keep.
+global MAX_NONCES: i32 = 1000;
+
+/// Send `request`, rebuilt for each attempt, with a proof by `key`, and again
+/// where the server asks for a nonce.
+internal fn send_proven(
+    key: &TokenKey,
+    url: String,
+    token: Option<String>,
+    request: &fn() -> WebRequest with (Random, SystemClock),
+) -> Result<WebResponse, String> with (Random, SystemClock, Web) {
+    let origin = Url::from_str(url).unwrap().origin();
+    let mut is_retry = false;
+    loop {
+        let mut sent = request();
+        let method = if sent.body matches { Some(_) } { "POST" } else { "GET" };
+        sent.url = url;
+        sent.headers.push(["dpop", key.prove(method, url, NONCES.get(origin), token)]);
+        if let Some(token) = token {
+            sent.headers.push(["authorization", `DPoP ${token}`]);
+        }
+        let response = Web::send(sent)?;
+        // "Clients must reject responses missing a DPoP-Nonce header".
+        let Some(nonce) = response.dpop_nonce else {
+            return Result::Err(`${origin} answered ${response.status} without a DPoP-Nonce`);
+        };
+        if NONCES.len() >= MAX_NONCES {
+            NONCES = {};
+        }
+        NONCES[origin] = nonce;
+        if is_retry || !wants_nonce(&response) {
+            return Result::Ok(response);
+        }
+        is_retry = true;
+    }
+}
+
+/// RFC 9449 §8 for an authorization server, and §9 for an account's.
+fn wants_nonce(response: &WebResponse) -> bool {
+    return match response.status {
+        400 => failure(&response).error == "use_dpop_nonce",
+        401 => response.challenge.unwrap_or("").contains(`error="use_dpop_nonce"`),
+        _ => false,
+    };
+}
+
+/// An error of an OAuth endpoint (RFC 6749 §5.2).
+struct Failure {
+    error: String = "",
+    error_description: String = "",
+}
+
+impl Display for Failure {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(if self.error_description.is_empty() { self.error } else { self.error_description });
+    }
+}
+
+fn failure(response: &WebResponse) -> Failure {
+    return from_string::<Failure>(response.body).unwrap_or(Failure { error: `status ${response.status}` });
+}
+
+/// A sign-in under way, or one that goes on: what the next request to the
+/// authorization server takes.
+internal struct Bond {
+    /// Where Skein was when it began. Its name as a client follows from that.
+    internal origin: String,
+    /// The `kid` of the client key the session is bound to.
+    internal kid: Option<String>,
+    internal key: TokenKey,
+    internal issuer: String,
+    internal token_endpoint: String,
+    internal did: String,
+    internal pds: String,
+}
+
+/// What the authorization server gave, for a session with the account's server.
+internal struct Tokens {
+    internal access_token: String,
+    internal refresh_token: Option<String>,
+    internal expires_in: i64,
+}
+
+internal struct Pushed {
+    /// Where the user signs in.
+    internal url: String,
+    internal state: String,
+    /// The PKCE secret that redeems the code.
+    internal verifier: String,
+    internal bond: Bond,
+}
+
+impl Client {
+    /// Begin to sign `account` in.
+    internal fn push(&self, account: &Account) -> Result<Pushed, String> with (Random, SystemClock, Web) {
+        struct Accepted {
+            request_uri: String,
+        }
+
+        let server = account.server;
+        let bond = Bond {
+            origin: self.origin,
+            kid: self.current_key(),
+            key: TokenKey::generate(),
+            issuer: server.issuer,
+            token_endpoint: server.token_endpoint,
+            did: account.did,
+            pds: account.pds,
+        };
+        let state = token_base64url(16);
+        let verifier = token_base64url(32);
+        let response = self.post(&bond, server.pushed_authorization_request_endpoint, {
+            response_type: "code",
+            code_challenge: encode_url(&sha256(&verifier)),
+            code_challenge_method: "S256",
+            state,
+            redirect_uri: self.redirect_uri(),
+            scope: scope(),
+            login_hint: account.handle,
+        })?;
+        let Ok(accepted) = from_string::<Accepted>(response.body) else {
+            return Result::Err(`${server.issuer} refused to sign you in: ${failure(&response)}`);
+        };
+        let query = format_query({ client_id: self.id(), request_uri: accepted.request_uri });
+        let separator = if server.authorization_endpoint.contains("?") { "&" } else { "?" };
+        return Result::Ok(Pushed { url: `${server.authorization_endpoint}${separator}${query}`, state, verifier, bond });
+    }
+
+    internal fn redeem(
+        &self,
+        bond: &Bond,
+        code: String,
+        verifier: String,
+    ) -> Result<Tokens, Refusal> with (Random, SystemClock, Web) {
+        return self.tokens(&bond, {
+            grant_type: "authorization_code",
+            code,
+            code_verifier: verifier,
+            redirect_uri: self.redirect_uri(),
+        });
+    }
+
+    internal fn refresh(
+        &self,
+        bond: &Bond,
+        refresh_token: String,
+    ) -> Result<Tokens, Refusal> with (Random, SystemClock, Web) {
+        return self.tokens(&bond, { grant_type: "refresh_token", refresh_token });
+    }
+
+    fn tokens(
+        &self,
+        bond: &Bond,
+        form: HashMap<String, String>,
+    ) -> Result<Tokens, Refusal> with (Random, SystemClock, Web) {
+        struct Granted {
+            access_token: String,
+            token_type: String,
+            refresh_token: Option<String> = null,
+            expires_in: i64 = 300,
+            scope: String,
+            sub: String,
+        }
+
+        if bond.kid matches { Some(_) } && self.key_of(&bond) matches { null } {
+            return Result::Err(Refusal::Ended("the key this session began with is no longer in use"));
+        }
+        let response = self.post(&bond, bond.token_endpoint, form).map_err(&|e| Refusal::Unavailable(e))?;
+        if response.status >= 500 || response.status == 429 {
+            return Result::Err(Refusal::Unavailable(`${bond.issuer} answered ${response.status}`));
+        }
+        if response.status != 200 {
+            return Result::Err(Refusal::Ended(`${bond.issuer}: ${failure(&response)}`));
+        }
+        let granted = from_string::<Granted>(response.body).map_err(&|e| Refusal::Ended(`${bond.issuer}: ${e}`))?;
+        // A server could otherwise sign one of its own accounts in as another's.
+        if granted.sub != bond.did {
+            return Result::Err(Refusal::Ended("another account was signed in"));
+        }
+        // "Clients must reject the session if the response does not include
+        // `atproto` in the returned scopes."
+        if !granted.scope.split(" ").any(&|s| s == "atproto") || !granted.token_type.eq_ignore_ascii_case("DPoP") {
+            return Result::Err(Refusal::Ended(`${bond.issuer} did not grant an atproto session`));
+        }
+        let { access_token, refresh_token, expires_in, .. } = granted;
+        return Result::Ok(Tokens { access_token, refresh_token, expires_in });
+    }
+
+    fn key_of(&self, bond: &Bond) -> Option<ClientKey> {
+        for let key of self.keys {
+            if key.public.kid == bond.kid {
+                return Option::Some(key);
+            }
+        }
+        return null;
+    }
+
+    /// Post `form` to an endpoint of the authorization server, as this client.
+    fn post(
+        &self,
+        bond: &Bond,
+        url: String,
+        form: HashMap<String, String>,
+    ) -> Result<WebResponse, String> with (Random, SystemClock, Web) {
+        struct Assertion {
+            iss: String,
+            sub: String,
+            aud: String,
+            jti: String,
+            iat: i64,
+            exp: i64,
+        }
+
+        let client_id = self.id();
+        let client_key = self.key_of(&bond);
+        let issuer = bond.issuer;
+        return send_proven(&bond.key, url, null, &|| {
+            let mut sent = form;
+            sent["client_id"] = client_id;
+            if let Some(key) = client_key {
+                let now = SystemClock::now().seconds as i64;
+                let claims = Assertion {
+                    iss: client_id,
+                    sub: client_id,
+                    aud: issuer,
+                    // New for each attempt, since a server takes one once.
+                    jti: token_base64url(16),
+                    iat: now,
+                    exp: now + 60,
+                };
+                sent["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+                sent["client_assertion"] = sign(&claims, &key.private, Header { kid: key.public.kid });
+            }
+            return WebRequest {
+                url,
+                headers: [
+                    ["content-type", "application/x-www-form-urlencoded"],
+                    ["accept", "application/json"],
+                    ["user-agent", "skein"],
+                ],
+                body: Option::Some(format_query(sent)),
+            };
+        });
+    }
+}

@@ -6,7 +6,7 @@ use { to_string } from "core:json";
 use { Serialize } from "core:serde";
 use { to_value, Value } from "core:value";
 use { About, Hints, Server } from "wado-lang:mcp";
-use { Bluesky } from "./bluesky.wado";
+use { Bluesky, Query } from "./bluesky.wado";
 use { at, Field, project } from "./projection.wado";
 use { Tool } from "./tools.wado";
 
@@ -39,39 +39,39 @@ impl Server for Skein {
                 // Without `allTime` the API searches recent posts alone, and does
                 // not say so. Signed out, it hands a cursor out and then refuses
                 // it, so none is passed on.
-                let answer = ask("feed.searchPostsV2", &given, [
+                let answer = ask(Query::SearchPosts, &given, [
                     ["allTime", "true"],
                 ])?;
                 Value::Object({ items: cut_items(&answer, "posts", "", &given.fields.items()) });
             },
             GetPostThread(given) => {
-                let answer = ask("feed.getPostThread", &{ uri: given.uri }, [
+                let answer = ask(Query::GetPostThread, &{ uri: given.uri }, [
                     ["depth", "1"],
                     ["parentHeight", "20"],
                 ])?;
                 thread(&answer, given.limit.value(), &given.fields.items())?;
             },
             GetAuthorFeed(given) => {
-                let answer = ask("feed.getAuthorFeed", &given)?;
+                let answer = ask(Query::GetAuthorFeed, &given)?;
                 page(&answer, cut_items(&answer, "feed", "post", &given.fields.items()));
             },
             SearchActors(given) => {
-                let answer = ask("actor.searchActors", &given)?;
+                let answer = ask(Query::SearchActors, &given)?;
                 page(&answer, cut_items(&answer, "actors", "", &given.fields.items()));
             },
-            GetProfile(given) => project(&ask("actor.getProfile", &given)?, &given.fields.items()),
+            GetProfile(given) => project(&ask(Query::GetProfile, &given)?, &given.fields.items()),
         };
         return Result::Ok(to_string(&result).unwrap());
     }
 }
 
-/// Run the query `name`, less `app.bsky.`, with the parameters `fixed` and those
+/// Run `query` with the parameters `fixed` and those
 /// `given` holds. `fields` is Skein's own, and is not sent.
-fn ask<T: Serialize>(name: String, given: &T, fixed: List<[String, String]> = []) -> Result<Value, String> with Bluesky {
+fn ask<T: Serialize>(query: Query, given: &T, fixed: List<[String, String]> = []) -> Result<Value, String> with Bluesky {
     let Object(entries) = to_value(&given).unwrap() else {
         unreachable();
     };
-    let mut query = fixed;
+    let mut params = fixed;
     for let [key, held] of entries.entries() {
         if key == "fields" {
             continue;
@@ -83,7 +83,7 @@ fn ask<T: Serialize>(name: String, given: &T, fixed: List<[String, String]> = []
             one => [one],
         };
         for let value of values {
-            query.push([
+            params.push([
                 key, if let String(given_text) = value {
                     given_text;
                 } else {
@@ -92,7 +92,7 @@ fn ask<T: Serialize>(name: String, given: &T, fixed: List<[String, String]> = []
             ]);
         }
     }
-    return Bluesky::query(`app.bsky.${name}`, query);
+    return Bluesky::query(query, params);
 }
 
 /// The elements of the list `key` holds, none where it holds no list.
