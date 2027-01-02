@@ -1211,7 +1211,7 @@ fn synthesize_stream_lift_func(
         &mut locals,
         Some("arr".to_string()),
         array_type_id,
-        false,
+        true,
     );
     let empty_arr = list_with_capacity(
         elem_type_id,
@@ -1225,7 +1225,7 @@ fn synthesize_stream_lift_func(
         &mut locals,
         Some("i".to_string()),
         TypeTable::I32,
-        false,
+        true,
     );
     stmts.push(let_mut_stmt("i", i_idx, TypeTable::I32, i32_const(0)));
 

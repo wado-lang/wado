@@ -19,11 +19,11 @@ use crate::tir::{
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast, cm_raw_call,
-    convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, is_affine_resource,
-    let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, option_none,
-    option_some, return_stmt, rt_call, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span,
+    alloc_local, alloc_mut_local, assign, binary, block, break_stmt, builtin_call, case_chain,
+    cast, cm_raw_call, convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt,
+    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
+    option_none, option_some, return_stmt, rt_call, split_packed_ptr_len, struct_literal,
+    synth_param, synth_span,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -276,7 +276,7 @@ fn lift_subtask(
         convert(upper, TypeTable::I32),
     ));
     let handle = || local_ref(handle_local, "$subtask_handle", TypeTable::I32);
-    let result_local = alloc_local(next_local, locals, option_type);
+    let result_local = alloc_mut_local(next_local, locals, option_type);
     let (none, some) = {
         let tt = type_table.borrow();
         (
@@ -1280,7 +1280,7 @@ impl<'a> AdapterBuilder<'a> {
         ));
 
         // $i = 0; loop { if $i >= $len { break; } lower elem[$i]; $i += 1; }
-        let i_local = alloc_local(&mut self.next_local, &mut self.locals, TypeTable::I32);
+        let i_local = alloc_mut_local(&mut self.next_local, &mut self.locals, TypeTable::I32);
         self.body_stmts
             .push(let_mut_stmt(&i_name, i_local, TypeTable::I32, i32_const(0)));
 

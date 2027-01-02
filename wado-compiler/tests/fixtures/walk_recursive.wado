@@ -365,3 +365,42 @@ test "an argument ends the walk" {
     for let n of halves_then(2) { seen.push(n); }
     assert seen == [4, 2, 1, 2, 1, -2];
 }
+
+interface Limit { fn max() -> i32; }
+struct Below { max: i32 }
+impl Limit for Below { fn max(&mut self) -> i32 { resume self.max } }
+
+fn first_below(max: i32) -> i32 {
+    with Limit => Below { max } do {
+        for let n of halves(8) {
+            for let m of halves(n) { if m < Limit::max() { return n * 10 + m; } }
+        }
+    }
+    return -1;
+}
+
+fn labeled_below(max: i32) -> i32 {
+    let found = search: {
+        with Limit => Below { max } do {
+            for let n of halves(8) { if n < Limit::max() { break search: n; } }
+        }
+        -1
+    };
+    return found;
+}
+
+test "a jump out of a handler around the loop" {
+    assert first_below(3) == 82;
+    assert first_below(1) == -1;
+    assert labeled_below(5) == 4;
+    assert labeled_below(1) == -1;
+}
+
+export async fn deliver(max: i32) -> i32 {
+    for let n of halves(8) { if n == max { task return n; } }
+}
+
+test "a `task return` in the loop" { assert deliver(2) == 2; }
+
+#[expect_trap]
+test "a `task return` no turn reaches" { deliver(3); }

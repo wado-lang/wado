@@ -29,11 +29,11 @@ use crate::tir::{
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, case_chain, cast,
-    cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, let_mut_stmt, let_stmt,
-    linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none, option_some,
-    param_local, return_stmt, rt_call, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span, variant_payload, variant_test,
+    alloc_local, alloc_mut_local, assign, binary, block, break_stmt, builtin_call, case_arm,
+    case_chain, cast, cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, let_mut_stmt,
+    let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none,
+    option_some, param_local, return_stmt, rt_call, split_packed_ptr_len, struct_literal,
+    synth_param, synth_span, variant_payload, variant_test,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -249,7 +249,7 @@ fn lower_to_flat_inner(
             //     $ptr + $i * elem_size,
             //   );
             // }
-            let i_local = alloc_local(next_local, locals, TypeTable::I32);
+            let i_local = alloc_mut_local(next_local, locals, TypeTable::I32);
             stmts.push(let_mut_stmt(
                 "$arr_i",
                 i_local,
@@ -366,7 +366,7 @@ fn lower_to_flat_inner(
                     .iter()
                     .map(|&vt| {
                         let tid = cm_val_type_to_type_id(vt);
-                        let l = alloc_local(next_local, locals, tid);
+                        let l = alloc_mut_local(next_local, locals, tid);
                         let name = minted_name("opt_inner", l);
                         stmts.push(let_mut_stmt(&name, l, tid, cm_zero(vt)));
                         (l, name)
@@ -498,7 +498,7 @@ fn lower_to_flat_inner(
                     .iter()
                     .map(|&vt| {
                         let tid = cm_val_type_to_type_id(vt);
-                        let l = alloc_local(next_local, locals, tid);
+                        let l = alloc_mut_local(next_local, locals, tid);
                         let name = minted_name("res_slot", l);
                         stmts.push(let_mut_stmt(&name, l, tid, cm_zero(vt)));
                         (l, name)
@@ -579,7 +579,7 @@ fn lower_to_flat_inner(
                 .iter()
                 .map(|&vt| {
                     let tid = cm_val_type_to_type_id(vt);
-                    let l = alloc_local(next_local, locals, tid);
+                    let l = alloc_mut_local(next_local, locals, tid);
                     let name = minted_name("variant_slot", l);
                     stmts.push(let_mut_stmt(&name, l, tid, cm_zero(vt)));
                     (l, name)
@@ -889,7 +889,7 @@ pub(super) fn synthesize_lift_from_flat_params(
                 let disc = local_ref(flat_param_locals[0], "$p", TypeTable::I32);
 
                 // if disc == 0 { None } else { Some(lift(inner_flat)) }
-                let result_local = alloc_local(next_local, locals, target_type_id);
+                let result_local = alloc_mut_local(next_local, locals, target_type_id);
                 let opt_none_expr = {
                     let tt = type_table_cell.borrow();
                     option_none(target_type_id, tt.compiler_items())
@@ -1875,7 +1875,7 @@ fn push_result_task_return_epilogue(
         .iter()
         .map(|&vt| {
             let type_id = cm_val_type_to_type_id(vt);
-            let local = alloc_local(next_local, locals, type_id);
+            let local = alloc_mut_local(next_local, locals, type_id);
             let name = minted_name("tv", local);
             body_stmts.push(let_mut_stmt(&name, local, type_id, cm_zero(vt)));
             (local, name)

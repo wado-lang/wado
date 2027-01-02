@@ -17,8 +17,9 @@ use crate::tir::{TirBinaryOp, TirExpr, TirLocal, TirStmt};
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt,
-    let_mut_stmt, let_stmt, linear_free, local_ref, loop_stmt, rt_call, synth_span,
+    alloc_local, alloc_mut_local, assign, binary, block, break_stmt, builtin_call, expr_stmt,
+    i32_const, if_stmt, let_mut_stmt, let_stmt, linear_free, local_ref, loop_stmt, rt_call,
+    synth_span,
 };
 
 use super::export_adapter::FlatLocal;
@@ -451,7 +452,7 @@ fn free_elements(
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
-    let i_local = alloc_local(next_local, locals, TypeTable::I32);
+    let i_local = alloc_mut_local(next_local, locals, TypeTable::I32);
     let i_ref = || local_ref(i_local, "$free_i", TypeTable::I32);
 
     let mut body = vec![if_stmt(

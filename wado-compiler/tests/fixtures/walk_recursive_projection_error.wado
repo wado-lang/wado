@@ -1,5 +1,6 @@
 // A projection lends from inside a loop over a walk, but not over one that
-// calls itself: such a walk has no place to stop at while the lend lasts.
+// calls itself, or that passes on what such a walk yields: it has no place to
+// stop at while the lend lasts.
 
 struct Tree { value: i32, children: List<Tree> }
 
@@ -11,18 +12,35 @@ impl Tree {
         }
     }
 
+    fn all(&self) -> yield &i32 { for let v of self.values() { yield &v; } }
+
     fn first(&self) -> &i32 {
         found: {
             for let v of self.values() { yield &v; break found; }
             yield &self.value;
         }
     }
+
+    fn first_of_all(&self) -> &i32 {
+        found: {
+            for let v of self.all() { yield &v; break found; }
+            yield &self.value;
+        }
+    }
 }
 
-test { assert (Tree { value: 1, children: [] }).first() == 1; }
+test {
+    let tree = Tree { value: 1, children: [] };
+    assert tree.first() == 1;
+    assert tree.first_of_all() == 1;
+}
 
 __DATA__
 {
     "test": {},
-    "compile_error": ":16:42: analysis error: a projection cannot `yield` from a loop over a walk that calls itself"
+    "compile_error": "a projection cannot `yield` from a loop over a walk that calls itself",
+    "compile_errors_contains": [
+        ":19:42: analysis error: a projection cannot `yield` from a loop over a walk that calls itself",
+        ":26:39: analysis error: a projection cannot `yield` from a loop over a walk that calls itself"
+    ]
 }

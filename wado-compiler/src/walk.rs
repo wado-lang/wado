@@ -63,14 +63,16 @@ pub fn expand_walks(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Result<()
         settle(id, &declared, &calls, &mut walks, &mut serial);
     }
     flat.functions.retain(|function| !function.borrow().walks);
+    let mut closed = Ok(());
     for function in &flat.functions {
         let mut function = function.borrow_mut();
         expand(&mut function, &walks, &mut serial);
         if !recursive.is_empty() {
-            recursion::close_loops(&mut function, &flat.type_table, errors)?;
+            let loops = recursion::close_loops(&mut function, &flat.type_table, errors);
+            closed = closed.and(loops);
         }
     }
-    Ok(())
+    closed
 }
 
 /// Put `id` in `walks`, after the walks it loops over. One that calls itself is

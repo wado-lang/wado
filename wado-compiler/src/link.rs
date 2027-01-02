@@ -11,6 +11,12 @@ use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
 use crate::tir::{BuiltinDeclarations, TirFunction};
+#[cfg(debug_assertions)]
+use crate::tir::{TirExpr, TirExprKind, TirStmt, TirStmtKind};
+#[cfg(debug_assertions)]
+use crate::tir_place::slots_mut;
+#[cfg(debug_assertions)]
+use crate::tir_visitor::{DeferredLocals, TirRefVisitor};
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan;
 
@@ -148,4 +154,88 @@ pub(crate) fn assert_no_stub_shadowing(functions: &[Rc<RefCell<TirFunction>>], s
         "after {stage}: a bodyless stub shares a definition's name \
          (name, stub module, definition module): {collisions:#?}"
     );
+}
+
+/// Assert that each slot the code changes is `mut` in its frame's local table,
+/// which is what a pass asks whether a slot can change. A move emptying the
+/// place it moved out of changes no value the program can read.
+#[cfg(debug_assertions)]
+pub(crate) fn assert_changed_slots_are_mut(functions: &[Rc<RefCell<TirFunction>>]) {
+    for function in functions {
+        let function = function.borrow();
+        let Some(body) = &function.body else {
+            continue;
+        };
+        let mut changed = ChangedSlots {
+            slots_mut: slots_mut(&[], &function.locals),
+            deferred: DeferredLocals::default(),
+            function: &function.name,
+        };
+        changed.deferred.visit_block(body);
+        changed.visit_block(body);
+    }
+}
+
+#[cfg(debug_assertions)]
+struct ChangedSlots<'a> {
+    slots_mut: Vec<bool>,
+    deferred: DeferredLocals,
+    function: &'a str,
+}
+
+#[cfg(debug_assertions)]
+impl ChangedSlots<'_> {
+    fn assert_mut(&self, index: u32, name: &str) {
+        assert!(
+            self.slots_mut[index as usize],
+            "`{}` changes `{name}`, whose slot {index} is not `mut`",
+            self.function,
+        );
+    }
+}
+
+#[cfg(debug_assertions)]
+impl TirRefVisitor for ChangedSlots<'_> {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        if let TirStmtKind::Let {
+            local_index,
+            name,
+            is_mut: true,
+            ..
+        } = &stmt.kind
+        {
+            self.assert_mut(*local_index, name);
+        }
+        self.walk_stmt(stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        match &expr.kind {
+            TirExprKind::Assign { target, value } => {
+                if let TirExprKind::Local { index, name } = &target.kind
+                    && !self.deferred.0.contains_key(index)
+                    && !matches!(value.kind, TirExprKind::Null)
+                {
+                    self.assert_mut(*index, name);
+                }
+                self.walk_expr(expr);
+            }
+            TirExprKind::Closure {
+                params,
+                body,
+                body_locals,
+                ..
+            } => {
+                let params_mut: Vec<bool> = params.iter().map(|param| param.is_mut).collect();
+                let mut inner = ChangedSlots {
+                    slots_mut: slots_mut(&params_mut, body_locals),
+                    deferred: DeferredLocals::default(),
+                    function: self.function,
+                };
+                inner.deferred.visit_expr(body);
+                inner.visit_expr(body);
+            }
+            _ => self.walk_expr(expr),
+        }
+    }
 }

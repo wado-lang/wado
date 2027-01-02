@@ -30,10 +30,10 @@ use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_s
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, block, bool_lit, case_arm, cm_canonical_call, convert, expr_stmt,
-    i32_const, if_stmt, let_mut_stmt, let_stmt, local_ref, locals_from_params, match_stmt,
-    option_none, option_some, panic_call, return_stmt, string_lit, synth_param, synth_span,
-    synthesized_call, unreachable_call,
+    alloc_local, alloc_mut_local, assign, block, bool_lit, case_arm, cm_canonical_call, convert,
+    expr_stmt, i32_const, if_stmt, let_mut_stmt, let_stmt, local_ref, locals_from_params,
+    match_stmt, option_none, option_some, panic_call, return_stmt, string_lit, synth_param,
+    synth_span, synthesized_call, unreachable_call,
 };
 
 use super::cm_free::{FlatSlot, synthesize_free_cm_flat};
@@ -123,14 +123,14 @@ pub(super) fn reduce_task_returns_in_func(
     let result = (declared != TypeTable::UNIT).then(|| {
         let slot_type = type_table.borrow_mut().make_option(declared);
         ResultSlot {
-            slot: alloc_local(&mut next_local, &mut extra, slot_type),
+            slot: alloc_mut_local(&mut next_local, &mut extra, slot_type),
             slot_type,
             declared,
             bound: alloc_local(&mut next_local, &mut extra, declared),
         }
     });
 
-    let delivered = alloc_local(&mut next_local, &mut extra, TypeTable::BOOL);
+    let delivered = alloc_mut_local(&mut next_local, &mut extra, TypeTable::BOOL);
     let string_type = type_table
         .borrow_mut()
         .make_compiler_struct(CompilerItem::String);
@@ -467,7 +467,7 @@ fn generate_task_return(
             .iter()
             .map(|&vt| {
                 let type_id = cm_val_type_to_type_id(vt);
-                let local = alloc_local(next_local, locals, type_id);
+                let local = alloc_mut_local(next_local, locals, type_id);
                 let name = minted_name("tv", local);
                 stmts.push(let_mut_stmt(&name, local, type_id, cm_zero(vt)));
                 (local, name)

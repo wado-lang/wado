@@ -17,8 +17,8 @@ use crate::tir::{
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    affine_handle, alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, cast,
-    deref_expr, expr_stmt, generic_method_call, generic_method_call_monomorphized,
+    affine_handle, alloc_local, alloc_mut_local, assign, binary, block, break_stmt, builtin_call,
+    case_arm, cast, deref_expr, expr_stmt, generic_method_call, generic_method_call_monomorphized,
     handle_in_memory, i32_const, i64_const, if_stmt, is_extern_handle, let_mut_stmt, let_stmt,
     linear_alloc, local_ref, loop_stmt, match_stmt, ref_expr, rt_call, split_packed_ptr_len,
     synth_span, variant_test,
@@ -725,7 +725,7 @@ pub(super) fn synthesize_lower_list_to_buffer(
     ));
 
     // $i = 0; loop { if $i >= $len break; lower elem[$i] at $base + $i*size; $i += 1 }
-    let i_local = alloc_local(next_local, locals, TypeTable::I32);
+    let i_local = alloc_mut_local(next_local, locals, TypeTable::I32);
     stmts.push(let_mut_stmt(
         "$list_i",
         i_local,
@@ -948,7 +948,7 @@ pub(super) fn synthesize_lower_map_to_buffer(
         ),
     ));
 
-    let iter_local = alloc_local(next_local, locals, iter_tid);
+    let iter_local = alloc_mut_local(next_local, locals, iter_tid);
     stmts.push(let_mut_stmt(
         "$map_iter",
         iter_local,
@@ -965,7 +965,7 @@ pub(super) fn synthesize_lower_map_to_buffer(
         ),
     ));
 
-    let i_local = alloc_local(next_local, locals, TypeTable::I32);
+    let i_local = alloc_mut_local(next_local, locals, TypeTable::I32);
     stmts.push(let_mut_stmt("$i", i_local, TypeTable::I32, i32_const(0)));
 
     let mut loop_body = Vec::new();
@@ -1448,7 +1448,7 @@ pub(super) fn synthesize_flatten_option_to_flat_args(
     let inner_what = minted_what(what, "inner");
     let mut inner_locals: Vec<(u32, TypeId, String)> = Vec::new();
     for (i, &ft) in inner_flat_types.iter().enumerate() {
-        let local = alloc_local(next_local, locals, ft);
+        let local = alloc_mut_local(next_local, locals, ft);
         let inner_name = minted_name(&inner_what, i);
         stmts.push(let_mut_stmt(&inner_name, local, ft, flat_slot_zero(ft)));
         inner_locals.push((local, ft, inner_name));
@@ -1581,7 +1581,7 @@ fn payload_slots(
     slot_types
         .enumerate()
         .map(|(i, slot_ty)| {
-            let local = alloc_local(next_local, locals, slot_ty);
+            let local = alloc_mut_local(next_local, locals, slot_ty);
             let slot_name = minted_name(&slot_what, i);
             stmts.push(let_mut_stmt(
                 &slot_name,
