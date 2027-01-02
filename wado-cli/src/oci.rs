@@ -24,7 +24,7 @@ use oci_client::secrets::RegistryAuth;
 use oci_client::{Client, Reference};
 use wado_compiler::hashmap::IndexMap;
 use wado_host::sync::{joined, lock};
-use wado_host::tls_trust::{extra_ca_certs, install_default_crypto_provider};
+use wado_host::tls_trust::{install_default_crypto_provider, trusted_certs};
 use wado_lsp::host::discovery::home_dir;
 
 use crate::graph_access::network_may_be_reached;
@@ -150,7 +150,7 @@ fn client(reference: &Reference) -> anyhow::Result<Client> {
     network_may_be_reached(&reference.to_string()).map_err(anyhow::Error::msg)?;
     install_default_crypto_provider();
     let config = ClientConfig {
-        extra_root_certificates: extra_root_certificates(),
+        extra_root_certificates: root_certificates(),
         ..ClientConfig::default()
     };
     Ok(Client::new(config))
@@ -236,11 +236,10 @@ fn docker_config() -> Option<PathBuf> {
     Some(dir.join("config.json"))
 }
 
-/// The CAs `wado run` trusts beyond the default webpki roots, so a registry
-/// behind a custom or corporate CA (e.g. an intercepting proxy) is reached the
-/// same way a guest's HTTPS is.
-fn extra_root_certificates() -> Vec<Certificate> {
-    extra_ca_certs()
+/// The CAs a guest's HTTPS trusts, so a registry is reached wherever a guest
+/// reaches it.
+fn root_certificates() -> Vec<Certificate> {
+    trusted_certs()
         .map(|der| Certificate {
             encoding: CertificateEncoding::Der,
             data: der.to_vec(),

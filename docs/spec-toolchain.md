@@ -47,6 +47,8 @@ A program asks `availability()` whether its host offers `core:process`.
 ## Building from Source
 
 `wado` builds with the Rust version its `rust-toolchain.toml` names and a C
-compiler. A Linux build for the host's own target links the host's glibc, and
-then needs that version or a later one. Building for the musl target of the
-same architecture, with Clang as its C compiler, gives the binary released.
+compiler. For a musl target, which is the host's own on a distribution such as
+Alpine, that compiler is Clang.
+
+On Linux the binary released is the musl target's. A build for a glibc target
+needs the glibc it was linked with, or a later one.
