@@ -6,7 +6,7 @@ use crate::ast::{
     AstId, AstVisitor, BinaryExpr, Condition, Expr, Function, IfExpr, MatchExpr, Param, SelfKind,
     Stmt, UnaryOp, walk_expr, walk_stmt,
 };
-use crate::hashmap::IndexMap;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place;
@@ -18,7 +18,7 @@ pub(super) struct CertainWrites<'a> {
     /// By function, the places it writes, each rooted at a parameter or a
     /// `global`. A function still being read has none, so a recursive call
     /// adds nothing.
-    of: IndexMap<AstId, Rc<[Place]>>,
+    of: IndexMap<AstId, Rc<IndexSet<Place>>>,
 }
 
 /// A place a call writes, as the caller names it.
@@ -64,22 +64,22 @@ impl<'a> CertainWrites<'a> {
             .collect()
     }
 
-    fn of(&mut self, function: &'a Function) -> Rc<[Place]> {
+    fn of(&mut self, function: &'a Function) -> Rc<IndexSet<Place>> {
         if let Some(places) = self.of.get(&function.id) {
             return Rc::clone(places);
         }
-        self.of.insert(function.id, Rc::from([]));
+        self.of.insert(function.id, Rc::default());
         let Some(body) = &function.body else {
-            return Rc::from([]);
+            return Rc::default();
         };
         let mut walk = Walk {
             params: &function.params,
             writes: self,
             reach: Reach::Certain,
-            places: Vec::new(),
+            places: IndexSet::default(),
         };
         walk.visit_block(body);
-        let places: Rc<[Place]> = walk.places.into();
+        let places = Rc::new(walk.places);
         self.of.insert(function.id, Rc::clone(&places));
         places
     }
@@ -130,7 +130,7 @@ struct Walk<'w, 'a> {
     params: &'a [Param],
     writes: &'w mut CertainWrites<'a>,
     reach: Reach,
-    places: Vec<Place>,
+    places: IndexSet<Place>,
 }
 
 impl<'a> Walk<'_, 'a> {
@@ -160,7 +160,7 @@ impl<'a> Walk<'_, 'a> {
             None => place.is_in_global(self.writes.sem),
         };
         if named_by_caller {
-            self.places.push(place);
+            self.places.insert(place);
         }
     }
 
