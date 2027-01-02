@@ -51,6 +51,11 @@ arXiv may refuse a request that was sent in time. Such a call takes another turn
 if one comes before it gives up. The pace slows with each refusal in a row, and is
 back to normal after one answer.
 
+arXiv may redirect a request to another place on the same site. Following that is
+one more request, so it takes a turn of its own, within the same 20 seconds. Kite
+therefore follows redirects itself and does not leave them to the HTTP client. A
+redirect to another site is an error that names the place.
+
 An instance keeps its pace from one request to the next. On Cloudflare, requests
 go to many instances in many places, which cannot see each other. So there one
 Durable Object serves them all, and spaces the requests in the instances' place. It

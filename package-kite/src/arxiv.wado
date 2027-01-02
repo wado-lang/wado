@@ -1,8 +1,20 @@
 //! arXiv's sites, as an effect a test can answer in the network's place.
 
-use { HttpClient } from "core:http_client";
+use { HttpClient, HttpError, HttpResponse } from "core:http_client";
+use { Url } from "core:url";
 use { Duration, MonotonicClock } from "wasi:clocks";
-use { Client } from "wasi:http";
+use {
+    Client,
+    ErrorCode,
+    FieldName,
+    FieldValue,
+    Fields,
+    Headers,
+    Request,
+    Response,
+    StatusCode,
+    Trailers,
+} from "wasi:http";
 use { Pace } from "./pace.wado";
 
 pub interface ArXiv {
@@ -29,6 +41,9 @@ global MAX_RESPONSE_BYTES: i32 = 20_000_000;
 
 /// How long arXiv may take to connect, to begin its answer or to go on with it.
 global MAX_SILENCE: Duration = 30 * SECOND as Duration;
+
+/// How many redirects in a row a request follows, each taking a turn of its own.
+global MAX_REDIRECTS: i32 = 3;
 
 /// The sites themselves, over HTTP. Copies of one keep one pace.
 pub struct Sites {
@@ -88,21 +103,55 @@ impl Display for Failure {
     }
 }
 
-/// The status and the body of an answer, once `pace` lets the request go.
+variant Answer {
+    /// The status and the body.
+    Page([u16, String]),
+    /// The place on the same site where the answer is.
+    Moved(Url),
+}
+
+/// The status and the body of an answer, each request for it sent once `pace`
+/// lets it go.
 fn fetch(
     pace: Option<Shared<Pace>>,
     origin: String,
     path: String,
     query: List<[String, String]>,
 ) -> Result<[u16, String], Failure> with (Client, MonotonicClock) {
-    let Some(pace) = pace else {
-        return send(origin, path, query);
+    let client = HttpClient::new(origin, {
+        headers: { "user-agent": "kite" },
+        connect_timeout: Some(MAX_SILENCE),
+        first_byte_timeout: Some(MAX_SILENCE),
+        between_bytes_timeout: Some(MAX_SILENCE),
+    }).unwrap();
+    let wanted = if pace matches { Some(_) } { MonotonicClock::now() as u64 } else { 0 };
+    let mut answer = in_turn(pace, wanted, &|| read(client.request(path, { query }), origin))?;
+    for let _ of 0..<MAX_REDIRECTS {
+        let Moved(url) = answer else {
+            break;
+        };
+        answer = in_turn(pace, wanted, &|| read(client.request_to(&url), origin))?;
+    }
+    return match answer {
+        Page(page) => Result::Ok(page),
+        Moved(url) => Result::Err(Failure::Broken(`arXiv redirects too often, last to ${url}`)),
     };
-    let wanted = MonotonicClock::now() as u64;
+}
+
+/// What `send` answers, called once `pace` lets a request go that was `wanted`
+/// since then.
+fn in_turn(
+    pace: Option<Shared<Pace>>,
+    wanted: u64,
+    send: &fn() -> Result<Answer, Failure> with Client,
+) -> Result<Answer, Failure> with (Client, MonotonicClock) {
+    let Some(pace) = pace else {
+        return send();
+    };
     loop {
         let now = MonotonicClock::now() as u64;
         if pace.value.start(now) {
-            let answer = send(origin, path, query);
+            let answer = send();
             let refused: Option<u64> = if let Err(Busy(rest)) = answer {
                 Some(rest);
             } else {
@@ -124,14 +173,9 @@ fn fetch(
     }
 }
 
-fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[u16, String], Failure> with Client {
-    let client = HttpClient::new(origin, {
-        headers: { "user-agent": "kite" },
-        connect_timeout: Some(MAX_SILENCE),
-        first_byte_timeout: Some(MAX_SILENCE),
-        between_bytes_timeout: Some(MAX_SILENCE),
-    }).unwrap();
-    let mut response = match client.request(path, { query }) {
+/// What a request to `origin` came to, its body read whole.
+fn read(sent: Result<HttpResponse, HttpError>, origin: String) -> Result<Answer, Failure> with Client {
+    let mut response = match move sent {
         Ok(response) => move response,
         Err(e) => {
             return Result::Err(Failure::Broken(`arXiv could not be reached: ${e}`));
@@ -147,8 +191,78 @@ fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[
         };
         return Result::Err(Failure::Busy(seconds as u64 * SECOND));
     }
+    if let Some(url) = response.redirect() {
+        if url.origin() != origin {
+            return Result::Err(Failure::Broken(`arXiv answered ${status}: what was asked for is now at ${url}`));
+        }
+        return Result::Ok(Answer::Moved(url));
+    }
     return match response.text(MAX_RESPONSE_BYTES) {
-        Ok(body) => Result::Ok([status, body]),
+        Ok(body) => Result::Ok(Answer::Page([status, body])),
         Err(e) => Result::Err(Failure::Broken(`arXiv's answer could not be read: ${e}`)),
     };
+}
+
+/// A site that redirects to each of `locations` in turn.
+affine struct MovedSite {
+    locations: List<String>,
+    /// What was asked for, in order.
+    asked: List<String> = [],
+    /// The writable ends of the responses' trailers.
+    ends: List<FutureWritable<Result<Option<Trailers>, ErrorCode>>> = [],
+}
+
+impl Client for MovedSite {
+    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> with (Request, Response) {
+        self.asked.push(request.get_path_with_query().unwrap());
+        let location: ByteList = self.locations.remove(0).bytes().collect();
+        let headers = Fields::from_list([
+            ["location" as FieldName, location as FieldValue],
+        ]).unwrap();
+        let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+        self.ends.push(move trailers_tx);
+        let [response, _sent] = Response::new(move headers as Headers, null, move trailers_rx);
+        response.set_status_code(301 as StatusCode).unwrap();
+        resume Ok(move response);
+    }
+}
+
+/// Why `fetch` fails where the site redirects to each of `locations`, and what it
+/// asked for.
+fn moved(
+    locations: List<String>,
+    pace: Option<Shared<Pace>> = null,
+) -> [String, List<String>] with (Client, MonotonicClock) {
+    let mut site = MovedSite { locations };
+    let Err(failure) = with Client => &mut site do {
+        fetch(pace, "https://arxiv.org", "/html/1", []);
+    } else {
+        unreachable();
+    };
+    while let Some(end) = site.ends.pop() {
+        let _ = (move end).write(Ok(null));
+    }
+    return [`${failure}`, site.asked];
+}
+
+test "a redirect is followed within its site, and named where it leaves it" {
+    assert moved(["1v2", "https://arxiv.org/html/1v3?a=b", "https://export.arxiv.org/1"]) == [
+        "arXiv answered 301: what was asked for is now at https://export.arxiv.org/1",
+        ["/html/1", "/html/1v2", "/html/1v3?a=b"],
+    ];
+}
+
+test "redirects are followed as far as a limit" {
+    assert moved(["/2", "/3", "/4", "/5"]) == [
+        "arXiv redirects too often, last to https://arxiv.org/5",
+        ["/html/1", "/2", "/3", "/4"],
+    ];
+}
+
+test "a redirect waits for a turn of its own" {
+    let gap: u64 = SECOND / 20;
+    let before = MonotonicClock::now() as u64;
+    let [_, asked] = moved(["/2", "/3", "https://export.arxiv.org/"], Some(Shared::new(Pace::new(gap))));
+    assert asked.len() == 3;
+    assert MonotonicClock::now() as u64 - before >= 2 * gap;
 }

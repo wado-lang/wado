@@ -89,8 +89,34 @@ A response with status 4xx or 5xx is `Ok`. An OpenAPI operation declares a
 body type per status, so the caller needs the response, not an error. `Err`
 means no response, or a body that did not arrive whole.
 
-The client does not follow redirects; a 3xx comes back as it is. Following one
-means sending the body again, and a streamed body cannot be sent twice.
+### Redirects
+
+A 3xx comes back as it is unless the client was told to follow it. Following is
+one more request, and a caller may have to space its requests, count them, or
+decide where they may go.
+
+- `HttpResponse::redirect()` answers where a 301, 302, 303, 307 or 308 leads, its
+  `Location` resolved against the URL that was asked for. It is `None` for any
+  other response, and for a redirect with no `Location`, several, or one that is
+  no `http` or `https` URL.
+- `HttpClient::request_to(&url, init)` requests a whole URL, such as that one or
+  the link to a next page. The URL must be of the client's origin, since the
+  client's headers may hold a credential of that origin.
+- `ClientInit.max_redirects` has `request` and `request_to` do both themselves, up
+  to so many times in a row. It is 0 unless set.
+
+The client follows a redirect of a GET or HEAD alone. RFC 9110 § 15.4 says
+"Automatic redirection needs to be done with care for methods not known to be
+safe". This also leaves no rule to apply for changing a method: a GET or HEAD
+stays what it is under every redirecting status. `request_streaming` follows none,
+since a streamed body cannot be sent twice.
+
+The client follows none to another origin. Fetch does, and removes `Authorization`
+on the way, but a key in a header of another name, such as `x-api-key`, would go
+along. Only the caller knows which headers are secret.
+
+A redirect that is not followed is the response, for the same reason that a 404
+is: the caller sees the status and where it leads.
 
 ### No automatic retry
 
@@ -245,6 +271,7 @@ The tests run the client against effect handlers standing in for the
 - [x] Trailers both ways, with a test that sends a trailer from a writer and
   reads trailers back after each way of reading the body.
 - [x] `events()`, with parser tests that split the input at every byte.
+- [x] Redirects: `redirect()`, `request_to` and `max_redirects`.
 - [x] Eddy uses `core:http_client`, and `package-eddy/src/http.wado` goes away.
 
 ## Known gaps

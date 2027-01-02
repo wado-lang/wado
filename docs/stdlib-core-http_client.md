@@ -18,8 +18,12 @@ repeat a key, so a name sent more than once is written as a list of pairs
 (`[["accept", "text/html"], ["accept", "text/plain"]]`) or built with
 `push`.
 
-A status of 4xx or 5xx is a response, not an error. The client follows no
-redirect and retries nothing.
+A status of 4xx or 5xx is a response, not an error. The client retries
+nothing.
+
+A redirect is a response too: `redirect` answers where it leads, and
+`request_to` asks there. A client made with `max_redirects` follows those of
+a GET or HEAD within its origin itself.
 
 See `docs/wep-2026-11-24-core-http-client.md` for the design.
 
@@ -63,9 +67,14 @@ What an `HttpClient` applies to every request.
 
 #### `between_bytes_timeout: Option<Duration>`
 
+#### `max_redirects: i32`
+
+How many redirects in a row a GET or HEAD follows. One past them, or to
+another origin, is handed over as the response.
+
 ### `pub struct RequestInit`
 
-One request, relative to the client's base URL.
+What a request carries besides where it goes.
 
 #### `method: Method`
 
@@ -75,7 +84,8 @@ Appended after the client's headers; a name in both keeps both values.
 
 #### `query: List<[String, String]>`
 
-Percent-encoded by the client. The path itself carries no query.
+Percent-encoded by the client, after any query the URL of `request_to`
+has.
 
 #### `body: Option<ByteSlice>`
 
@@ -89,6 +99,8 @@ _Fields are private._
 
 #### `pub fn new<S: AsStrSlice>(base_url: S, init: ClientInit = {}) -> Result<HttpClient, HttpError>`
 
+- `contract init.max_redirects >= 0`
+
 A client for `base_url`, an `http` or `https` URL with no user info,
 query or fragment.
 
@@ -97,13 +109,20 @@ query or fragment.
 Send a request for `path`, which starts with `/` and holds no `?` or
 `#`, and answer once the response headers arrive.
 
+#### `pub fn request_to(&self, url: &Url, init: RequestInit = {}) -> Result<HttpResponse, HttpError> with Client`
+
+`request` for `url` as it is, such as a server's own link or redirect.
+The base path is left out of it. The client's headers are its origin's
+alone, so a URL of another origin is an `HttpError::InvalidUrl`.
+
 #### `pub fn request_streaming<P: AsStrSlice, effect E>(&self, path: P, init: RequestInit, write: &mut fn(&StreamWritable<u8>) -> List<[String, String]> with E) -> Result<HttpResponse, HttpError> with (Client, E)`
 
 - ``contract init.body matches { null }, "a streamed request takes its body from `write`"``
 
 `request` with a body `write` streams, called once the send has
 started. The trailers it returns follow the body, after those of
-`init`, whose `body` must be `null`.
+`init`, whose `body` must be `null`. It follows no redirect, since a
+streamed body cannot be sent twice.
 
 ### `pub struct HttpFields`
 
@@ -141,6 +160,11 @@ trailers.
 #### `pub fn ok(&self) -> bool`
 
 Whether the status is 2xx.
+
+#### `pub fn redirect(&self) -> Option<Url>`
+
+Where a 301, 302, 303, 307 or 308 leads, on this origin or another.
+`None` for another status, and where no single `Location` says it.
 
 #### `pub fn headers(&self) -> &HttpFields`
 

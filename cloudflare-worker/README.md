@@ -47,6 +47,9 @@ than 50 seconds is answered at once by a `429`, whose `Retry-After` says when to
 come back. A `GET` that the host itself refuses is sent again if another turn comes
 within the same 50 seconds.
 
+A redirect goes to the guest as it came. The Worker does not follow it, since that
+would be a request nothing spaces.
+
 An isolate keeps that pace in its memory, and Cloudflare spreads requests over
 isolates. So Kite binds `SERVICE`, a Durable Object that serves every request in
 one place. It stays in memory for 10 minutes after the last request, and runs near
