@@ -5020,6 +5020,7 @@ impl<'a> Reify<'a> {
             (shape, tt.anon_shape_is_open(*id))
         };
         let hole_types = shape.hole_types();
+        assert_eq!(values.len(), hole_types.len());
         {
             let mut table = self.tysys.type_table.borrow_mut();
             for (value, &hole) in values.iter().zip(&hole_types) {
