@@ -1,11 +1,11 @@
 //! The tools, called over the protocol, with Bluesky's API answered from
 //! fixtures.
 
-use { from_string } from "core:json";
+use { from_string, to_string } from "core:json";
 use { Value } from "core:value";
-use { answer } from "wado-lang:mcp";
+use { answer, Web, WebRequest, WebResponse } from "wado-lang:mcp";
 use { Form, PostUri } from "../src/arguments.wado";
-use { Bluesky, Query } from "../src/bluesky.wado";
+use { AppView, Bluesky, Query } from "../src/bluesky.wado";
 use { Skein } from "../src/skein.wado";
 
 /// Answers every query with one body, and keeps what it was asked.
@@ -73,8 +73,8 @@ test "tools/list states the fields a tool offers and those it returns unasked" {
     // An empty list, or empty text in one, is refused.
     assert body.contains(`"items":{"type":"string","minLength":1},"minItems":1`);
     assert !body.contains("$ref") && !body.contains("anyOf");
-    // Each of the 5 tools and of their 24 arguments says what it is for.
-    assert body.split(`"description":`).count() - 1 == 5 + 24;
+    // Each of the 5 tools and of their 25 arguments says what it is for.
+    assert body.split(`"description":`).count() - 1 == 5 + 25;
 }
 
 test "links are those of the text and of the card, each once" {
@@ -86,12 +86,34 @@ test "links are those of the text and of the card, each once" {
     assert text == `{"items":[{"links":["a","b","c"]}]}`;
 }
 
-test "a search returns the default fields, and no cursor it could not take back" {
+/// Answers every request with one body.
+struct CannedWeb {
+    body: String,
+}
+
+impl Web for CannedWeb {
+    fn send(&self, _request: WebRequest) -> Result<WebResponse, String> {
+        resume Result::Ok({ status: 200, body: self.body, dpop_nonce: null, challenge: null });
+    }
+}
+
+test "signed out, a search hands out no cursor, which the API would refuse" {
+    let web = CannedWeb { body: `{"cursor":"next"}` };
+    let api = AppView {};
+    with Web => &web do {
+        with Bluesky => &api do {
+            assert to_string(&Bluesky::query(Query::SearchPosts, []).unwrap()).unwrap() == "{}";
+            assert to_string(&Bluesky::query(Query::GetAuthorFeed, []).unwrap()).unwrap() == `{"cursor":"next"}`;
+        };
+    };
+}
+
+test "a search returns the default fields, and takes its cursor back" {
     let mut api = Canned { body: `{"posts":[${POST}],"cursor":"next"}` };
-    let [failed, text] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"2026-01-01"}`);
+    let [failed, text] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"2026-01-01","cursor":"this"}`);
     assert !failed;
-    assert text == `{"items":[${POST_CUT}]}`;
-    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=recent&since=2026-01-01&limit=10";
+    assert text == `{"items":[${POST_CUT}],"cursor":"next"}`;
+    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=recent&since=2026-01-01&limit=10&cursor=this";
 }
 
 test "a list is sent as one parameter for each value" {

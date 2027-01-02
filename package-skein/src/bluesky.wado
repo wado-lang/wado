@@ -59,10 +59,19 @@ impl Bluesky for AppView {
             max_bytes: MAX_RESPONSE_BYTES,
         });
         resume match answered {
-            Ok(response) => read(&response),
+            Ok(response) => read(&response).map(&|answer| usable(query, answer)),
             Err(e) => Result::Err(`Bluesky could not be reached: ${e}`),
         };
     }
+}
+
+/// `answer`, less the cursor a search hands out and, signed out, then refuses.
+fn usable(query: Query, answer: Value) -> Value {
+    let mut kept = answer;
+    if query == Query::SearchPosts && let Object(entries) = &mut kept {
+        entries.remove("cursor");
+    }
+    return kept;
 }
 
 /// The URL that runs `query` at `origin`.
