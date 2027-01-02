@@ -58,6 +58,7 @@ use {
 use cases from "wado-lang:loam/src/runtime/graph_cases.wado";
 use { deviation, noise } from "wado-lang:loam/src/runtime/compare.wado";
 use { decoded_tokens, requests_apart, samplers, stepped_tokens, tokens_apart } from "./decoded.wado";
+use { fed_tokens } from "./fed.wado";
 use { experts_apart } from "./held_experts.wado";
 use { draws_apart } from "./random_draws.wado";
 use gated from "./gated.onnxtext"
@@ -1113,6 +1114,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let [long_groups, long_dispatches] = decoding(&mut gpu, 7);
     assert 4 * (long_groups - short_groups) < long_dispatches - short_dispatches;
 
+    let fed = fed_tokens(&mut gpu, [2, 6, 1], [0, 7]);
+    println(`fed ${tokens_apart(&fed, &fed_tokens(&mut cpu, [2, 6, 1], [0, 0, 0, 0, 0, 0, 0, 0]))}`);
     for let [k, sampling] of samplers().into_iter().enumerate() {
         let want_tokens = stepped_tokens(&mut cpu, [2, 6, 1], 8, &sampling);
         let reads_before_decoding = gpu.read_backs();

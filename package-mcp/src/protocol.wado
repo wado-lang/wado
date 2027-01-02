@@ -7,6 +7,7 @@ use { decode } from "core:base64";
 use { HashMap } from "core:collections";
 use { from_bytes, to_string } from "core:json";
 use { DeserializeError, DeserializeErrorKind, IgnoredAny } from "core:serde";
+use { Value } from "core:value";
 use { definitions_of, Hints, read_as, Tools } from "./tools.wado";
 
 global VERSION: String = "2026-07-28";
@@ -111,7 +112,7 @@ struct Params {
     protocol_version: Option<String> = null,
     /// Of `tools/call`, as `arguments` is.
     name: Option<String> = null,
-    arguments: Option<HashMap<String, IgnoredAny>> = null,
+    arguments: Option<HashMap<String, Value>> = null,
     /// Of `subscriptions/listen`.
     notifications: Option<Notifications> = null,
 }

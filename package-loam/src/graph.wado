@@ -840,6 +840,18 @@ pub struct WeightRange {
 }
 
 impl InPlace {
+    /// These weights and `other`'s, which hold none of one name.
+    pub fn with(&self, other: &InPlace) -> InPlace {
+        let mut all = self;
+        for let [name, range] of other.ranges.entries() {
+            all.ranges[name] = range;
+        }
+        for let [file, len] of other.lens.entries() {
+            all.lens[file] = len;
+        }
+        return all;
+    }
+
     /// The files the weights are in, in their order of first use.
     pub fn files(&self) -> List<String> {
         let mut files: List<String> = [];

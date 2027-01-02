@@ -23,6 +23,7 @@ use {
 use cases from "wado-lang:loam/src/runtime/graph_cases.wado";
 use { deviation } from "wado-lang:loam/src/runtime/compare.wado";
 use { decoded_tokens, requests_apart, samplers, stepped_tokens, tokens_apart } from "./decoded.wado";
+use { fed_tokens } from "./fed.wado";
 use { experts_apart } from "./held_experts.wado";
 use gated from "./gated.onnxtext"
     with {
@@ -410,6 +411,10 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         note(`scanned ${steps} ids`, apart(&mut device, &ran[2], &want_scanned.2));
     }
 
+    note("fed", tokens_apart(
+        &fed_tokens(&mut device, [2, 6, 1], [0, 7]),
+        &fed_tokens(&mut cpu, [2, 6, 1], [0, 0, 0, 0, 0, 0, 0, 0]),
+    ));
     for let [k, sampling] of samplers().into_iter().enumerate() {
         let want_tokens = stepped_tokens(&mut cpu, [2, 6, 1], 8, &sampling);
         let read_before = device.read_backs();

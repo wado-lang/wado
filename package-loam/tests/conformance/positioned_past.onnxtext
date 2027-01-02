@@ -1,0 +1,17 @@
+# Keys that grow by the positions each pass computes, with learned positions
+# added, eleven of them: fewer than the capacity nine would pad to. The split
+# refuses the sequence's length, so only the past and the mask are at capacities.
+<ir_version: 8, opset_import: [ "" : 18 ]>
+positioned_past (float[N, 1] X, float[T, 1] mask, float[P, 1] past_key) => (float[] Y, float[?, 1] present_key, float[?, 1] H)
+<float[11, 1] Table = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}>
+{
+    present_key = Concat<axis = 0>(past_key, X)
+    masked = Mul(present_key, mask)
+    zero = Constant<value_ints = [0]>()
+    shape = Shape(present_key)
+    total = Gather<axis = 0>(shape, zero)
+    held = Slice(Table, zero, total, zero)
+    placed = Mul(masked, held)
+    Y = ReduceSum<keepdims = 0>(placed)
+    H, R = Split<axis = 0, num_outputs = 2>(X)
+}

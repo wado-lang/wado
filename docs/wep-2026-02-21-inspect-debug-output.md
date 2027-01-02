@@ -15,11 +15,16 @@ so `${x}` on a type without one is a compile error naming `${x:?}` — see
 ### The trait
 
 ```wado
-internal trait Inspect { fn inspect(&self, f: &mut Formatter); }
+pub affine trait Inspect with () {
+    fn inspect(&self, f: &mut Formatter);
+    fn inspect_as_operand(&self, f: &mut Formatter) { self.inspect(&mut f); }
+}
 ```
 
-`internal`: it is the compiler's dispatch target for `?`, not a name to write
-in a bound. A type may write an `impl Inspect` to override the derived one.
+`?` dispatches to `inspect`. A type may write an `impl Inspect` to override the
+derived one. `inspect_as_operand` writes the value where an operator follows it,
+as a newtype's `as` does. The type decides, since it alone knows whether its
+text needs parentheses there.
 The `Formatter` and the rest of the trait family are in
 [WEP: Format Traits](./wep-2026-02-01-format-traits.md).
 
@@ -63,7 +68,7 @@ Output follows Wado literal syntax where it has one.
 | `&T`                       | `&inspect(inner)`                      | `&42`                         |
 | `&mut T`                   | `&mut inspect(inner)`                  | `&mut Point { x: 1, y: 2 }`   |
 | Closure (default)          | Signature only                         | `\|i32\| -> i32`              |
-| Closure (`#` alternate)    | TIR unparsed source                    | `\|x: i32\| (x + 1)`          |
+| Closure (`#` alternate)    | Its source                             | `\|x: i32\| x + 1`            |
 
 `String` escaping covers `"`, `\`, and `\n` / `\r` / `\t`; any other control
 char (`< 0x20` or `0x7f`) is rendered as `\u{HEX}`. Printable non-ASCII is
@@ -77,8 +82,10 @@ Rules the table does not carry:
 - Enum, variant and flags cases are always type-qualified — `Color::Red`, not
   `Red` — which is what construction syntax spells. `Option` is an ordinary
   variant and gets no short form.
-- A newtype inspects its base value, then appends `as` and the type's own
-  name, mirroring the cast that builds it.
+- A newtype inspects its base value as an operand, then appends `as` and the
+  type's own name, mirroring the cast that builds it. A closure, and flags with
+  more than one case set, are parenthesized there, since `as` would bind to
+  their last operand.
 - A resource is an opaque handle, so it renders as the type name and the
   handle in lowercase hex through `LowerHex` — never as a constructible value.
 - An unrestricted resource renders as its dynamic type: the resource whose
@@ -110,7 +117,10 @@ println(`${arr:#?}`);
 ```
 
 A closure has no `Display`, as in Rust: `${f:?}` writes the signature and
-`${f:#?}` the source.
+`${f:#?}` the source. Both show the closure as it stands where it is written:
+inferred types are used, and the type parameters of an enclosing generic are not
+filled in. So the text is fixed before monomorphization, and every instance of
+the generic shares it.
 
 ### Truncation
 
@@ -185,8 +195,8 @@ Per-literal artifacts, synthesised at lower time:
 2. `$call` method — the closure body.
 3. `$Closure_N^Inspect::inspect(&self, &mut Formatter)` — writes the
    signature, e.g. `|i32, i32| -> i32`, or under `f.alternate` the
-   TIR-unparsed source, e.g. `|x: i32| (x + 1)`. A capturing closure's
-   captured bindings appear as free variables in that source.
+   source unparsed from the AST, e.g. `|x: i32| x + 1`. Reify makes both
+   texts.
 
 Per-literal canonical-path wrappers, registered in WIR build for inspectable
 signatures only:
@@ -203,6 +213,9 @@ Dispatch stubs, one per inspectable `(N, Ret)`:
   TIR placeholder; WIR build installs the instructions directly. Bodyless
   functions bypass the inliner and other TIR-body walkers, so no
   `inline(never)` workaround is needed.
+
+`fn(..)^Inspect::inspect_as_operand` is synthesised beside the stub, as an
+ordinary body: `(`, a call of the stub, `)`.
 
 The specialised path takes a redirect at lowering: `fn(..)^Inspect` calls on a
 known-local closure receiver rewrite to direct calls on `$Closure_N^Inspect`.
@@ -230,12 +243,13 @@ keep the wrappers reachable and defeat post-emission DCE.
 
 ### Bare function references
 
-A bare `&fn_name` lowers to a synthetic zero-capture closure (a `$Closure_N`
+A bare `fn_name` lowers to a synthetic zero-capture closure (a `$Closure_N`
 whose body forwards every parameter to `fn_name`) so that fn-typed slots accept
-it uniformly with user-written closures. For inspect output, that synthetic body
-is rendered as `&fn_name` rather than the lowering-internal forwarder text —
-`:?` still produces the canonical signature string, and `:#?` the user-readable
-expression.
+it uniformly with user-written closures. `Inspect` shows it as that closure,
+with the function's parameter names and the name as written: `|x: i32| double(x)`.
+
+A function value the compiler makes, such as the one an `AsyncCall` lifts its
+result with, has no source. It shows its signature under `#` too.
 
 ## Consequences
 

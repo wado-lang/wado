@@ -3423,7 +3423,7 @@ test {
         let n = 1;
         return n;
     };
-    assert show(f) == "|| {\n    let n: i32 = 1;\n    return n;\n}";
+    assert show(f) == "|| {\n    let n = 1;\n    return n;\n}";
 }
 "#;
     let canonical = wado_compiler::format(source).expect("the source formats");

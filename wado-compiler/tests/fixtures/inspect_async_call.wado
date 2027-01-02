@@ -1,0 +1,15 @@
+// An `AsyncCall` holds a function the compiler makes, which shows its signature
+// where a written closure shows its source.
+
+use { println, Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+
+export fn run() with (Stdout, MonotonicClock) {
+    let call = MonotonicClock::wait_for(60_000_000_000);
+    println(`${`${call:?}`.contains("lift: |i32| -> ()")}`);
+    println(`${`${call:#?}`.contains("lift: |i32| -> ()")}`);
+    (move call).cancel();
+}
+
+__DATA__
+{"stdout": "true\ntrue\n"}

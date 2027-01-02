@@ -1,0 +1,64 @@
+//! A decoder another graph feeds, its token's position among its inputs, driven
+//! through `decode` and a pass at a time through `compute`, on any backend.
+
+use { Backend, Sampling, Tensor } from "wado-lang:loam";
+use { B, Cache, Model, Params, PositionIds0, S, T, compute, decode } from "./fed_decoder.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: {
+            module: "wado-lang:loam",
+            inputs: [
+                { path: "./fed_embedding.onnxtext", type: "onnxtext" },
+            ],
+            options: {
+                last: ["logits"],
+                decode: { ids: "input_ids", mask: "attention_mask", logits: "logits", positions: "position_ids" },
+            },
+        },
+    };
+
+/// The tokens greedily picked after `prompt`, as many a call of `decode` as each
+/// of `calls` says, or one by `compute` where it says 0, as the first, which
+/// reads the prompt, does.
+pub fn fed_tokens<affine Bk: Backend>(g: &mut Bk, prompt: List<i64>, calls: List<i32>) -> List<i64> with _ {
+    let sampling = Sampling {};
+    let mut model = Model::new(Params::embedded(&mut g));
+    let mut cache = Cache::empty(&mut g, 1);
+    let mut fresh = prompt;
+    let mut seen = 0;
+    let mut tokens: List<i64> = [];
+    for let steps of &calls {
+        let count = fresh.len();
+        let ids = Tensor::<i64, [B, S]> {
+            data: fresh,
+            extents: [1, count],
+        };
+        let mask = Tensor::<i64, [B, T]> {
+            data: List::<i64>::filled(seen + count, 1),
+            extents: [1, seen + count],
+        };
+        let mut numbered: List<i64> = [];
+        for let _row of 0..<3 {
+            for let at of 0..<count {
+                numbered.push((seen + at) as i64);
+            }
+        }
+        let positions = Tensor::<i64, [PositionIds0, B, S]> {
+            data: numbered,
+            extents: [3, 1, count],
+        };
+        if steps == 0 {
+            let passed = compute(&mut g, &ids, &mask, &positions, &cache, 0, &mut model).unwrap();
+            tokens.extend(&sampling.first_tokens(&passed.logits, (seen + count) as i64));
+            cache = passed.cache;
+            seen += count;
+        } else {
+            let decoded = decode(&mut g, &ids, &mask, &positions, &cache, steps, &sampling, &mut model).unwrap();
+            tokens.extend(&decoded.tokens.data);
+            cache = decoded.cache;
+            seen += steps;
+        }
+        fresh = [tokens[tokens.len() - 1]];
+    }
+    return tokens;
+}

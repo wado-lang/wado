@@ -1,0 +1,16 @@
+//! Serves Kite over stdin and stdout.
+
+use { Stdin, Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Client } from "wasi:http";
+use { serve_stdio } from "wado-lang:mcp";
+use { ArXiv, Sites } from "./arxiv.wado";
+use { Kite } from "./kite.wado";
+
+export fn run() with (Stdin, Stdout, Client, MonotonicClock) {
+    let sites = Sites {};
+    let mut kite = Kite {};
+    with ArXiv => &sites do {
+        serve_stdio(&mut kite);
+    };
+}
