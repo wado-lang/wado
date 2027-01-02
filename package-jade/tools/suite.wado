@@ -113,7 +113,7 @@ impl Suite {
         for let c of cases.items() {
             let description = c.get("description").unwrap().as_str().unwrap();
             let schema = c.get("schema").unwrap();
-            let schema_text = json(&schema);
+            let schema_text = to_string(&schema).unwrap();
             let remotes = match remotes_of(&schema_text) {
                 Ok(r) => r,
                 Err(why) => {
@@ -136,7 +136,7 @@ impl Suite {
                 for let mut n = 2; !self.names.insert(name); n += 1 {
                     name = `${base} (${n})`;
                 }
-                let data = json(&t.get("data").unwrap());
+                let data = to_string(&t.get("data").unwrap()).unwrap();
                 let valid = t.get("valid").unwrap().as_bool().unwrap();
                 tests.push_str(wado`
 test "${name}" {
@@ -179,30 +179,6 @@ use { ${self.harnesses.join(", ")} } from "../suite.wado";
         out.push_str(self.sections);
         return out;
     }
-}
-
-/// `node` as JSON text, its numbers exact: `core:json` writes only those an
-/// f64 holds.
-fn json(node: &Node) -> String {
-    return match node.kind() {
-        _::Number => {
-            let n = node.as_number().unwrap();
-            if n.is_f64() {
-                to_string(&n).unwrap();
-            } else {
-                `${n}`;
-            }
-        },
-        _::Array => {
-            let items: List<String> = node.items().map(|v| json(&v)).collect();
-            `[${items.join(",")}]`;
-        },
-        _::Object => {
-            let members: List<String> = node.entries().map(|m| `${to_string(&m.0).unwrap()}:${json(&m.1)}`).collect();
-            `{${members.join(",")}}`;
-        },
-        _::Null | _::Bool | _::String => to_string(&node).unwrap(),
-    };
 }
 
 /// The documents the schema `text` refers to, each as its path under

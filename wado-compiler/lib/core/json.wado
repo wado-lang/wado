@@ -29,9 +29,9 @@
 //! - A number that rounds to infinity in its type is an `Overflow` (`1e400` as
 //!   `f64`, `3.5e38` as `f32`). One too small for the type reads as a zero of
 //!   its sign. `-0` reads as `-0.0`.
-//! - A `Value` holds every number as `Float`, as JavaScript does, so an
-//!   integer past 2^53 loses precision there. Read into an integer type to
-//!   keep it.
+//! - A `NumberLiteral` and a `Value` hold every number exactly, and write it
+//!   back with the digits it was read with. `1E5` becomes `1e5`.
+//!   `to_bytes_canonical` rounds it to the nearest `f64`.
 //! - The writer refuses `NaN` and infinity. The serialization chapter of the
 //!   specification says which integers it writes as strings.
 //!
@@ -538,6 +538,11 @@ impl Serializer for JsonSerializer {
         return write_json_f64(&mut self.buf, v);
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        self.buf.push_str(v.as_str_slice());
+        return Result::Ok(());
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         return write_json_bool(&mut self.buf, v);
     }
@@ -738,6 +743,11 @@ impl Serializer for PrettyJsonSerializer {
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
         return write_json_f64(&mut self.buf, v);
+    }
+
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        self.buf.push_str(v.as_str_slice());
+        return Result::Ok(());
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
@@ -1710,6 +1720,21 @@ impl JsonDeserializer {
         return parse_integral::<T>(&n, &self.input, type_name, start);
     }
 
+    /// The number token at `lead`, every digit kept.
+    fn number_token(&mut self, lead: i32) -> Result<NumberLiteral, DeserializeError> {
+        let start = self.pos;
+        self.scan_number(lead)?;
+        let text = vouched String::from_utf8(self.input.slice(start, self.pos));
+        if self.scratch.mantissa_end == self.pos {
+            return Result::Ok(NumberLiteral::of_text(text));
+        }
+        // What the scan leaves to check is the exponent's length.
+        return match NumberLiteral::from_str(text) {
+            Ok(v) => Result::Ok(v),
+            Err(e) => Result::Err(DeserializeError::overflow(`${e}`, start as i64)),
+        };
+    }
+
     /// Reads the string at `pos` as the number `T` reads from a bare token. A
     /// string holding anything but one number token is the wrong type.
     fn quoted_number<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
@@ -2051,6 +2076,10 @@ impl Deserializer for JsonKeyDeserializer {
 
     fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError> {
         return self.number::<bf16>("bf16");
+    }
+
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return self.number::<NumberLiteral>("number");
     }
 
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
@@ -2395,6 +2424,14 @@ impl Deserializer for JsonDeserializer {
         return Result::Ok(bf16::from_bits(self.parse_float_bits(lead, &BFLOAT16)? as u16));
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        let lead = self.peek_after_whitespace();
+        if lead == b'"' {
+            return self.quoted_number::<NumberLiteral>();
+        }
+        return self.number_token(lead);
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         let lead = self.peek_after_whitespace();
         if lead < 0 {
@@ -2546,8 +2583,8 @@ impl Deserializer for JsonDeserializer {
                 return visitor.visit_map(&mut self, map);
             },
             '-' | '0'..='9' => {
-                let v = f64::from_bits(self.parse_float_bits(lead, &BINARY64)?);
-                return visitor.visit_f64(v);
+                let v = self.number_token(lead)?;
+                return visitor.visit_number(v);
             },
             _ => {
                 return Result::Err(DeserializeError::unexpected_type(
@@ -2771,6 +2808,15 @@ impl Serializer for CanonicalJsonSerializer {
         return write_canonical_f64(&mut self.buf, v);
     }
 
+    /// RFC 8785 §3.2.2.3 writes a number as the f64 nearest it prints, as its
+    /// example writes `333333333.33333329` as `333333333.3333333`.
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        let Ok(x) = f64::from_str(v.as_str_slice()) else {
+            return Result::Err(SerializeError::unsupported_value(`${v} is past the range of canonical JSON`));
+        };
+        return write_canonical_f64(&mut self.buf, x);
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         return write_json_bool(&mut self.buf, v);
     }
@@ -2907,7 +2953,8 @@ pub fn from_bytes<T: Deserialize, S: AsByteSlice>(
 /// form, strings escaped as `JSON.stringify` escapes them. Equal values produce
 /// byte-identical output regardless of map insertion order, and any JCS
 /// implementation canonicalizing that output reproduces it byte for byte. An
-/// f32 keeps its own shortest digits and an integer past 2^53 its string form,
+/// f32 keeps its own shortest digits and an integer type past 2^53 its string
+/// form, unlike a `NumberLiteral`, which rounds to the nearest f64,
 /// so a JCS implementation starting from the same values as doubles writes
 /// those differently. Use this for signing or content addressing; use
 /// `to_bytes` for the faster insertion-order form.

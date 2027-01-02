@@ -14,9 +14,10 @@
 
 use { String, StrSlice } from "core:prelude/string.wado";
 use { List } from "core:prelude/list.wado";
-use { Option } from "core:prelude/option.wado";
+use { Result } from "core:prelude/option.wado";
 use { ByteSlice } from "core:prelude/bytes.wado";
 use { Iterator, IntoIterator } from "core:prelude/iter.wado";
+use { FloatErrorKind } from "core:prelude/numparse.wado";
 
 // The f64 bit pattern of -0.0: the sign bit alone.
 
@@ -977,12 +978,13 @@ pub fn parse(d: u64, p: i32) -> f64 {
     return f64::from_bits(parse_bits(d, p, &BINARY64));
 }
 
-/// The decimal text `s` rounded once into `format`, as its bits; `None` where it
-/// is malformed. Takes a sign, `inf`/`infinity`/`nan` in any case, and no bare dot.
-pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
+/// The decimal text `s` rounded once into `format`, as its bits. Takes a sign,
+/// `inf`/`infinity`/`nan` in any case, and no bare dot. Only the first two read as
+/// an infinity: a number that rounds past the largest finite value overflows.
+pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Result<u64, FloatErrorKind> {
     let len = s.len();
     if len == 0 {
-        return null;
+        return Result::Err(FloatErrorKind::Empty);
     }
 
     // Parse optional sign
@@ -997,7 +999,7 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
     }
 
     if i >= len {
-        return null;
+        return Result::Err(FloatErrorKind::Invalid);
     }
 
     // Check for special values (case-insensitive)
@@ -1012,7 +1014,7 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
         let c2 = vouched s.byte_at(i + 2);
         if c1.eq_ignore_ascii_case(&b'n') && c2.eq_ignore_ascii_case(&b'f') {
             if remaining == 3 {
-                return Option::Some(sign | format.infinity_bits());
+                return Result::Ok(sign | format.infinity_bits());
             }
             if remaining == 8 {
                 let c3 = vouched s.byte_at(i + 3);
@@ -1025,11 +1027,11 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
                     && c5.eq_ignore_ascii_case(&b'i')
                     && c6.eq_ignore_ascii_case(&b't')
                     && c7.eq_ignore_ascii_case(&b'y') {
-                    return Option::Some(sign | format.infinity_bits());
+                    return Result::Ok(sign | format.infinity_bits());
                 }
             }
         }
-        return null;
+        return Result::Err(FloatErrorKind::Invalid);
     }
 
     // "nan" (sign is ignored for NaN)
@@ -1039,9 +1041,9 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
         let c1 = vouched s.byte_at(i + 1);
         let c2 = vouched s.byte_at(i + 2);
         if c1.eq_ignore_ascii_case(&b'a') && c2.eq_ignore_ascii_case(&b'n') {
-            return Option::Some(format.quiet_nan_bits());
+            return Result::Ok(format.quiet_nan_bits());
         }
-        return null;
+        return Result::Err(FloatErrorKind::Invalid);
     }
 
     // The first PARSE_DIGITS_MAX significant digits accumulate into `d`, and
@@ -1064,7 +1066,7 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
     }
     // A leading dot, and a string with no digits, are both refused here.
     if i == int_start {
-        return null;
+        return Result::Err(FloatErrorKind::Invalid);
     }
     if i < len && vouched s.byte_at(i) == b'.' {
         i += 1;
@@ -1082,7 +1084,7 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
             }
         }
         if i == frac_start {
-            return null;  // trailing dot not allowed
+            return Result::Err(FloatErrorKind::Invalid);  // trailing dot not allowed
         }
     }
     let mantissa_end = i;
@@ -1104,7 +1106,7 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
             written = push_exponent_digit(written, (vouched s.byte_at(i) - b'0') as i32);
         }
         if i == exp_start {
-            return null;
+            return Result::Err(FloatErrorKind::Invalid);
         }
         if negative {
             written = -written;
@@ -1112,19 +1114,24 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
     }
 
     if i != len {
-        return null;
+        return Result::Err(FloatErrorKind::Invalid);
     }
 
     // Handle d == 0 (preserve negative zero)
     if d == 0 {
-        return Option::Some(sign);
+        return Result::Ok(sign);
     }
     let p = decimal_scale(written, scale);
-    if !inexact {
-        return Option::Some(sign | round_decimal(d, p, &format));
+    let magnitude = if inexact {
+        round_truncated_decimal(d, p, s.as_bytes().slice(mantissa_start, mantissa_end), &format);
+    } else {
+        round_decimal(d, p, &format);
+    };
+    if magnitude == format.infinity_bits() {
+        builtin::cold_path();
+        return Result::Err(if sign == 0 { FloatErrorKind::PosOverflow } else { FloatErrorKind::NegOverflow });
     }
-    let digits = s.as_bytes().slice(mantissa_start, mantissa_end);
-    return Option::Some(sign | round_truncated_decimal(d, p, digits, &format));
+    return Result::Ok(sign | magnitude);
 }
 
 /// An exponent's digits stop accumulating here, far past what any run of

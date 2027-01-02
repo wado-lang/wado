@@ -444,6 +444,19 @@ test "deserialize a half param rounds its text once" {
     assert p.gain.to_bits() == 0x3f81;
 }
 
+struct PriceParams {
+    price: NumberLiteral,
+}
+
+impl Deserialize for PriceParams;
+
+test "a NumberLiteral param keeps its text" {
+    let mut r = Router::<i32>::new();
+    r.get("/over/:price", 1);
+    let m = r.match_path(Method::Get, "/over/1.50").unwrap();
+    assert `${m.params.deserialize::<PriceParams>().unwrap().price}` == "1.50";
+}
+
 test "deserialize a param type that asks for any" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);

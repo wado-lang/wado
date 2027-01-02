@@ -27,7 +27,7 @@ use {
 use { HashMap } from "core:collections";
 use json from "core:json";
 use cbor from "core:cbor";
-use { Value } from "core:value";
+use { Value, from_value } from "core:value";
 use { Uuid } from "core:uuid";
 use { Instant } from "core:temporal";
 
@@ -168,6 +168,11 @@ impl Serializer for MockSerializer {
         return Result::Ok(());
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        self.w.buf.push_str(v.as_str_slice());
+        return Result::Ok(());
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         if v {
             self.w.buf.push_str("true");
@@ -234,6 +239,124 @@ fn mock_serialize<T: Serialize>(value: &T) -> String {
     };
     value.serialize(&mut ser).unwrap();
     return ser.w.buf;
+}
+
+test "a format writes a NumberLiteral through serialize_number" {
+    let literal: NumberLiteral = 1.50;
+    assert mock_serialize(&literal) == "1.50";
+}
+
+struct FloatOnly {
+}
+
+#[coverage(off)]
+impl Visitor for FloatOnly {
+    type Value = f64;
+
+    fn visit_f64(&mut self, v: f64) -> Result<f64, DeserializeError> {
+        return Result::Ok(v);
+    }
+
+    fn visit_null(&mut self) -> Result<f64, DeserializeError> {
+        return Result::Ok(0.0);
+    }
+
+    fn visit_bool(&mut self, v: bool) -> Result<f64, DeserializeError> {
+        return Result::Ok(if v { 1.0 } else { 0.0 });
+    }
+
+    fn visit_string<S: AsStrSlice>(&mut self, _v: S) -> Result<f64, DeserializeError> {
+        return Result::Ok(0.0);
+    }
+
+    fn visit_seq<affine D: Deserializer>(&mut self, _d: &mut D, _seq: D::SeqAccess) -> Result<f64, DeserializeError> {
+        return Result::Ok(0.0);
+    }
+
+    fn visit_map<affine D: Deserializer>(&mut self, _d: &mut D, _map: D::MapAccess) -> Result<f64, DeserializeError> {
+        return Result::Ok(0.0);
+    }
+}
+
+test "a visitor that knows only f64 reads an integer and a NumberLiteral" {
+    let mut v = FloatOnly {};
+    assert v.visit_i64(-3) == Result::Ok(-3.0) && v.visit_number(1.50) == Result::Ok(1.5);
+    assert v.visit_number(-0) matches { Ok(x) && x.to_bits() == (-0.0 as f64).to_bits() };
+}
+
+/// The visit a number reached.
+struct Reached {
+    visit: String,
+}
+
+#[coverage(off)]
+impl Visitor for Reached {
+    type Value = Reached;
+
+    fn visit_f64(&mut self, v: f64) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `f64 ${v}` });
+    }
+
+    fn visit_i64(&mut self, v: i64) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `i64 ${v}` });
+    }
+
+    fn visit_u64(&mut self, v: u64) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `u64 ${v}` });
+    }
+
+    fn visit_i128(&mut self, v: i128) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `i128 ${v}` });
+    }
+
+    fn visit_u128(&mut self, v: u128) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `u128 ${v}` });
+    }
+
+    fn visit_null(&mut self) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "null" });
+    }
+
+    fn visit_bool(&mut self, _v: bool) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "bool" });
+    }
+
+    fn visit_string<S: AsStrSlice>(&mut self, _v: S) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "string" });
+    }
+
+    fn visit_seq<affine D: Deserializer>(&mut self, _d: &mut D, _seq: D::SeqAccess) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "seq" });
+    }
+
+    fn visit_map<affine D: Deserializer>(&mut self, _d: &mut D, _map: D::MapAccess) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "map" });
+    }
+}
+
+impl Deserialize for Reached {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Reached, DeserializeError> {
+        let mut v = Reached { visit: "" };
+        return d.deserialize_any::<Reached>(&mut v);
+    }
+}
+
+test "an integer reaches the visit that holds it, whatever it is read from" {
+    for let [text, visit] of [
+        ["9007199254740993", "i64 9007199254740993"],
+        ["-9223372036854775808", "i64 -9223372036854775808"],
+        ["18446744073709551615", "u64 18446744073709551615"],
+        ["-9223372036854775809", "i128 -9223372036854775809"],
+        ["340282366920938463463374607431768211455", "u128 340282366920938463463374607431768211455"],
+        ["1e3", "f64 1000"],
+        ["1.5", "f64 1.5"],
+    ] as List<[String, String]> {
+        assert json::from_string::<Reached>(text).unwrap().visit == visit;
+        let value = json::from_string::<Value>(text).unwrap();
+        assert from_value::<Reached>(&value).unwrap().visit == visit;
+        assert cbor::from_bytes::<Reached>(cbor::to_bytes(&value).unwrap()).unwrap().visit == visit;
+    }
+    assert json::from_string::<Reached>("340282366920938463463374607431768211456").unwrap().visit.starts_with("f64 ");
 }
 
 test "error type construction" {
@@ -540,6 +663,10 @@ impl Deserializer for ByDisc {
         return self.inner.deserialize_bf16();
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return self.inner.deserialize_number();
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         return self.inner.deserialize_bool();
     }
@@ -824,6 +951,11 @@ impl Deserializer for FlakyDe {
         return self.inner.deserialize_bf16();
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        gate()?;
+        return self.inner.deserialize_number();
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         gate()?;
         return self.inner.deserialize_bool();
@@ -1009,6 +1141,11 @@ impl Serializer for FlakySer {
         return self.inner.serialize_f64(v);
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        sgate()?;
+        return self.inner.serialize_number(&v);
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         sgate()?;
         return self.inner.serialize_bool(v);
@@ -1118,7 +1255,7 @@ test "a read fails at each step it takes" {
 
 test "a write fails at each step it takes" {
     let mut map = HashMap::<String, Value>::new();
-    map["a"] = Value::Int(1);
+    map["a"] = Value::Number(1);
     assert failures_writing::<Result<i32, i32>>(Result::Ok(1)) == 3;
     assert failures_writing::<Result<i32, i32>>(Result::Err(1)) == 3;
     assert failures_writing::<Shape>(Shape::Line(1)) == 3;
@@ -1162,6 +1299,7 @@ test "an ignored value may be any shape" {
     assert json::from_string::<IgnoredAny>("true") matches { Ok(_) };
     assert json::from_string::<IgnoredAny>("null") matches { Ok(_) };
     assert cbor::from_bytes::<IgnoredAny>(b"\x41\x01") matches { Ok(_) };
+    assert cbor::from_bytes::<IgnoredAny>(b"\xfa\x3f\xc0\x00\x00") matches { Ok(_) };
     assert cbor::from_bytes::<IgnoredAny>(b"\xf0", false) matches { Ok(_) };
 }
 

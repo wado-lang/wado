@@ -368,6 +368,8 @@ pub affine trait Serializer with () {
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError>;
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>;
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>;
+    /// Writes the number exactly, or is an error, unless the format says it rounds.
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>;
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>;
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError>;
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError>;
@@ -574,6 +576,32 @@ pub affine trait Visitor with () {
         return self.visit_f64(v as f64);
     }
 
+    /// A number whose exact value the input spells: every JSON number, and a CBOR
+    /// one that no other visit holds. By default, one spelled with no point and no
+    /// exponent goes to the integer visit that holds it, and any other is rounded
+    /// once for `visit_f64`.
+    fn visit_number(&mut self, v: NumberLiteral) -> Result<Self::Value, DeserializeError> {
+        // Only a float holds the sign of `-0`.
+        if v.is_integer_text() && v.as_str_slice() != "-0" {
+            if let Ok(n) = v.signed(i64::MAX as u128) {
+                return self.visit_i64(n as i64);
+            }
+            if let Ok(n) = v.unsigned(u64::MAX as u128) {
+                return self.visit_u64(n as u64);
+            }
+            if let Ok(n) = v.signed(i128::MAX as u128) {
+                return self.visit_i128(n);
+            }
+            if let Ok(n) = v.unsigned(u128::MAX) {
+                return self.visit_u128(n);
+            }
+        }
+        return match f64::from_str(v.as_str_slice()) {
+            Ok(x) => self.visit_f64(x),
+            Err(_) => Result::Err(DeserializeError::overflow("value out of range for f64")),
+        };
+    }
+
     fn visit_string<S: AsStrSlice>(&mut self, v: S) -> Result<Self::Value, DeserializeError>;
 
     /// Byte-string visit (CBOR major type 2; JSON base64). Defaults to an
@@ -629,6 +657,8 @@ pub affine trait Deserializer with () {
     fn deserialize_f16(&mut self) -> Result<f16, DeserializeError>;
     /// `deserialize_f16`, into a bf16.
     fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>;
+    /// Reads a number exactly, whatever its size and precision.
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>;
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>;
     fn deserialize_char(&mut self) -> Result<char, DeserializeError>;
     fn deserialize_string(&mut self) -> Result<String, DeserializeError>;
@@ -782,6 +812,13 @@ impl Serialize for f16 {
 impl Serialize for bf16 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_f32(f32::from(self));
+    }
+}
+
+/// As a number. A derived impl would write the struct that holds its text.
+impl Serialize for NumberLiteral {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        return s.serialize_number(&self);
     }
 }
 
@@ -981,6 +1018,12 @@ impl Deserialize for bf16 {
     }
 }
 
+impl Deserialize for NumberLiteral {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<NumberLiteral, DeserializeError> {
+        return d.deserialize_number();
+    }
+}
+
 impl Deserialize for bool {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<bool, DeserializeError> {
         return d.deserialize_bool();
@@ -1039,6 +1082,10 @@ impl Visitor for IgnoredAnyVisitor {
     }
 
     fn visit_f64(&mut self, _v: f64) -> Result<IgnoredAny, DeserializeError> {
+        return Result::Ok(IgnoredAny {});
+    }
+
+    fn visit_number(&mut self, _v: NumberLiteral) -> Result<IgnoredAny, DeserializeError> {
         return Result::Ok(IgnoredAny {});
     }
 
@@ -1255,6 +1302,10 @@ impl Serializer for TextKeySerializer {
         return self.display(&v);
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        return self.display(&v);
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         return self.display(&v);
     }
@@ -1370,6 +1421,10 @@ impl Deserializer for TextKeyDeserializer {
 
     fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError> {
         return self.parse::<bf16>("bf16");
+    }
+
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return self.parse::<NumberLiteral>("number");
     }
 
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {

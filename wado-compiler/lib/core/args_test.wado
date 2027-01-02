@@ -112,6 +112,20 @@ test "a half option rounds its text once, leniently" {
     assert parse::<HalfCli>(["--scale", "one", "--gain", "1"]) matches { Err(e) && e.kind == ArgsErrorKind::InvalidValue };
 }
 
+struct PriceCli {
+    price: NumberLiteral,
+}
+
+impl Deserialize for PriceCli;
+
+test "a NumberLiteral option keeps its text" {
+    let r = parse::<PriceCli>(["--price", "1.50"]);
+    assert r matches { Ok(c) && `${c.price}` == "1.50" };
+    assert parse::<PriceCli>(["--price", "+1_000.50"]) matches { Ok(c) && `${c.price}` == "1000.50" };
+    assert parse::<PriceCli>(["--price"]) matches { Err(e) && e.kind == ArgsErrorKind::MissingValue };
+    assert parse::<PriceCli>(["--price", "1.5.0"]) matches { Err(e) && e.kind == ArgsErrorKind::InvalidValue };
+}
+
 test "missing required positional reports MissingArgument" {
     let r = parse::<Cli>(["--jobs", "2"]);
     assert r matches { Err(e) && e.kind == ArgsErrorKind::MissingArgument };

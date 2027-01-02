@@ -542,8 +542,8 @@ test "f64::from_str negative zero" {
 }
 
 test "f64::from_str overflow underflow" {
-    assert f64::from_str("1e999") matches { Ok(v) && v == f64::INFINITY };
-    assert f64::from_str("-1e999") matches { Ok(v) && v == f64::NEG_INFINITY };
+    assert f64::from_str("1e999") matches { Err(_) };
+    assert f64::from_str("-1e999") matches { Err(_) };
     assert f64::from_str("1e-999") matches { Ok(v) && v == 0.0 };
 }
 

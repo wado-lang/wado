@@ -1517,9 +1517,9 @@ test "an epoch number past the range is an overflow, in any integer width" {
 }
 
 test "an unsigned epoch number in range decodes" {
-    let inst = from_value::<Instant>(&Value::UInt(5)).expect("decode u64");
+    let inst = from_value::<Instant>(&Value::Number(5)).expect("decode u64");
     assert inst == Instant { seconds: 5, nanoseconds: 0 };
-    let zdt = from_value::<ZonedDateTime>(&Value::UInt(5)).expect("decode u64");
+    let zdt = from_value::<ZonedDateTime>(&Value::Number(5)).expect("decode u64");
     assert zdt.to_instant() == inst;
 }
 

@@ -72,12 +72,12 @@ done. Every other entry is a gap.
   the schema but does not decode. `core:json` writes an `i64` beyond
   ±(2^53 − 1) as a string, such as `"9007199254740992"`, which the schema
   rejects.
-- **A `number` or a `Value` holds a number only approximately.** `number`
-  becomes `f64`, and a schema of `true` or `{}` becomes `core:value`'s `Value`,
-  which holds a number as an `i64`, a `u64`, an `i128`, a `u128` or an `f64`. A
+- **A `number` holds a number only approximately.** `number` becomes `f64`. A
   decimal no f64 holds, such as `0.10000000000000000000001`, decodes to the
-  nearest f64, and `1e400` does not decode. `Value` also has cases JSON has no
-  value for, such as `Bytes` and `Undefined`.
+  nearest f64, and `1e400` does not decode.
+- **A `Value` holds more than JSON does.** A schema of `true` or `{}` becomes
+  `core:value`'s `Value`, which has cases JSON has no value for, such as `Bytes`
+  and `Undefined`.
 - **A `format` D reads is only an annotation.** A `format` that D maps to a
   type, such as `uri`, asserts nothing unless the validator is asked to assert
   formats, which Draft 2020-12 leaves off by default. So `"hello"` matches
@@ -104,10 +104,6 @@ done. Every other entry is a gap.
 - **One error per request.** `DeserializeError` reports the first failure.
   A framework that answers with every failure in the body, as FastAPI does, has
   nothing that collects them.
-- **A number no f64 holds is not written.** `core:serde` writes a number
-  only from a Wado number type, so writing a `Document` or a `Schema` that holds
-  a number no f64 holds exactly, such as `1e400`, is an error. Reading and
-  validating it are exact.
 - **Other drafts have no reader.** A Draft 7 or OpenAPI 3.0 schema, with
   `nullable` and `definitions`, has no reader. A `$schema` naming any
   meta-schema but Draft 2020-12's is an error, as Jade cannot validate the

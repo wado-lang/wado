@@ -82,12 +82,39 @@ test "float underscores" {
     assert f64::from_str_lenient("3_000.5") matches { Ok(v) && v == 3000.5 };
 }
 
+test "a NumberLiteral takes what a finite float does" {
+    for let [text, literal] of [
+        ["+5", "5"],
+        ["-007", "-7"],
+        ["000", "0"],
+        ["00.50", "0.50"],
+        ["1_000E+05", "1000e+05"],
+        ["-0", "-0"],
+    ] as List<[String, String]> {
+        assert NumberLiteral::from_str_lenient(text) matches { Ok(n) && `${n}` == literal }, text;
+        assert f64::from_str_lenient(text) matches { Ok(_) };
+    }
+    for let text of ["", "+", "--1", "+-1", ".5", "5.", "0x10", "inf", "nan", "1e", " 1"] as List<String> {
+        assert NumberLiteral::from_str_lenient(text) matches { Err(_) }, text;
+    }
+    assert `${NumberLiteral::from_str_lenient("one").unwrap_err()}` == "invalid number string";
+    assert `${NumberLiteral::from_str_lenient("").unwrap_err()}` == "empty number string";
+    assert `${NumberLiteral::from_str_lenient("1e1000000000000000000").unwrap_err()}` == "exponent has more than 18 digits";
+}
+
 test "float special words" {
     assert f64::from_str_lenient("nan") matches { Ok(v) && v.is_nan() };
     assert f64::from_str_lenient("NaN") matches { Ok(v) && v.is_nan() };
     assert f64::from_str_lenient("inf") matches { Ok(v) && v == f64::INFINITY };
     assert f64::from_str_lenient("-inf") matches { Ok(v) && v == f64::NEG_INFINITY };
     assert f64::from_str_lenient("infinity") matches { Ok(v) && v == f64::INFINITY };
+}
+
+test "a float past its range" {
+    assert `${f64::from_str_lenient("1_0e400").unwrap_err()}` == "float string overflows the target type";
+    assert `${f32::from_str_lenient("-1e39").unwrap_err()}` == "float string underflows the target type";
+    assert f16::from_str_lenient("65_520") matches { Err(_) };
+    assert bf16::from_str_lenient("1e39") matches { Err(_) };
 }
 
 test "float errors" {

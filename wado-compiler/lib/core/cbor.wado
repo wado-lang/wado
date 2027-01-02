@@ -102,6 +102,7 @@ global BREAK: u8 = 0xff;  // major 7, AI_INDEFINITE — stop code for indefinite
 
 global TAG_BIGNUM_POS: u64 = 2;  // §3.4.3 — unsigned bignum (byte-string magnitude)
 global TAG_BIGNUM_NEG: u64 = 3;  // §3.4.3 — negative bignum
+global TAG_DECIMAL_FRACTION: u64 = 4;  // §3.4.4 — [exponent, mantissa], base 10
 global TAG_UUID: u64 = 37;  // IANA CBOR tags — binary UUID
 global TAG_SELF_DESCRIBED: u64 = 55799;  // §3.4.6 — self-described CBOR marker
 
@@ -113,6 +114,17 @@ global CANONICAL_NAN_F32_BITS: u32 = 0x7fc00000;
 
 global U64_MAX_AS_U128: u128 = u64::MAX as u128;
 global I128_MAX_AS_U128: u128 = i128::MAX as u128;
+
+/// The longest bignum read or written. Turning its bytes into digits, or back,
+/// costs the square of its length.
+global BIGNUM_BYTES_MAX: i32 = 1024;
+
+/// A bignum is converted to and from decimal nine digits at a time.
+global DIGIT_GROUP: i32 = 9;
+global DIGIT_GROUP_SIZE: u64 = 1_000_000_000;
+
+/// The most zeros written between the point and a decimal fraction's digits.
+global LEADING_ZEROS_MAX: i64 = 5;
 
 // Container type-mismatch diagnostics, referenced by `begin_container` so the
 // success path allocates no message (only the cold error path copies one).
@@ -175,6 +187,172 @@ fn write_bignum(buf: &mut ByteList, tag: u64, mag: u128) {
         buf.push(bytes[j]);
         j += 1;
     }
+}
+
+/// How a `NumberLiteral` spelled with a point or an exponent is written. One
+/// spelled with neither is an integer either way.
+pub enum Decimals {
+    /// As the nearest f64, which RFC 8949 §6.2 suggests and every decoder
+    /// reads. A number past f64's range is an `Err`.
+    Rounded,
+    /// As the f64 whose shortest decimal it is, where there is one, and
+    /// otherwise as a decimal fraction (tag 4), which not every decoder reads.
+    Exact,
+}
+
+/// The float to write `v` as, or `None` where it is no float.
+fn float_of(v: &NumberLiteral, decimals: Decimals) -> Result<Option<f64>, SerializeError> {
+    if v.is_integer_text() {
+        return Result::Ok(null);
+    }
+    if decimals == _::Exact {
+        return Result::Ok(v.to_exact_f64());
+    }
+    return match f64::from_str(v.as_str_slice()) {
+        Ok(x) => Result::Ok(Option::Some(x)),
+        Err(_) => Result::Err(SerializeError::unsupported_value(`${v} is past f64's range`)),
+    };
+}
+
+/// `v`, which is no float, as an integer where it is spelled as one, and
+/// otherwise as a decimal fraction (RFC 8949 §3.4.4).
+fn write_exact_number(buf: &mut ByteList, v: &NumberLiteral) -> Result<(), SerializeError> {
+    if v.is_integer_text() {
+        return write_integer(&mut buf, &v);
+    }
+    write_head(&mut buf, MAJOR_TAG, TAG_DECIMAL_FRACTION);
+    write_head(&mut buf, MAJOR_ARRAY, 2);
+    if let Some([mantissa, exponent]) = v.scaled() {
+        write_int_i64(&mut buf, exponent);
+        write_int_i128(&mut buf, mantissa);
+        return Result::Ok(());
+    }
+    let [negative, digits, exponent] = v.decimal();
+    write_int_i64(&mut buf, exponent);
+    let sign = if negative { "-" } else { "" };
+    return write_integer(&mut buf, &NumberLiteral::of_text(`${sign}${digits}`));
+}
+
+/// The integer `v` of any length.
+fn write_integer(buf: &mut ByteList, v: &NumberLiteral) -> Result<(), SerializeError> {
+    if let Ok(n) = v.signed(I128_MAX_AS_U128) {
+        write_int_i128(&mut buf, n);
+        return Result::Ok(());
+    }
+    let text = v.as_str_slice();
+    let negative = text.byte_at(0) == b'-';
+    let digits = text.slice(if negative { 1 } else { 0 }, text.len());
+    // A byte holds over two digits, and under two and a half.
+    let fits = digits.len() <= BIGNUM_BYTES_MAX * 5 / 2;
+    let magnitude: ByteList = if fits { magnitude_of(&digits, negative) } else { [] };
+    if !fits || magnitude.len() > BIGNUM_BYTES_MAX {
+        return Result::Err(SerializeError::unsupported_value(
+            `an integer of ${digits.len()} digits is past ${BIGNUM_BYTES_MAX} bytes`,
+        ));
+    }
+    write_head(&mut buf, MAJOR_TAG, if negative { TAG_BIGNUM_NEG } else { TAG_BIGNUM_POS });
+    write_head(&mut buf, MAJOR_BYTES, magnitude.len() as u64);
+    append_all(&mut buf, &magnitude);
+    return Result::Ok(());
+}
+
+/// The big-endian bytes of the number `digits` spells, over 1, with no leading
+/// zero. A negative bignum `n` holds `-1 - n`, so `minus_one` takes 1 away.
+fn magnitude_of(digits: &StrSlice, minus_one: bool) -> ByteList {
+    // 32-bit limbs, the least significant first.
+    let mut limbs: List<u64> = [];
+    let mut at = 0;
+    while at < digits.len() {
+        // The first group takes what the whole ones leave.
+        let rest = (digits.len() - at) % DIGIT_GROUP;
+        let end = at + if rest == 0 { DIGIT_GROUP } else { rest };
+        let mut carry: u64 = 0;
+        for let i of at..<end {
+            carry = carry * 10 + (digits.byte_at(i) - b'0') as u64;
+        }
+        for let limb of &mut limbs {
+            carry += limb * DIGIT_GROUP_SIZE;
+            limb = carry & 0xffffffff;
+            carry >>= 32;
+        }
+        if carry != 0 {
+            limbs.push(carry);
+        }
+        at = end;
+    }
+    if minus_one {
+        let mut low = 0;
+        while limbs[low] == 0 {
+            limbs[low] = 0xffffffff;
+            low += 1;
+        }
+        limbs[low] -= 1;
+    }
+    let mut bytes = ByteList::with_capacity(limbs.len() * 4);
+    for let mut i = limbs.len() - 1; i >= 0; i -= 1 {
+        bytes.push_be(limbs[i] as u32);
+    }
+    let mut zeros = 0;
+    while bytes[zeros] == 0 {
+        zeros += 1;
+    }
+    return bytes.slice(zeros, bytes.len()).to_list() as ByteList;
+}
+
+/// The decimal digits of the big-endian `magnitude`, plus 1 for `plus_one`.
+fn digits_of(magnitude: &ByteList, plus_one: bool) -> String {
+    // Groups of nine digits, the least significant first.
+    let mut groups: List<u64> = [];
+    for let b of &magnitude {
+        let mut carry = b as u64;
+        for let group of &mut groups {
+            carry += group << 8;
+            group = carry % DIGIT_GROUP_SIZE;
+            carry /= DIGIT_GROUP_SIZE;
+        }
+        if carry != 0 {
+            groups.push(carry);
+        }
+    }
+    let mut carry: u64 = if plus_one { 1 } else { 0 };
+    for let group of &mut groups {
+        carry += group;
+        group = carry % DIGIT_GROUP_SIZE;
+        carry /= DIGIT_GROUP_SIZE;
+    }
+    if carry != 0 || groups.is_empty() {
+        groups.push(carry);
+    }
+    let mut digits = `${groups[groups.len() - 1]}`;
+    for let mut i = groups.len() - 2; i >= 0; i -= 1 {
+        digits.push_str(`${groups[i]:09}`);
+    }
+    return digits;
+}
+
+/// The bignum of `tag` that holds `magnitude`.
+fn bignum(tag: u64, magnitude: &ByteList) -> NumberLiteral {
+    if tag == TAG_BIGNUM_NEG {
+        return NumberLiteral::of_text(`-${digits_of(&magnitude, true)}`);
+    }
+    return NumberLiteral::of_text(digits_of(&magnitude, false));
+}
+
+/// `mantissa × 10^exponent`, written with a point where it falls among the digits
+/// or at most `LEADING_ZEROS_MAX` places ahead of them.
+fn decimal_fraction(mantissa: &NumberLiteral, exponent: i64) -> String {
+    let text = mantissa.as_str_slice();
+    let sign = if text.byte_at(0) == b'-' { 1 } else { 0 };
+    let digits = text.slice(sign, text.len());
+    let whole = digits.len() as i64 + exponent;
+    if exponent >= 0 || whole < -LEADING_ZEROS_MAX {
+        return `${text}e${exponent}`;
+    }
+    if whole <= 0 {
+        return `${text.slice(0, sign)}0.${"0".repeat(-whole as i32)}${digits}`;
+    }
+    let point = whole as i32;
+    return `${text.slice(0, sign)}${digits.slice(0, point)}.${digits.slice(point, digits.len())}`;
 }
 
 // Scalar encoders shared by the compact and canonical serializers (their only
@@ -258,6 +436,8 @@ pub struct CborVariantSerializer {
 pub struct CborSerializer {
     /// The bytes written so far.
     pub buf: ByteList,
+    /// How a fraction is written.
+    pub decimals: Decimals = Decimals::Rounded,
 }
 
 impl SerializeSeq<CborSerializer> for CborSeqSerializer {
@@ -360,6 +540,13 @@ impl Serializer for CborSerializer {
         return Result::Ok(());
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        if let Some(x) = float_of(&v, self.decimals)? {
+            return self.serialize_f64(x);
+        }
+        return write_exact_number(&mut self.buf, &v);
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         write_bool(&mut self.buf, v);
         return Result::Ok(());
@@ -438,8 +625,8 @@ impl Serializer for CborSerializer {
 /// Not guaranteed to be deterministic across equal values whose maps were built
 /// in different orders; use `to_bytes_canonical` when byte-exact reproducibility
 /// matters (e.g. COSE/CWT signing).
-pub fn to_bytes<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut ser = CborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
+pub fn to_bytes<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError> {
+    let mut ser = CborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY), decimals };
     value.serialize(&mut ser)?;
     return Result::Ok(ser.buf);
 }
@@ -501,8 +688,8 @@ fn emit_sorted_map(buf: &mut ByteList, entries: &mut List<[ByteList, ByteList]>)
     }
 }
 
-fn canonical_encode<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(16) };
+fn canonical_encode<T: Serialize>(value: &T, decimals: Decimals) -> Result<ByteList, SerializeError> {
+    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(16), decimals };
     value.serialize(&mut ser)?;
     return Result::Ok(ser.buf);
 }
@@ -525,6 +712,8 @@ pub struct CanonicalCborVariantSerializer {
 pub struct CanonicalCborSerializer {
     /// The bytes written so far.
     pub buf: ByteList,
+    /// How a fraction is written.
+    pub decimals: Decimals = Decimals::Rounded,
 }
 
 impl SerializeSeq<CanonicalCborSerializer> for CanonicalCborSeqSerializer {
@@ -538,13 +727,13 @@ impl SerializeSeq<CanonicalCborSerializer> for CanonicalCborSeqSerializer {
 }
 
 impl SerializeMap<CanonicalCborSerializer> for CanonicalCborMapSerializer {
-    fn key<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError> {
-        self.pending_key = canonical_encode(&key)?;
+    fn key<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError> {
+        self.pending_key = canonical_encode(&key, s.decimals)?;
         return Result::Ok(());
     }
 
-    fn value<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError> {
-        let vbuf = canonical_encode(&value)?;
+    fn value<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError> {
+        let vbuf = canonical_encode(&value, s.decimals)?;
         self.entries.push([self.pending_key, vbuf]);
         return Result::Ok(());
     }
@@ -558,13 +747,13 @@ impl SerializeMap<CanonicalCborSerializer> for CanonicalCborMapSerializer {
 impl SerializeStruct<CanonicalCborSerializer> for CanonicalCborStructSerializer {
     fn field<T: Serialize, N: AsStrSlice>(
         &mut self,
-        _s: &mut CanonicalCborSerializer,
+        s: &mut CanonicalCborSerializer,
         name: N,
         value: &T,
     ) -> Result<(), SerializeError> {
         let mut kbuf = ByteList::with_capacity(name.len() + 1);
         write_text(&mut kbuf, name);
-        let vbuf = canonical_encode(&value)?;
+        let vbuf = canonical_encode(&value, s.decimals)?;
         self.entries.push([kbuf as ByteList, vbuf]);
         return Result::Ok(());
     }
@@ -629,6 +818,13 @@ impl Serializer for CanonicalCborSerializer {
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
         write_canonical_f64(&mut self.buf, v);
         return Result::Ok(());
+    }
+
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        if let Some(x) = float_of(&v, self.decimals)? {
+            return self.serialize_f64(x);
+        }
+        return write_exact_number(&mut self.buf, &v);
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
@@ -708,12 +904,16 @@ impl Serializer for CanonicalCborSerializer {
 /// (RFC 8949 §4.2.1): preferred integer/length/tag forms, definite-length
 /// containers, and map keys sorted by the bytewise order of their encoded form.
 /// Equal values produce byte-identical output regardless of map insertion order
-/// — use this for COSE/CWT signing or content addressing.
+/// — use this for COSE/CWT signing or content addressing. An integer and a float
+/// are two values to CBOR, so a `NumberLiteral` of `1` and one of `1.0` differ.
 ///
 /// Float caveat: the ladder stops at binary32, so output may differ from a
 /// reference deterministic encoder on float-bearing values.
-pub fn to_bytes_canonical<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
+pub fn to_bytes_canonical<T: Serialize>(
+    value: &T,
+    decimals: Decimals = Decimals::Rounded,
+) -> Result<ByteList, SerializeError> {
+    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY), decimals };
     value.serialize(&mut ser)?;
     return Result::Ok(ser.buf);
 }
@@ -832,6 +1032,17 @@ fn round_to_odd(n: u64) -> u64 {
     }
     let mask = (1 as u64 << dropped as u64) - 1;
     return if n & mask == 0 { n } else { n & ~mask | mask + 1 };
+}
+
+/// The big-endian `bytes` as a number.
+fn u128_of(bytes: &ByteList) -> u128
+    contract bytes.len() <= 16
+{
+    let mut value: u128 = 0;
+    for let b of &bytes {
+        value = value << 8 | b as u128;
+    }
+    return value;
 }
 
 fn is_passthrough_tag(tag: u64) -> bool {
@@ -1111,6 +1322,19 @@ impl CborDeserializer {
     /// Read a bignum magnitude (RFC 8949 §3.4.3): a byte string of big-endian
     /// bytes, into a `u128`. Errors with `Overflow` beyond 128 bits.
     fn read_bignum_mag(&mut self) -> Result<u128, DeserializeError> {
+        let bytes = self.read_bignum_bytes()?;
+        if bytes.len() > 16 {
+            builtin::cold_path();
+            return Result::Err(DeserializeError::overflow(
+                "bignum exceeds 128 bits",
+                self.pos as i64,
+            ));
+        }
+        return Result::Ok(u128_of(&bytes));
+    }
+
+    /// The content of a bignum tag.
+    fn read_bignum_bytes(&mut self) -> Result<ByteList, DeserializeError> {
         let [m, ai, arg, indef] = self.read_head()?;
         if m != MAJOR_BYTES {
             builtin::cold_path();
@@ -1120,28 +1344,86 @@ impl CborDeserializer {
             ));
         }
         let bytes = self.read_bytes_body(arg, indef)?;
-        let n = bytes.len();
-        if n > 16 {
+        if bytes.len() > BIGNUM_BYTES_MAX {
             builtin::cold_path();
             return Result::Err(DeserializeError::overflow(
-                "bignum exceeds 128 bits",
+                `bignum exceeds ${BIGNUM_BYTES_MAX} bytes`,
                 self.pos as i64,
             ));
         }
-        let mut hi: u64 = 0;
-        let mut lo: u64 = 0;
-        let mut i = 0;
-        while i < n {
-            let b = bytes[i] as u64;
-            let pr = n - 1 - i;
-            if pr < 8 {
-                lo |= b << (pr * 8) as u64;
-            } else {
-                hi |= b << ((pr - 8) * 8) as u64;
+        return Result::Ok(bytes);
+    }
+
+    /// Read a number item exactly: an integer, a bignum, a float or a decimal
+    /// fraction. Unwraps passthrough tags (§6.1).
+    fn read_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        loop {
+            let start = self.pos;
+            let [major, ai, arg, _] = self.read_head()?;
+            if let Some(v) = self.read_integer(major, arg)? {
+                return Result::Ok(v);
             }
-            i += 1;
+            match major {
+                == MAJOR_SIMPLE && AI_2BYTE <= ai <= AI_8BYTE => {
+                    return match NumberLiteral::try_from(simple_float_to_f64(ai, arg)) {
+                        Ok(v) => Result::Ok(v),
+                        Err(e) => Result::Err(DeserializeError::unexpected_type(e.message, start as i64)),
+                    };
+                },
+                == MAJOR_TAG && is_passthrough_tag(arg) => {
+                    continue;
+                },
+                == MAJOR_TAG && arg == TAG_DECIMAL_FRACTION => {
+                    return self.read_decimal_fraction(start as i64);
+                },
+                _ => {
+                },
+            }
+            builtin::cold_path();
+            return Result::Err(DeserializeError::unexpected_type("expected number", start as i64));
         }
-        return Result::Ok(u128::from_pair(lo, hi));
+    }
+
+    /// The integer or bignum whose head, just read, is `major` and `arg`. `None`
+    /// where it heads another item.
+    fn read_integer(&mut self, major: u8, arg: u64) -> Result<Option<NumberLiteral>, DeserializeError> {
+        return Result::Ok(match major {
+            == MAJOR_UINT => Option::Some(NumberLiteral::from(arg)),
+            == MAJOR_NINT => Option::Some(NumberLiteral::from(i128::from_pair(~arg, -1))),
+            == MAJOR_TAG && arg == TAG_BIGNUM_POS || arg == TAG_BIGNUM_NEG => {
+                Option::Some(bignum(arg, &self.read_bignum_bytes()?));
+            },
+            _ => null,
+        });
+    }
+
+    /// Read the content of a decimal fraction whose tag was at `start`: an array
+    /// of an integer exponent and an integer or bignum mantissa (§3.4.4).
+    fn read_decimal_fraction(&mut self, start: i64) -> Result<NumberLiteral, DeserializeError> {
+        let [major, _, len, indef] = self.read_head()?;
+        let not_a_pair = || DeserializeError::malformed("a decimal fraction must wrap a pair", start);
+        if major != MAJOR_ARRAY || !indef && len != 2 || self.container_step(2, indef)? {
+            builtin::cold_path();
+            return Result::Err(not_a_pair());
+        }
+        let exponent = self.deserialize_i64()?;
+        if self.container_step(1, indef)? {
+            builtin::cold_path();
+            return Result::Err(not_a_pair());
+        }
+        let [head, _, arg, _] = self.read_head()?;
+        let Some(mantissa) = self.read_integer(head, arg)? else {
+            builtin::cold_path();
+            return Result::Err(DeserializeError::malformed("the mantissa must be an integer", start));
+        };
+        if !self.container_step(0, indef)? {
+            builtin::cold_path();
+            return Result::Err(not_a_pair());
+        }
+        return match NumberLiteral::from_str(decimal_fraction(&mantissa, exponent)) {
+            Ok(v) => Result::Ok(v),
+            Err(e) => Result::Err(DeserializeError::overflow(`${e}`, start)),
+        };
     }
 
     /// Read an integer item as `i128`, handling major 0/1 and bignum tags 2/3
@@ -1734,6 +2016,10 @@ impl Deserializer for CborDeserializer {
         return self.read_float::<bf16>();
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return self.read_number();
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         // Fast path: the preferred single-byte `false` / `true` heads. Any
         // other byte (tag-wrapped, malformed) leaves `pos` untouched for the
@@ -1997,7 +2283,11 @@ impl Deserializer for CborDeserializer {
                     let start = self.pos;
                     let [tmajor, tai, tag, tindef] = self.read_head()?;
                     if tag == TAG_BIGNUM_POS {
-                        let m = self.read_bignum_mag()?;
+                        let bytes = self.read_bignum_bytes()?;
+                        if bytes.len() > 16 {
+                            return visitor.visit_number(bignum(tag, &bytes));
+                        }
+                        let m = u128_of(&bytes);
                         if m <= u64_max {
                             if m.low() <= i64_max {
                                 return visitor.visit_i64(m.low() as i64);
@@ -2010,15 +2300,19 @@ impl Deserializer for CborDeserializer {
                         return visitor.visit_u128(m);
                     }
                     if tag == TAG_BIGNUM_NEG {
-                        let m = self.read_bignum_mag()?;
+                        let bytes = self.read_bignum_bytes()?;
+                        let m = if bytes.len() <= 16 { u128_of(&bytes) } else { u128::MAX };
                         if m.low() <= i64_max && m <= u64_max {
                             return visitor.visit_i64(-1 - m.low() as i64);
                         }
                         if m <= i128_max {
                             return visitor.visit_i128(i128::from_pair(~m.low(), ~m.high() as i64));
                         }
-                        builtin::cold_path();
-                        return Result::Err(DeserializeError::overflow("negative bignum exceeds i128", self.pos as i64));
+                        return visitor.visit_number(bignum(tag, &bytes));
+                    }
+                    if tag == TAG_DECIMAL_FRACTION {
+                        let v = self.read_decimal_fraction(start as i64)?;
+                        return visitor.visit_number(v);
                     }
                     if is_passthrough_tag(tag) {
                         // Use the tag's content, ignoring the number (RFC 8949 §6.1).

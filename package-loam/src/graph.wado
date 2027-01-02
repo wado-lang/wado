@@ -541,10 +541,7 @@ fn int_of(text: &String) -> Result<i64, String> {
 }
 
 fn float_of(text: &String) -> Result<f32, String> {
-    let Ok(v) = f32::from_str(text) else {
-        return Result::Err(`holds '${text}', which is not a number`);
-    };
-    return Result::Ok(v);
+    return f32::from_str(text).map_err(&|e| `holds '${text}': ${e}`);
 }
 
 /// The operator `op` of `domain` that a node writing `outputs` applies, named

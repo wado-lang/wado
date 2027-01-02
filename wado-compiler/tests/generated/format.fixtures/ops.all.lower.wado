@@ -123,6 +123,26 @@ pub struct NumberLiteral {
     text: core:prelude/string.wado/String,
 }
 
+struct Scan {
+    negative: bool,
+    first: i32,
+    last: i32,
+    count: i32,
+    exp: i64,
+}
+
+pub struct ParseNumberError {
+    pub kind: core:prelude/number_literal.wado/NumberErrorKind,
+}
+
+struct "$tmpl$ada6efcb41a2657d" {
+    pub h0: i64,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
 struct "$tmpl$5d09a9f8d325483d" {
     pub h0: &core:prelude/string.wado/String,
     pub s0: core:prelude/string.wado/String,
@@ -140,6 +160,97 @@ struct "$tmpl$60f2adf5184ddec7" {
     pub r1: core:prelude/string.wado/String,
     pub s2: core:prelude/string.wado/String,
     pub r2: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$9a22251adff28a8d" {
+    pub h0: &core:prelude/number_literal.wado/ParseNumberError,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$7eaacc8a424855d9" {
+    pub h0: &core:prelude/string.wado/String,
+    pub h1: &core:prelude/string.wado/StrSlice,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+    pub s2: core:prelude/string.wado/String,
+    pub r2: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$08e7847e4a85c06a" {
+    pub h0: i8,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$be3bf71782094d7c" {
+    pub h0: i16,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$fb51c04d54491732" {
+    pub h0: i32,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$b45d850e9dc9738d" {
+    pub h0: &core:prelude/int128.wado/i128,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$f2eafe17852bc6dd" {
+    pub h0: u8,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$85ac71f35bc47597" {
+    pub h0: u16,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$cebb8328bfc0fabf" {
+    pub h0: u32,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$222261c75441ed71" {
+    pub h0: u64,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$2fe1b60ce5aa1946" {
+    pub h0: &core:prelude/int128.wado/u128,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
 }
 
 struct "$tmpl$8340625b1dfb65d8" {
@@ -416,6 +527,17 @@ pub enum SpecialKind {
     NaN,
 }
 
+enum IntegerFault {
+    Fraction,
+    OutOfRange,
+}
+
+pub enum NumberErrorKind {
+    Empty,
+    Invalid,
+    Exponent,
+}
+
 pub enum IntErrorKind {
     Empty,
     InvalidDigit,
@@ -426,6 +548,8 @@ pub enum IntErrorKind {
 pub enum FloatErrorKind {
     Empty,
     Invalid,
+    PosOverflow,
+    NegOverflow,
 }
 
 pub enum CharErrorKind {

@@ -40,7 +40,7 @@ assert encoded matches { Ok(b) && from_bytes::<Point>(b) matches { Ok(p) && p.x 
 
 ## Functions
 
-### `pub fn to_bytes<T: Serialize>(value: &T) -> Result<ByteList, SerializeError>`
+### `pub fn to_bytes<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError>`
 
 Serialize a value to CBOR using preferred (shortest) serialization.
 
@@ -48,13 +48,14 @@ Not guaranteed to be deterministic across equal values whose maps were built
 in different orders; use `to_bytes_canonical` when byte-exact reproducibility
 matters (e.g. COSE/CWT signing).
 
-### `pub fn to_bytes_canonical<T: Serialize>(value: &T) -> Result<ByteList, SerializeError>`
+### `pub fn to_bytes_canonical<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError>`
 
 Serialize a value to CBOR using the Core Deterministic Encoding profile
 (RFC 8949 §4.2.1): preferred integer/length/tag forms, definite-length
 containers, and map keys sorted by the bytewise order of their encoded form.
 Equal values produce byte-identical output regardless of map insertion order
-— use this for COSE/CWT signing or content addressing.
+— use this for COSE/CWT signing or content addressing. An integer and a float
+are two values to CBOR, so a `NumberLiteral` of `1` and one of `1.0` differ.
 
 Float caveat: the ladder stops at binary32, so output may differ from a
 reference deterministic encoder on float-bearing values.
@@ -107,6 +108,10 @@ represent; `max_depth` bounds nesting, raised only for a trusted source.
 
 The bytes written so far.
 
+#### `decimals: Decimals`
+
+How a fraction is written.
+
 #### `impl Serializer for CborSerializer`
 
 ##### `fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError>`
@@ -124,6 +129,8 @@ The bytes written so far.
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
@@ -163,9 +170,9 @@ _Fields are private._
 
 #### `impl SerializeMap<CanonicalCborSerializer> for CanonicalCborMapSerializer`
 
-##### `fn key<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError>`
+##### `fn key<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError>`
 
-##### `fn value<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError>`
+##### `fn value<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError>`
 
 ##### `fn end(&mut self, s: &mut CanonicalCborSerializer) -> Result<(), SerializeError>`
 
@@ -175,7 +182,7 @@ _Fields are private._
 
 #### `impl SerializeStruct<CanonicalCborSerializer> for CanonicalCborStructSerializer`
 
-##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, _s: &mut CanonicalCborSerializer, name: N, value: &T) -> Result<(), SerializeError>`
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut CanonicalCborSerializer, name: N, value: &T) -> Result<(), SerializeError>`
 
 ##### `fn end(&mut self, s: &mut CanonicalCborSerializer) -> Result<(), SerializeError>`
 
@@ -192,6 +199,10 @@ _Fields are private._
 #### `buf: ByteList`
 
 The bytes written so far.
+
+#### `decimals: Decimals`
+
+How a fraction is written.
 
 #### `impl Serializer for CanonicalCborSerializer`
 
@@ -210,6 +221,8 @@ The bytes written so far.
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
@@ -260,6 +273,8 @@ _Fields are private._
 ##### `fn deserialize_f16(&mut self) -> Result<f16, DeserializeError>`
 
 ##### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
+
+##### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
 
 ##### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 
@@ -340,3 +355,20 @@ _Fields are private._
 ##### `fn is_unit(&mut self, de: &mut CborDeserializer) -> Result<bool, DeserializeError>`
 
 ##### `fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError>`
+
+## Enums
+
+### `pub enum Decimals`
+
+How a `NumberLiteral` spelled with a point or an exponent is written. One
+spelled with neither is an integer either way.
+
+#### `Rounded`
+
+As the nearest f64, which RFC 8949 §6.2 suggests and every decoder
+reads. A number past f64's range is an `Err`.
+
+#### `Exact`
+
+As the f64 whose shortest decimal it is, where there is one, and
+otherwise as a decimal fraction (tag 4), which not every decoder reads.

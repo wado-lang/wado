@@ -159,7 +159,7 @@ fn thread<F: Field>(answer: &Value, limit: i32, fields: &List<F>) -> Result<Valu
     out["post"] = project(&post, &fields);
     out["replies"] = Value::List(replies);
     if omitted > 0 {
-        out["repliesOmitted"] = Value::Int(omitted as i64);
+        out["repliesOmitted"] = Value::from(omitted as i64);
     }
     return Result::Ok(Value::Object(out));
 }

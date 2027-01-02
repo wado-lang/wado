@@ -121,9 +121,9 @@ impl Tree {
     }
 
     fn push_number(&mut self, value: Number) {
-        if value.is_f64() {
+        if let Some(x) = value.as_f64() {
             self.push(NodeKind::Number, self.numbers.len());
-            self.numbers.push(value.to_f64());
+            self.numbers.push(x);
         } else {
             self.push(NodeKind::Number, -1 - self.decimals.len());
             self.decimals.push(value);
@@ -201,7 +201,7 @@ impl Node {
         }
         let s = self.tree.value.slots[self.at];
         if s >= 0 {
-            return Option::Some(Number::from(self.tree.value.numbers[s]));
+            return Option::Some(Number::of_f64(self.tree.value.numbers[s]));
         }
         return Option::Some(self.tree.value.decimals[-1 - s]);
     }

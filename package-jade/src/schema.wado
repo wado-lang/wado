@@ -685,7 +685,10 @@ fn read_number(v: &Node, at: &String) -> Result<Number, SchemaError> {
 /// rejects a negative one.
 fn read_count(v: &Node, at: &String) -> Result<i32, SchemaError> {
     if let Some(n) = v.as_number() && n.is_integer() {
-        return Result::Ok(n.to_f64() as i32);
+        return Result::Ok(match n.to_f64() {
+            Ok(x) => x as i32,
+            Err(_) => if n > Number::from(0.0) { i32::MAX } else { i32::MIN },
+        });
     }
     return fail(&at, "must be a non-negative integer");
 }
