@@ -34,6 +34,9 @@ pub(crate) trait ExprTypes {
 
     /// Whether `for_of` advances an iterator in the place its operand names.
     fn walks_in_place(&self, for_of: &ForOfStmt) -> bool;
+
+    /// Whether `expr` calls a projection, which lends a place.
+    fn is_projection(&self, expr: &Expr) -> bool;
 }
 
 /// What a check knows at a point some path reaches.
@@ -568,22 +571,31 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     }
 
     /// Evaluate all a construct is given, and then start the lends among it.
-    fn given(&mut self, given: impl IntoIterator<Item = &'a Expr>) {
-        let mut lends = Vec::new();
+    fn given(&mut self, given: impl IntoIterator<Item = &'a Expr> + Clone) {
+        self.evaluate(given.clone());
+        self.lend(given);
+    }
+
+    /// Evaluate `given`, each lend among it as far as its place.
+    fn evaluate(&mut self, given: impl IntoIterator<Item = &'a Expr>) {
         for expr in given {
-            if let Some((kind, place)) = source_place::lent(expr) {
-                self.reach_place(place);
-                lends.push((place, Access::of_lend(kind)));
-            } else {
-                self.expr(expr);
+            match source_place::lent(expr) {
+                Some((_, place)) => self.reach_place(place),
+                None => self.expr(expr),
             }
-        }
-        for (place, access) in lends {
-            self.place(place, access);
         }
     }
 
+    /// Start the lends among `given`, all of it evaluated already.
+    fn lend(&mut self, given: impl IntoIterator<Item = &'a Expr>) {
+        for (kind, place) in given.into_iter().filter_map(source_place::lent) {
+            self.place(place, Access::of_lend(kind));
+        }
+    }
+
+    /// Use the place `expr`, which [`Self::reach_place`] evaluated.
     fn place(&mut self, expr: &'a Expr, access: Access) {
+        self.project(expr);
         if let Some((check, at)) = self.here() {
             check.place(expr, access, at);
         }
@@ -592,6 +604,48 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     /// Evaluate `expr` for its value.
     fn expr(&mut self, expr: &'a Expr) {
         self.reached(expr, Self::parts);
+    }
+
+    /// Run the projection that lends the place `expr` is in, if any. It is lent
+    /// its own operands, so it runs where the place is lent, and not where the
+    /// operands are evaluated.
+    fn project(&mut self, expr: &'a Expr) {
+        let call = source_place::innermost(expr);
+        if self.types.is_projection(call) {
+            self.run(call);
+        }
+    }
+
+    /// Evaluate the operands of `expr`, where it is a call.
+    fn operands(&mut self, expr: &'a Expr) {
+        match expr {
+            Expr::Call(call) => {
+                self.expr(&call.callee);
+                self.evaluate(&call.args);
+            }
+            Expr::MethodCall(call) => {
+                self.reach_place(&call.receiver);
+                self.evaluate(&call.args);
+            }
+            Expr::StaticMethodCall(call) => self.evaluate(&call.args),
+            _ => {}
+        }
+    }
+
+    /// Run the call `expr`, whose [`Self::operands`] are evaluated.
+    fn run(&mut self, expr: &'a Expr) {
+        match expr {
+            Expr::Call(call) => self.lend(&call.args),
+            Expr::MethodCall(call) => {
+                self.project(&call.receiver);
+                self.lend(&call.args);
+            }
+            Expr::StaticMethodCall(call) => self.lend(&call.args),
+            _ => {}
+        }
+        if let Some((check, at)) = self.here() {
+            check.call(expr, at);
+        }
     }
 
     /// Evaluate `expr` as far as the place it names, without using that.
@@ -621,6 +675,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
                 self.reach_place(&index.expr);
                 self.expr(&index.index);
             }
+            _ if self.types.is_projection(expr) => self.operands(expr),
             _ => self.parts(expr),
         }
     }
@@ -665,7 +720,10 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             }
             Expr::Binary(binary) => self.exprs([&binary.left, &binary.right]),
             Expr::Unary(unary) => match unary.op {
-                UnaryOp::Ref | UnaryOp::MutRef => self.reach_place(&unary.expr),
+                UnaryOp::Ref | UnaryOp::MutRef => {
+                    self.reach_place(&unary.expr);
+                    self.project(&unary.expr);
+                }
                 UnaryOp::Move => {
                     self.reach_place(&unary.expr);
                     self.place(&unary.expr, Access::Write);
@@ -681,19 +739,9 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             }
             Expr::Spread(inner, _) => self.expr(inner),
             Expr::Range(range) => self.exprs([&range.start, &range.end]),
-            Expr::Call(call) => {
-                self.expr(&call.callee);
-                self.given(&call.args);
-                self.call(expr);
-            }
-            Expr::MethodCall(call) => {
-                self.reach_place(&call.receiver);
-                self.given(&call.args);
-                self.call(expr);
-            }
-            Expr::StaticMethodCall(call) => {
-                self.given(&call.args);
-                self.call(expr);
+            Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
+                self.operands(expr);
+                self.run(expr);
             }
             Expr::ComparisonChain(chain) => {
                 self.expr(&chain.first);
@@ -762,12 +810,6 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             check.assign(ident, span, at);
         }
         self.place(place, Access::Write);
-    }
-
-    fn call(&mut self, expr: &'a Expr) {
-        if let Some((check, at)) = self.here() {
-            check.call(expr, at);
-        }
     }
 
     /// A closure's body is a body of its own, which no jump leaves.

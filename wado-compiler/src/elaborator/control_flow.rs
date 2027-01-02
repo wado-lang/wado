@@ -5,9 +5,8 @@
 //! [`CtrlFlowCtx`] and dispatch to the same free functions, arm for arm. Whether
 //! control reaches past a construct is [`super::flow`]'s to answer.
 
-use std::cell::RefCell;
-
 use crate::ast::{self, AstVisitor};
+use crate::name::RefKind;
 use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -15,21 +14,32 @@ use crate::type_table::TypeTable;
 use super::flow::{Body, ExprTypes, block_always_exits};
 use super::sem::types::TypeAnnotations;
 use super::types::LoopJump;
+use super::tysys::TypeSystem;
 use crate::ast::AstId;
 use crate::tir::agree_branch_types;
 
-/// Lookup context for AST control-flow walks. Holds the recorded types;
-/// `expression_types` is keyed by globally-unique `AstId`, so no module
-/// qualifier is needed.
+/// Lookup context for AST control-flow walks. Holds the recorded types, and the
+/// declarations they name; `expression_types` is keyed by globally-unique
+/// `AstId`, so no module qualifier is needed.
 #[derive(Clone, Copy)]
 pub(super) struct CtrlFlowCtx<'a> {
     pub(super) types: &'a TypeAnnotations,
-    pub(super) type_table: &'a RefCell<TypeTable>,
+    pub(super) tysys: &'a TypeSystem,
 }
 
 impl CtrlFlowCtx<'_> {
     fn type_of(&self, expr: &ast::Expr) -> Option<TypeId> {
         self.type_of_id(expr.id())
+    }
+
+    /// How `expr`, already resolved, lends the place it names.
+    pub(super) fn lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        self.tysys.lends(
+            expr,
+            |id| self.types.lent_names.get(&id).copied(),
+            |id| self.types.method_dispatch.get(&id)?.method_def,
+            |id| self.types.static_method_dispatch.get(&id)?.method_def,
+        )
     }
 
     /// [`TypeAnnotations::handed_on_type`].
@@ -40,7 +50,8 @@ impl CtrlFlowCtx<'_> {
 
 impl ExprTypes for CtrlFlowCtx<'_> {
     fn is_never(&self, expr: &ast::Expr) -> bool {
-        self.types.is_never(&self.type_table.borrow(), expr.id())
+        self.types
+            .is_never(&self.tysys.type_table.borrow(), expr.id())
     }
 
     fn loops_over_walk(&self, for_of: &ast::ForOfStmt) -> bool {
@@ -49,6 +60,10 @@ impl ExprTypes for CtrlFlowCtx<'_> {
 
     fn walks_in_place(&self, for_of: &ast::ForOfStmt) -> bool {
         self.types.walks_in_place(for_of.id)
+    }
+
+    fn is_projection(&self, expr: &ast::Expr) -> bool {
+        !matches!(expr, ast::Expr::Ident(_)) && self.lends(expr).is_some()
     }
 }
 
@@ -79,7 +94,7 @@ pub(super) fn block_result_type(ctx: CtrlFlowCtx<'_>, block: &ast::Block) -> Typ
                     block_result_type(ctx, &if_stmt.then_block),
                     block_result_type(ctx, else_block),
                 );
-                agree_branch_types(&ctx.type_table.borrow(), then_type, else_type)
+                agree_branch_types(&ctx.tysys.type_table.borrow(), then_type, else_type)
             }),
             _ => None,
         })
@@ -107,7 +122,7 @@ pub(super) fn collect_unresolved_null_tails(
         ast::Expr::Literal(lit) if matches!(lit.value, ast::Literal::Null) => {
             if ctx
                 .type_of_id(lit.id)
-                .is_some_and(|t| ctx.type_table.borrow().is_indefinite(t))
+                .is_some_and(|t| ctx.tysys.type_table.borrow().is_indefinite(t))
             {
                 out.push(lit.span);
             }

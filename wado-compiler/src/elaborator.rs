@@ -914,7 +914,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     fn ctrl_flow_ctx(&self) -> control_flow::CtrlFlowCtx<'_> {
         control_flow::CtrlFlowCtx {
             types: &self.sem.types,
-            type_table: &self.tysys.type_table,
+            tysys: &self.tysys,
         }
     }
 

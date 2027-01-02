@@ -2402,13 +2402,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// How `expr`, already resolved, lends the place it names.
     pub(super) fn lends(&self, expr: &ast::Expr) -> Option<RefKind> {
-        let types = &self.sem.types;
-        self.tysys.lends(
-            expr,
-            |id| types.lent_names.get(&id).copied(),
-            |id| types.method_dispatch.get(&id)?.method_def,
-            |id| types.static_method_dispatch.get(&id)?.method_def,
-        )
+        self.ctrl_flow_ctx().lends(expr)
     }
 
     /// Whether the place `expr` reaches its storage through a cell, which no

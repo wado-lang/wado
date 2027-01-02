@@ -1553,6 +1553,10 @@ impl ExprTypes for Semantics {
         self.fact_home(ModuleSemantics::FOR_OF_ITERATORS, for_of.id)
             .is_some_and(|(_home, sem)| sem.types.walks_in_place(for_of.id))
     }
+
+    fn is_projection(&self, expr: &Expr) -> bool {
+        !matches!(expr, Expr::Ident(_)) && self.lends(expr).is_some()
+    }
 }
 
 /// A positional handle into [`Semantics`].
