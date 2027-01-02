@@ -711,7 +711,7 @@ test "a streamed request follows no redirect" {
 test "a URL of the client's origin is requested as it is, the base path left out" {
     let mut host = MockHost {};
     with &mut host do {
-        let url = Url::from_str("https://api.example.com/v2/items?page=2#top").unwrap();
+        let url = Url::from_str("https://api.example.com/v2/items?a=b%26c&a=d+e#top").unwrap();
         builtin::drop(client().request_to(&url).unwrap());
         builtin::drop(
             client()
@@ -722,7 +722,7 @@ test "a URL of the client's origin is requested as it is, the base path left out
         );
     };
     host.end_writes();
-    assert host.targets == ["/v2/items?page=2", "/v2/items?page=2&n=1"];
+    assert host.targets == ["/v2/items?a=b%26c&a=d+e", "/v2/items?a=b%26c&a=d+e&n=1"];
     assert host.sent_headers == pairs([
         ["user-agent", "wado"],
     ]);
