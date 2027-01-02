@@ -75,7 +75,7 @@ other type with rules of its own implements Jade's `JsonSchema` and
 `core:serde`'s `Deserialize`.
 
 `call` is reached only with arguments that fit. Any other call is answered by an
-error the model can act on, such as `unit: unknown variant: lines; expected words, characters`. An argument the tool does not have is an error too.
+error the model can act on, such as `unit: unknown variant: lines; expected words, characters`. An argument the tool does not have is an error too, at any depth.
 
 `hints` says what a client may assume of a tool, such as that it only reads.
 
