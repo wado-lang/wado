@@ -47,24 +47,16 @@ Over HTTP, it runs on a Cloudflare Worker, here or deployed. Install what
 [the Worker needs](../cloudflare-worker/README.md#run) first:
 
 ```sh
-<<<<<<< HEAD
-wado run tools/keys.wado > ../cloudflare-worker/.env
-cd ../cloudflare-worker
+wado run package-skein/tools/keys.wado > cloudflare-worker/.env
+cd cloudflare-worker
 ./build.sh ../package-skein/src/service.wado
 npx cf dev --mode skein
-claude mcp add --transport http bluesky http://127.0.0.1:8787/mcp
-||||||| 036d00dee10
-wado serve --addr 127.0.0.1:8080
-claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
-=======
-wado serve --addr 127.0.0.1:8080 package-skein/src/service.wado
 ```
 
 While it runs, add it from another terminal:
 
 ```sh
-claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
->>>>>>> origin/main
+claude mcp add --transport http bluesky http://127.0.0.1:8787/mcp
 ```
 
 Name the server `127.0.0.1`, not `localhost`: Bluesky sends a browser back to an

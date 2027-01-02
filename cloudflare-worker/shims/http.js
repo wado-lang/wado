@@ -1,21 +1,16 @@
 // wasi:http for a Worker, which `preview3-shim` serves its browser build.
 
-<<<<<<< HEAD
-// The shim leaves `redirect` unset, which has `fetch` follow a redirect. To
-// `wasi:http` a redirect is a response like another.
-const fetchFollowing = globalThis.fetch;
-globalThis.fetch = (url, init) => fetchFollowing(url, { ...init, redirect: "manual" });
-
-export { client, types } from "@bytecodealliance/preview3-shim/http";
-||||||| 036d00dee10
-export { client, types } from "@bytecodealliance/preview3-shim/http";
-=======
 import { client as shim, types } from "@bytecodealliance/preview3-shim/http";
 import { collect } from "./bytes.js";
 import { unzipped } from "./kept.js";
 import { giveUpTime, Turns } from "./turns.js";
 
 export { types };
+
+// The shim leaves `redirect` unset, which has `fetch` follow a redirect. To
+// `wasi:http` a redirect is a response like another.
+const fetchFollowing = globalThis.fetch;
+globalThis.fetch = (url, init) => fetchFollowing(url, { ...init, redirect: "manual" });
 
 const OK = { tag: "ok", val: undefined };
 
@@ -113,4 +108,3 @@ function responseOf(status, headers, bytes) {
 async function* whole(bytes) {
   yield bytes;
 }
->>>>>>> origin/main

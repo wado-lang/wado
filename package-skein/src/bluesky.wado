@@ -4,14 +4,7 @@ use { HashMap } from "core:collections";
 use { from_string } from "core:json";
 use { format_query } from "core:url";
 use { Value } from "core:value";
-<<<<<<< HEAD
 use { Web, WebResponse } from "wado-lang:mcp";
-||||||| 036d00dee10
-use { Client } from "wasi:http";
-=======
-use { Duration } from "wasi:clocks";
-use { Client } from "wasi:http";
->>>>>>> origin/main
 
 /// Serves every read this package makes without signing in.
 /// `public.api.bsky.app` refuses `app.bsky.feed.searchPostsV2`.
@@ -20,7 +13,6 @@ global ORIGIN: String = "https://api.bsky.app";
 /// A thread with a few hundred replies runs to 300 KB.
 internal global MAX_RESPONSE_BYTES: i32 = 8_000_000;
 
-<<<<<<< HEAD
 /// The queries Skein makes. Signing in asks for these and nothing else.
 pub enum Query {
     SearchPosts,
@@ -28,18 +20,6 @@ pub enum Query {
     GetAuthorFeed,
     SearchActors,
     GetProfile,
-||||||| 036d00dee10
-pub interface Bluesky {
-    /// Run the XRPC query `nsid`, or say why it failed.
-    fn query(nsid: String, params: List<[String, String]>) -> Result<Value, String>;
-=======
-/// How long the API may take to connect, to begin its answer or to go on with it.
-global MAX_SILENCE: Duration = 30_000_000_000;
-
-pub interface Bluesky {
-    /// Run the XRPC query `nsid`, or say why it failed.
-    fn query(nsid: String, params: List<[String, String]>) -> Result<Value, String>;
->>>>>>> origin/main
 }
 
 impl Query {
@@ -94,7 +74,6 @@ fn usable(query: Query, answer: Value) -> Value {
     return kept;
 }
 
-<<<<<<< HEAD
 /// The URL that runs `query` at `origin`.
 internal fn query_url(origin: String, query: Query, params: List<[String, String]>) -> String {
     let mut pairs: List<String> = [];
@@ -103,36 +82,6 @@ internal fn query_url(origin: String, query: Query, params: List<[String, String
         let mut pair: HashMap<String, String> = {};
         pair[name] = value;
         pairs.push(format_query(pair));
-||||||| 036d00dee10
-fn fetch(nsid: &String, params: List<[String, String]>) -> Result<Value, String> with Client {
-    let client = HttpClient::new(ORIGIN, {
-        headers: { accept: "application/json", "user-agent": "skein" },
-    }).unwrap();
-    let mut response = match client.request(`/xrpc/${nsid}`, { query: params }) {
-        Ok(response) => move response,
-        Err(e) => {
-            return Result::Err(`Bluesky could not be reached: ${e}`);
-        },
-    };
-    if response.ok() {
-        return response.json::<Value>(MAX_RESPONSE_BYTES).map_err(&|e| `Bluesky's answer could not be read: ${e}`);
-=======
-fn fetch(nsid: &String, params: List<[String, String]>) -> Result<Value, String> with Client {
-    let client = HttpClient::new(ORIGIN, {
-        headers: { accept: "application/json", "user-agent": "skein" },
-        connect_timeout: Some(MAX_SILENCE),
-        first_byte_timeout: Some(MAX_SILENCE),
-        between_bytes_timeout: Some(MAX_SILENCE),
-    }).unwrap();
-    let mut response = match client.request(`/xrpc/${nsid}`, { query: params }) {
-        Ok(response) => move response,
-        Err(e) => {
-            return Result::Err(`Bluesky could not be reached: ${e}`);
-        },
-    };
-    if response.ok() {
-        return response.json::<Value>(MAX_RESPONSE_BYTES).map_err(&|e| `Bluesky's answer could not be read: ${e}`);
->>>>>>> origin/main
     }
     return `${origin}/xrpc/${query.nsid()}?${pairs.join("&")}`;
 }

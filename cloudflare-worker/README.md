@@ -32,7 +32,6 @@ its own: `skein` is [Skein](../package-skein/README.md), and `kite` is
 npx cf dev --mode skein
 ```
 
-<<<<<<< HEAD
 It needs keys in `.env`, as [its README](../package-skein/README.md#keys) says.
 For a deployed Worker, upload them as secrets, without printing them:
 
@@ -40,17 +39,12 @@ For a deployed Worker, upload them as secrets, without printing them:
 npx wrangler secret bulk .env --name skein
 ```
 
-It allows each client address 60 requests a minute, through the `RATE_LIMITER`
-||||||| 036d00dee10
-It allows each client address 60 requests a minute, through the `RATE_LIMITER`
-=======
 ```sh
 ./build.sh ../package-kite/src/service.wado -D HOST_KEEPS_PACE=true
 npx cf dev --mode kite
 ```
 
 Each allows a client address 60 requests a minute, through the `RATE_LIMITER`
->>>>>>> origin/main
 binding, and answers `429` past that. Cloudflare counts approximately, and each
 location counts its own.
 

@@ -16,17 +16,6 @@ const { Fields, Request, Response: WasiResponse } = types;
 
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
-<<<<<<< HEAD
-// The instances no request is using. Starting one costs several times what a
-// request does, so a request takes one from here. A guest keeps the environment
-// it started with, and a Worker outlives a change of its bindings, so these serve
-// one environment, `variables`, and a change of it begins another pool.
-let pool = { variables: "", idle: [] };
-||||||| 036d00dee10
-// Instances no request is using. Starting one costs several times what a request
-// does, so a request takes one from here.
-const idle = [];
-=======
 // How many idle instances to keep. A burst of requests starts more, and they
 // share the 128 MB an isolate may use.
 const MAX_IDLE = 8;
@@ -35,40 +24,25 @@ const MAX_IDLE = 8;
 // `wasi:http` client of each. `idle` are those no request is using. Starting one
 // costs several times what a request does, so a request takes one from there. The
 // oldest goes first: what a guest keeps in memory is then there for the next
-// request, unless two come at once.
-const poolOf = (client) => ({ client, idle: [], started: 0 });
->>>>>>> origin/main
+// request, unless two come at once. A guest keeps the environment it started with,
+// and a Worker outlives a change of its bindings, so these all started with one
+// environment, `variables`.
+const poolOf = (client) => ({ client, variables: "", idle: [], started: 0 });
 
 // Resolves to an instance that this request alone uses until `release`. Two
 // requests never share one: jco keeps one timer per instance, in the context of
 // the request that set it, and a Worker drops a request's timers when it ends.
-<<<<<<< HEAD
-async function acquire(env) {
+async function acquire(pool, env) {
   // `GUEST_ENV` names what the guest may read, so a secret meant for the Worker
   // itself stays with it.
   const names = (env.GUEST_ENV ?? "").split(" ").filter((name) => typeof env[name] === "string");
   const environment = names.map((name) => [name, env[name]]);
   const variables = JSON.stringify(environment);
-  if (pool.variables !== variables) pool = { variables, idle: [] };
-  const pooled = pool.idle.pop();
-||||||| 036d00dee10
-async function acquire() {
-  const pooled = idle.pop();
-=======
-async function acquire(pool) {
+  if (pool.variables !== variables) Object.assign(pool, { variables, idle: [] });
   const pooled = pool.idle.shift();
->>>>>>> origin/main
   if (pooled) return pooled;
-<<<<<<< HEAD
   const cli = createCli(environment);
-  const instance = { trapped: false, settled: cli.settled, pool };
-||||||| 036d00dee10
-  const cli = createCli();
-  const instance = { trapped: false, settled: cli.settled };
-=======
-  const cli = createCli();
-  const instance = { order: pool.started++, trapped: false, settled: cli.settled };
->>>>>>> origin/main
+  const instance = { order: pool.started++, variables, trapped: false, settled: cli.settled };
   const exports = await instantiate((name) => {
     const core = CORES[name];
     if (!core) throw new Error(`transpiled output asks for an unknown core module: ${name}`);
@@ -89,16 +63,10 @@ async function acquire(pool) {
 async function release(pool, instance) {
   await instance.whenIdle();
   await instance.settled();
-<<<<<<< HEAD
-  if (!instance.trapped) instance.pool.idle.push(instance);
-||||||| 036d00dee10
-  if (!instance.trapped) idle.push(instance);
-=======
-  if (instance.trapped) return;
+  if (instance.trapped || instance.variables !== pool.variables) return;
   pool.idle.push(instance);
   pool.idle.sort((a, b) => a.order - b.order);
   pool.idle.splice(MAX_IDLE);
->>>>>>> origin/main
 }
 
 const METHODS = ["get", "head", "post", "put", "delete", "connect", "options", "trace", "patch"];
@@ -146,8 +114,8 @@ function streamed(body) {
   });
 }
 
-async function serve(request, pool, ctx) {
-  const instance = await acquire(pool);
+async function serve(request, pool, env, ctx) {
+  const instance = await acquire(pool, env);
   const url = new URL(request.url);
   const [headers] = toWasiRequest(request, url);
 
@@ -226,7 +194,7 @@ export class Service extends DurableObject {
     // An object without a timer leaves memory after 10 idle seconds.
     clearTimeout(this.#awake);
     this.#awake = setTimeout(() => {}, AWAKE_MS);
-    return serve(request, this.#pool, this.ctx);
+    return serve(request, this.#pool, this.env, this.ctx);
   }
 }
 
@@ -239,115 +207,7 @@ export default {
       const { success } = await env.RATE_LIMITER.limit({ key });
       if (!success) return new Response("Too Many Requests", { status: 429 });
     }
-<<<<<<< HEAD
-
-    const instance = await acquire(env);
-    const url = new URL(request.url);
-    const [headers] = toWasiRequest(request, url);
-
-    const [wasiRequest] = Request.new(
-      headers,
-      bodyOf(request),
-      Promise.resolve(undefined),
-      undefined,
-    );
-    wasiRequest.setMethod(asMethod(request.method));
-    wasiRequest.setPathWithQuery(url.pathname + url.search);
-    wasiRequest.setScheme({ tag: url.protocol === "https:" ? "HTTPS" : "HTTP" });
-    wasiRequest.setAuthority(url.host);
-
-    // jco lifts a returned `Err(error-code)` by throwing it.
-    let response;
-    try {
-      response = await instance.handler.handle(wasiRequest);
-    } catch (err) {
-      console.log("[wado] handle failed:", err?.payload?.tag ?? err?.message ?? err);
-      ctx.waitUntil(release(instance));
-      return new Response("Internal Server Error", { status: 500 });
-    }
-
-    const out = new Headers();
-    for (const [name, value] of response.getHeaders().copyAll()) {
-      out.append(name, new TextDecoder().decode(value));
-    }
-    const status = response.getStatusCode();
-    const [body, trailers] = WasiResponse.consumeBody(response, Promise.resolve(undefined));
-    // `consume-body` answers `null` for a response built without contents, and
-    // a status in NULL_BODY refuses a body at all — including an empty one.
-    const bodyless = !body || NULL_BODY.has(status);
-    // The guest codes its own body (gzip under `content-encoding`), so the
-    // runtime must not code it again.
-    const head = { status, headers: out, encodeBody: "manual" };
-    const mediaType = out.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (!bodyless && mediaType === "text/event-stream") {
-      trailers.catch(() => {});
-      ctx.waitUntil(release(instance));
-      return new Response(streamed(body), head);
-    }
-    const bytes = body ? await collect(body) : [];
-    // A Worker cannot send trailers, but the guest writes them, so wait for them.
-    await trailers.catch(() => {});
-
-    // The response is built by now, so this stretches the request's lifetime only.
-    ctx.waitUntil(release(instance));
-
-    return new Response(bodyless || !bytes.length ? null : bytes, head);
-||||||| 036d00dee10
-
-    const instance = await acquire();
-    const url = new URL(request.url);
-    const [headers] = toWasiRequest(request, url);
-
-    const [wasiRequest] = Request.new(
-      headers,
-      bodyOf(request),
-      Promise.resolve(undefined),
-      undefined,
-    );
-    wasiRequest.setMethod(asMethod(request.method));
-    wasiRequest.setPathWithQuery(url.pathname + url.search);
-    wasiRequest.setScheme({ tag: url.protocol === "https:" ? "HTTPS" : "HTTP" });
-    wasiRequest.setAuthority(url.host);
-
-    // jco lifts a returned `Err(error-code)` by throwing it.
-    let response;
-    try {
-      response = await instance.handler.handle(wasiRequest);
-    } catch (err) {
-      console.log("[wado] handle failed:", err?.payload?.tag ?? err?.message ?? err);
-      ctx.waitUntil(release(instance));
-      return new Response("Internal Server Error", { status: 500 });
-    }
-
-    const out = new Headers();
-    for (const [name, value] of response.getHeaders().copyAll()) {
-      out.append(name, new TextDecoder().decode(value));
-    }
-    const status = response.getStatusCode();
-    const [body, trailers] = WasiResponse.consumeBody(response, Promise.resolve(undefined));
-    // `consume-body` answers `null` for a response built without contents, and
-    // a status in NULL_BODY refuses a body at all — including an empty one.
-    const bodyless = !body || NULL_BODY.has(status);
-    // The guest codes its own body (gzip under `content-encoding`), so the
-    // runtime must not code it again.
-    const head = { status, headers: out, encodeBody: "manual" };
-    const mediaType = out.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (!bodyless && mediaType === "text/event-stream") {
-      trailers.catch(() => {});
-      ctx.waitUntil(release(instance));
-      return new Response(streamed(body), head);
-    }
-    const bytes = body ? await collect(body) : [];
-    // A Worker cannot send trailers, but the guest writes them, so wait for them.
-    await trailers.catch(() => {});
-
-    // The response is built by now, so this stretches the request's lifetime only.
-    ctx.waitUntil(release(instance));
-
-    return new Response(bodyless || !bytes.length ? null : bytes, head);
-=======
     if (env.SERVICE) return env.SERVICE.getByName("only").fetch(request);
-    return serve(request, pool, ctx);
->>>>>>> origin/main
+    return serve(request, pool, env, ctx);
   },
 };
