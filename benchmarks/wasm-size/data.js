@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798876561223,
+  "lastUpdate": 1798881992941,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110585,6 +110585,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9d3852de961dd1ac79f2f2d4ae3d61797b34c1dc"
         },
         "date": 1798876560542,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d6283d31c120840d7f6596973fa666202cdca056",
+          "message": "Merge pull request #3501 from wado-lang/gfx/optimistic-meitner-fwd993\n\nfeat(kite): an MCP server for arXiv, so an AI client searches papers and reads them as Markdown",
+          "timestamp": "2027-01-02T08:35:02Z",
+          "tree_id": "9a1b7a5258852f13c469e7abb3881181a6f61436",
+          "url": "https://github.com/wado-lang/wado/commit/d6283d31c120840d7f6596973fa666202cdca056"
+        },
+        "date": 1798881991859,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
