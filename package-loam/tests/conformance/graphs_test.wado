@@ -127,6 +127,11 @@ use positioned from "./positioned.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use positioned_past from "./positioned_past.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use ranked from "./ranked.onnxtext"
     with {
         type: "onnxtext",
@@ -633,6 +638,41 @@ test "a length a table bounds pads to no more than the table holds" {
     assert positioned_run(3).unwrap() == [11, 21, 31, 41, 51, 61] as List<f32>;
     assert positioned_run(5).unwrap() == [11, 21, 31, 41, 51, 61, 71, 81, 91, 101] as List<f32>;
     assert positioned_run(6) matches { Err(Length(_)) };
+}
+
+/// The output of each pass over as many ones as each of `counts` says.
+fn positioned_past_runs(counts: List<i32>) -> Result<List<f32>, RunError> {
+    let mut cpu = CpuBackend {};
+    let mut model = positioned_past::Model::new(positioned_past::Params::embedded(&mut cpu));
+    let mut cache = positioned_past::Cache::empty(&mut cpu);
+    let mut sums: List<f32> = [];
+    let mut held = 0;
+    for let count of counts {
+        held += count;
+        let passed = positioned_past::compute(
+            &mut cpu,
+            &Tensor::<f32, [positioned_past::N, positioned_past::X1]> {
+                data: List::<f32>::filled(count, 1.0),
+                extents: [count, 1],
+            },
+            &Tensor::<f32, [positioned_past::T, positioned_past::X1]> {
+                data: List::<f32>::filled(held, 1.0),
+                extents: [held, 1],
+            },
+            &cache,
+            &mut model,
+        )?;
+        sums.push(passed.Y.data[0]);
+        cache = passed.cache;
+    }
+    return Result::Ok(sums);
+}
+
+test "a past and the exact length beside it pad to no more than a table holds" {
+    assert positioned_past_runs([3, 1]).unwrap() == [6, 10] as List<f32>;
+    assert positioned_past_runs([9]).unwrap() == [45] as List<f32>;
+    assert positioned_past_runs([2, 7, 2]).unwrap() == [3, 45, 66] as List<f32>;
+    assert positioned_past_runs([9, 3]) matches { Err(Length(_)) };
 }
 
 fn last_run(batch: i32, seq: i32) -> Result<Tensor<f32, [last::N, last::S, last::W1]>, RunError> {

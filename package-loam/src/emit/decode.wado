@@ -198,7 +198,7 @@ internal fn emit_decode(
     rows_past: Option<String>,
 ) -> Result<(), EmitError> {
     let checked = context.checked;
-    let Prepared { names, crossing, padded, .. } = context.prepared;
+    let Prepared { names, crossing, grown, padded, .. } = context.prepared;
     let lengths = match &rows_past {
         Some(past) => EntryLengths::Apart(Apart { total: axes.total, past: past }),
         null => EntryLengths::Room(Room { symbol: axes.total, spelled: "(steps - 1) as i64" }),
@@ -273,7 +273,7 @@ token's among them, and the cache the ones before it.";
     w.blank();
     let [rows_axis, ids_axis] = [checked.shapes[axes.ids].axes[0], checked.shapes[axes.ids].axes[1]];
     let held_rows = if rows_axis.extent.lone_symbol() matches { Some(r) && padded.contains(&r) } {
-        `to_extent(${context.caller.value_of(capacity_call("rows as i64", &checked, &padded, &mut symbols)?)})`;
+        `to_extent(${context.caller.value_of(capacity_call("rows as i64", &checked, &padded, &grown, &mut symbols)?)})`;
     } else {
         "rows";
     };
@@ -308,7 +308,7 @@ fn slotted(prepared: &Prepared, checked: &Checked) -> Option<[List<String>, List
     let Prepared { names, crossing, grown, padded, .. } = prepared;
     let held = |length: String| -> Option<String> {
         let mut unbound = Symbols::of(&([] as List<Carrier>), &names, checked.counts, |_, _| unreachable());
-        let Ok(capacity) = capacity_call(`${length} as i64`, &checked, &padded, &mut unbound) else {
+        let Ok(capacity) = capacity_call(`${length} as i64`, &checked, &padded, &grown, &mut unbound) else {
             return null;
         };
         return Option::Some(`to_extent(${capacity}?)`);
