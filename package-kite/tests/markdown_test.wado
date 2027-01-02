@@ -59,6 +59,10 @@ test "a table is a grid, whatever its cells span" {
     assert markdown(
         `<table class="ltx_tabular"><tr><th rowspan="2">a</th><th colspan="2">b</th></tr><tr><td>c</td><td>${math("|d|")}</td></tr><tr><td></td></tr><tr><td>e</td></tr></table>`,
     ) == "| a | b |  |\n| --- | --- | --- |\n|  | c | $\\|d\\|$ |\n| e |  |  |";
+    // A cell reaches down past the end of a short row.
+    assert markdown(
+        "<table><tr><td>a</td><td>b</td><td rowspan='2'>c</td></tr><tr><td>d</td></tr><tr><td>e</td><td>f</td><td>g</td></tr></table>",
+    ) == "| a | b | c |\n| --- | --- | --- |\n| d |  |  |\n| e | f | g |";
     // In a line of text LaTeXML makes a table of `span`.
     assert markdown("<p><span class='ltx_tabular'><span class='ltx_tr'><span class='ltx_td'>a</span></span></span></p>") == "| a |\n| --- |";
     assert markdown("<table><tr><td colspan='1000000'>a</td></tr></table>").len() < 1_000;

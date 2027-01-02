@@ -17,7 +17,11 @@ export class Kept {
   constructor(storage) {
     this.#storage = storage;
     this.#sql = storage.sql;
-    this.#sql.exec("CREATE TABLE IF NOT EXISTS responses (url TEXT PRIMARY KEY, headers TEXT, body BLOB, until INTEGER)");
+    try {
+      this.#sql.exec("CREATE TABLE IF NOT EXISTS responses (url TEXT PRIMARY KEY, headers TEXT, body BLOB, until INTEGER)");
+    } catch (err) {
+      console.log("[wado] preparing the storage failed:", err);
+    }
   }
 
   /// The response to `url` as `{ headers, body }`, or undefined where none is

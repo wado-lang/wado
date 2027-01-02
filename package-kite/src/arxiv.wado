@@ -13,30 +13,31 @@ pub interface ArXiv {
     fn page(id: String) -> Result<Option<String>, String>;
 }
 
+/// In nanoseconds.
+global SECOND: u64 = 1_000_000_000;
+
 /// "make no more than one request every three seconds, and limit requests to a
 /// single connection at a time", say the API's terms of use:
 /// https://info.arxiv.org/help/api/tou.html
-global QUERY_GAP: u64 = 3_000_000_000;
+global QUERY_GAP: u64 = 3 * SECOND;
 
 /// The `Crawl-delay` of https://arxiv.org/robots.txt
-global PAGE_GAP: u64 = 15_000_000_000;
+global PAGE_GAP: u64 = 15 * SECOND;
 
 /// A long paper of many formulas runs to a few megabytes.
 global MAX_RESPONSE_BYTES: i32 = 20_000_000;
 
 /// The sites themselves, over HTTP. Copies of one keep one pace.
 pub struct Sites {
-    queries: Shared<Pace> = Shared::new(Pace::new(QUERY_GAP)),
-    pages: Shared<Pace> = Shared::new(Pace::new(PAGE_GAP)),
+    /// `None` where the host keeps the pace, as of `pages`.
+    queries: Option<Shared<Pace>> = Some(Shared::new(Pace::new(QUERY_GAP))),
+    pages: Option<Shared<Pace>> = Some(Shared::new(Pace::new(PAGE_GAP))),
 }
 
 impl Sites {
     /// For a host that keeps the pace itself.
     pub fn without_pace() -> Sites {
-        return Sites {
-            queries: Shared::new(Pace::new(0)),
-            pages: Shared::new(Pace::new(0)),
-        };
+        return Sites { queries: null, pages: null };
     }
 }
 
@@ -49,7 +50,7 @@ impl ArXiv for Sites {
                 "arXiv answered 500, as it does for an early version of some old papers. If an id has a version, leave it out",
             ),
             Ok([status, _]) => Result::Err(`arXiv answered ${status}`),
-            Err(reason) => Result::Err(reason),
+            Err(failure) => Result::Err(`${failure}`),
         };
     }
 
@@ -58,59 +59,82 @@ impl ArXiv for Sites {
             Ok([200, body]) => Result::Ok(Some(body)),
             Ok([404, _]) => Result::Ok(null),
             Ok([status, _]) => Result::Err(`arXiv answered ${status}`),
-            Err(reason) => Result::Err(reason),
+            Err(failure) => Result::Err(`${failure}`),
         };
     }
 }
 
-/// Why a request got no answer where arXiv takes no more for now.
-fn busy(seconds: i32) -> String {
-    return `too many requests to arXiv at once. Try this one again in about ${seconds} seconds, and send fewer together`;
+/// Why a request got no answer.
+variant Failure {
+    /// arXiv takes no more for so many nanoseconds.
+    Busy(u64),
+    Broken(String),
+}
+
+impl Display for Failure {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(
+            match self {
+                Busy(rest) => `too many requests to arXiv at once. Try this one again in about ${rest.div_ceil(SECOND)} seconds, and send fewer together`,
+                Broken(reason) => reason,
+            },
+        );
+    }
 }
 
 /// The status and the body of an answer, once `pace` lets the request go.
 fn fetch(
-    pace: Shared<Pace>,
+    pace: Option<Shared<Pace>>,
     origin: String,
     path: String,
     query: List<[String, String]>,
-) -> Result<[u16, String], String> with (Client, MonotonicClock) {
+) -> Result<[u16, String], Failure> with (Client, MonotonicClock) {
+    let Some(pace) = pace else {
+        return send(origin, path, query);
+    };
     let wanted = MonotonicClock::now() as u64;
     let mut now = wanted;
     while !pace.value.start(now) {
-        let Some(wait) = pace.value.wait(wanted, now) else {
-            return Result::Err(busy(20));
-        };
-        MonotonicClock::wait_for(wait as Duration).wait();
+        match pace.value.wait(wanted, now) {
+            Ok(wait) => MonotonicClock::wait_for(wait as Duration).wait(),
+            Err(rest) => {
+                return Result::Err(Failure::Busy(rest));
+            },
+        }
         now = MonotonicClock::now() as u64;
     }
     let answer = send(origin, path, query);
-    pace.value.end(now, MonotonicClock::now() as u64);
+    let rest = if let Err(Busy(rest)) = answer {
+        rest;
+    } else {
+        0;
+    };
+    pace.value.end(now, MonotonicClock::now() as u64, rest);
     return answer;
 }
 
-fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[u16, String], String> with Client {
+fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[u16, String], Failure> with Client {
     let client = HttpClient::new(origin, {
         headers: { "user-agent": "kite" },
     }).unwrap();
     let mut response = match client.request(path, { query }) {
         Ok(response) => move response,
         Err(e) => {
-            return Result::Err(`arXiv could not be reached: ${e}`);
+            return Result::Err(Failure::Broken(`arXiv could not be reached: ${e}`));
         },
     };
     let status = response.status;
     // A host that keeps the pace itself answers so too.
     if status == 429 || status == 503 {
         let seconds = if let Ok(Some(text)) = response.headers().header("retry-after") {
-            i32::from_str(text).unwrap_or(60);
+            u32::from_str(text).unwrap_or(60);
         } else {
             60;
         };
-        return Result::Err(busy(seconds));
+        return Result::Err(Failure::Busy(seconds as u64 * SECOND));
     }
     return match response.text(MAX_RESPONSE_BYTES) {
         Ok(body) => Result::Ok([status, body]),
-        Err(e) => Result::Err(`arXiv's answer could not be read: ${e}`),
+        Err(e) => Result::Err(Failure::Broken(`arXiv's answer could not be read: ${e}`)),
     };
 }

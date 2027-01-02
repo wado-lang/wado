@@ -5,9 +5,9 @@
 /// after 30 seconds, and the request itself takes some of them.
 global MAX_WAIT: u64 = 20_000_000_000;
 
-/// How long a request may keep the others out. One whose caller gave up may
-/// never say that it ended.
-global LEASE: u64 = 30_000_000_000;
+/// How long a request may keep the others out, which is as long as a call may
+/// take. One whose caller gave up may never say that it ended.
+global LEASE: u64 = 60_000_000_000;
 
 /// How often to ask whether a request has ended.
 global POLL: u64 = 250_000_000;
@@ -37,20 +37,23 @@ impl Pace {
         return true;
     }
 
-    /// The request that started at `started` has ended.
-    pub fn end(&mut self, started: u64, now: u64) {
+    /// The request that started at `started` has ended, its answer read whole. The
+    /// site asked for none within `rest` of now.
+    pub fn end(&mut self, started: u64, now: u64, rest: u64) {
         // Past its lease another may be under way.
         if self.started == Some(started) {
             self.started = null;
-            self.next = u64::max(started + self.gap, now);
+            self.next = u64::max(started + self.gap, now + rest);
         }
     }
 
-    /// How long a request that may not go at `now` waits before it asks again, or
-    /// `None` where it would have waited too long since it was `wanted`.
-    pub fn wait(&self, wanted: u64, now: u64) -> Option<u64> {
+    /// How long a request that may not go at `now` waits before it asks again.
+    /// Where it would have waited too long since it was `wanted`, `Err` of when to
+    /// try again.
+    pub fn wait(&self, wanted: u64, now: u64) -> Result<u64, u64> {
         let left = self.next - now;
         let wait = if self.started matches { Some(_) } { u64::min(left, POLL) } else { left };
-        return if now + wait - wanted > MAX_WAIT { null } else { Some(wait) };
+        // Others may wait too, and may go first.
+        return if now + wait - wanted > MAX_WAIT { Result::Err(u64::max(wait, MAX_WAIT)) } else { Result::Ok(wait) };
     }
 }

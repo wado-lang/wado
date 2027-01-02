@@ -212,6 +212,42 @@ test "a long section is cut between two paragraphs, and read on from there" {
     assert !rest.contains("[Cut") && rest.len() == 30_002;
 }
 
+test "a section named many times comes once" {
+    let mut sites = Canned { page: Some(PAGE) };
+    let mut kite = Kite {};
+    let ids = `"bib","S1.SS1",`.repeat(5_000);
+    let [_, text] = called(&mut kite, &mut sites, "read", `{"id":"1706.03762","sections":[${ids}"bib"]}`);
+    assert text == "## References\n\n### 1.1 Milk\n\né!";
+}
+
+test "a long outline is cut between two lines, and read on from there" {
+    let mut page = "<article>";
+    for let i of 0..<1_000 {
+        page.push_str(
+            `<section id="S${i}" class="ltx_section"><h2 class="ltx_title">${"word ".repeat(10)}</h2></section>`,
+        );
+    }
+    let mut sites = Canned { page: Some(`${page}</article>`) };
+    let mut kite = Kite {};
+    let [_, first] = called(&mut kite, &mut sites, "read", `{"id":"1706.03762"}`);
+    let [lines, notice] = [
+        first.split("\n\n[Cut: ").next().unwrap(),
+        first.split("`from`: ").collect()[1],
+    ];
+    assert 39_000 < lines.len() <= 40_000 && lines.ends_with(")");
+    let [_, rest] = called(&mut kite, &mut sites, "read", `{"id":"1706.03762","from":${notice.trim_suffix(".]")}}`);
+    assert rest.starts_with("\n- `S") && rest.contains("- `S999`");
+}
+
+test "the paper read longest ago makes room for another" {
+    let mut sites = Canned { page: Some(PAGE) };
+    let mut kite = Kite {};
+    for let n of [1, 2, 3, 4, 5, 6, 7, 8, 1, 9, 1] as List<i32> {
+        called(&mut kite, &mut sites, "read", `{"id":"1706.0000${n}"}`);
+    }
+    assert sites.asked.len() == 9;
+}
+
 test "a paper without an HTML version is pointed to as a PDF" {
     let mut sites = Canned {};
     let mut kite = Kite {};
@@ -252,26 +288,39 @@ test "one request goes at a time, and a gap after the last" {
     let mut pace = Pace::new(3 * second);
     assert pace.start(100 * second);
     assert !pace.start(104 * second);
-    assert pace.wait(104 * second, 104 * second) == Some(second / 4);
-    pace.end(100 * second, 101 * second);
-    assert pace.wait(101 * second, 101 * second) == Some(2 * second);
+    assert pace.wait(104 * second, 104 * second) == Result::<u64, u64>::Ok(second / 4);
+    pace.end(100 * second, 101 * second, 0);
+    assert pace.wait(101 * second, 101 * second) == Result::<u64, u64>::Ok(2 * second);
     assert pace.start(103 * second);
     // One that took longer than the gap is followed at once.
-    pace.end(103 * second, 110 * second);
+    pace.end(103 * second, 110 * second, 0);
     assert pace.start(110 * second);
+}
+
+test "the rest a site asks for holds for every request" {
+    let second: u64 = 1_000_000_000;
+    let mut pace = Pace::new(3 * second);
+    assert pace.start(100 * second);
+    pace.end(100 * second, 101 * second, 60 * second);
+    assert !pace.start(160 * second);
+    assert pace.wait(101 * second, 101 * second) == Result::<u64, u64>::Err(60 * second);
+    assert pace.wait(150 * second, 150 * second) == Result::<u64, u64>::Ok(11 * second);
+    assert pace.start(161 * second);
 }
 
 test "a request that never ends, or a long queue, does not hold the others forever" {
     let second: u64 = 1_000_000_000;
     let mut pace = Pace::new(15 * second);
     assert pace.start(100 * second);
-    assert pace.wait(100 * second, 120 * second) matches { null };
-    assert pace.start(130 * second);
+    assert pace.wait(100 * second, 120 * second) == Result::<u64, u64>::Err(20 * second);
+    // A call under `wado serve --timeout 60` may still be reading.
+    assert !pace.start(159 * second);
+    assert pace.start(160 * second);
     // The first one's end is not the second's.
-    pace.end(100 * second, 131 * second);
-    assert !pace.start(146 * second);
-    pace.end(130 * second, 146 * second);
-    assert pace.start(146 * second);
+    pace.end(100 * second, 161 * second, 0);
+    assert !pace.start(176 * second);
+    pace.end(160 * second, 176 * second, 0);
+    assert pace.start(176 * second);
 }
 
 test "a page that only wraps a PDF holds no paper" {

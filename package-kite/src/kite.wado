@@ -58,10 +58,11 @@ impl Server for Kite {
             Get({ ids }) => describe(ids.items().iter_value().map(|id| id.value()).collect()),
             Read({ id, sections, from }) => {
                 let article = self.article(id.value())?;
-                match sections {
-                    Some(ids) => text_of(&article, ids.items().iter_value().map(|s| s.value()).collect(), from.value()),
-                    null => Result::Ok(outline_of(&article)),
-                }
+                let text = match sections {
+                    Some(ids) => text_of(&article, ids.items().iter_value().map(|s| s.value()).collect())?,
+                    null => outline_of(&article),
+                };
+                part_of(text, from.value());
             },
         };
     }
@@ -70,7 +71,9 @@ impl Server for Kite {
 impl Kite {
     /// The paper `id`, from arXiv unless it is kept.
     fn article(&self, id: String) -> Result<Article, String> with ArXiv {
-        if let Some(kept) = self.kept.value.into_iter().find(&|k| k.id == id) {
+        if let Some(at) = self.kept.value.into_iter().position(&|k| k.id == id) {
+            let kept = self.kept.value.remove(at);
+            self.kept.value.push(kept);
             return Result::Ok(kept.article);
         }
         let Some(page) = ArXiv::page(id)? else {
@@ -306,18 +309,23 @@ fn outline_of(article: &Article) -> String {
     return out;
 }
 
-/// The sections `ids` from the byte `from`, as far as one call goes.
-fn text_of(article: &Article, ids: List<String>, from: i32) -> Result<String, String> {
-    let mut texts: List<StrSlice> = [];
+/// The sections `ids`. One named twice comes once, so that a short call cannot ask
+/// for a text longer than memory.
+fn text_of(article: &Article, ids: List<String>) -> Result<String, String> {
+    let mut texts = HashMap::<String, StrSlice>::new();
     for let id of &ids {
         let Some(text) = article.section(id) else {
             return Result::Err(`this paper has no section \`${id}\`. Leave \`sections\` out for the ids it has`);
         };
-        texts.push(text);
+        texts[id] = text;
     }
-    let text = texts.join("\n\n");
+    return Result::Ok(texts.values().collect().join("\n\n"));
+}
+
+/// What one call returns of `text`: from the byte `from`, as far as it goes.
+fn part_of(text: String, from: i32) -> Result<String, String> {
     if from > 0 && from >= text.len() {
-        return Result::Err(`\`from\` is past the end: these sections have ${text.len()} bytes`);
+        return Result::Err(`\`from\` is past the end: the text has ${text.len()} bytes`);
     }
     let start = text.floor_char_boundary(from);
     let rest = text.as_str_slice().slice(start, text.len());
@@ -325,11 +333,11 @@ fn text_of(article: &Article, ids: List<String>, from: i32) -> Result<String, St
         return Result::Ok(rest.to_string());
     }
     let most = rest.slice(0, rest.floor_char_boundary(MAX_TEXT));
-    // Between two blocks, so that no formula or table is cut.
-    let cut = most.slice(0, match most.rfind("\n\n") {
-        Some(at) && at > 0 => at,
-        _ => most.len(),
-    });
+    // Between two blocks, so that no formula or table is cut, or else two lines.
+    let is_far = |place: Option<i32>| place matches { Some(at) && at > MAX_TEXT / 2 };
+    let block = most.rfind("\n\n");
+    let end = if is_far(block) { block } else { most.rfind("\n") };
+    let cut = most.slice(0, if is_far(end) { end.unwrap() } else { most.len() });
     return Result::Ok(
         `${cut}\n\n[Cut: this is up to byte ${start + cut.len()} of ${text.len()}. For the rest, call again with \`from\`: ${start + cut.len()}.]`,
     );

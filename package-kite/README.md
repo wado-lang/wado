@@ -35,7 +35,7 @@ outline, with the length of each section:
   - `S3.SS2` 3.2 Attention (5352)
 ```
 
-One call returns 40,000 bytes at most, and says how to read on.
+One call returns about 40,000 bytes at most, and says how to read on.
 
 [`docs/design.md`](./docs/design.md) says why Kite works as it does, and
 [`TODO.md`](./TODO.md) lists what it cannot do yet.
@@ -55,10 +55,11 @@ papers read are kept, so reading another section of one asks arXiv for nothing.
 
 ## Run
 
-Over stdio, the client starts the server itself:
+Run the commands at the root of the repository. Over stdio, the client starts the
+server itself:
 
 ```sh
-claude mcp add kite -- wado run "$PWD/src/stdio.wado"
+claude mcp add kite -- wado run "$PWD/package-kite/src/stdio.wado"
 ```
 
 Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
@@ -69,7 +70,12 @@ replaced keeps one pace and one set of papers, and a call may take longer than t
 30 seconds `wado serve` gives it:
 
 ```sh
-wado serve --addr 127.0.0.1:8080 --workers 1 --recycle-requests 0 --timeout 60
+wado serve --addr 127.0.0.1:8080 --workers 1 --recycle-requests 0 --timeout 60 package-kite/src/service.wado
+```
+
+While it runs, add it from another terminal:
+
+```sh
 claude mcp add --transport http kite http://127.0.0.1:8080/mcp
 ```
 

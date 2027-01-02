@@ -435,7 +435,11 @@ impl Writer {
                     cells.push(if i == 0 { text } else { "" });
                 }
             }
-            skip_reached(&mut cells, &mut reach);
+            // The row may be short of a cell that one above reaches down to.
+            while cells.len() < reach.len() {
+                reach[cells.len()] = i32::max(reach[cells.len()] - 1, 0);
+                cells.push("");
+            }
             if cells.iter_value().any(&|c| !c.is_empty()) {
                 lines.push(cells);
             }
