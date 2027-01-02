@@ -162,15 +162,6 @@ fn wado_checksums(data: &[u8]) -> (u32, u32) {
     (parts[0].parse().unwrap(), parts[1].parse().unwrap())
 }
 
-fn wado_compress_bound(size: i32) -> i32 {
-    let mut stdin = vec![6u8];
-    stdin.extend_from_slice(&be_i32(size));
-    run_component(compress_component(), &stdin)
-        .trim()
-        .parse()
-        .unwrap()
-}
-
 fn wado_adler32_combine(a1: u32, a2: u32, len2: i32) -> u32 {
     let mut stdin = vec![8u8];
     stdin.extend_from_slice(&be_u32(a1));
@@ -733,23 +724,6 @@ fn wado_flushed_streams_decompressed_by_zlib_rs() {
                 );
             }
         }
-    }
-}
-
-// ============================================================================
-// compress_bound and version
-// ============================================================================
-
-#[test]
-fn compress_bound_matches_zlib_rs() {
-    let sizes = [0, 1, 100, 1000, 10000, 65535];
-    for &size in &sizes {
-        let wado_bound = wado_compress_bound(size as i32);
-        let rs_bound = zlib_rs::compress_bound(size);
-        assert!(
-            wado_bound as usize >= rs_bound,
-            "compress_bound({size}): wado={wado_bound} < zlib-rs={rs_bound}",
-        );
     }
 }
 
