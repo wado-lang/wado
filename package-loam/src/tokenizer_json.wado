@@ -13,6 +13,10 @@ use { PieceSplit, TokenSpelling, byte_chars, byte_token } from "./runtime/tokeni
 /// implements by hand.
 global O200K_PATTERN: String = #"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+"#;
 
+/// The pattern Qwen 3.5's tokenizer splits text by, which Loam's runtime
+/// implements by hand.
+global QWEN35_PATTERN: String = #"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"#;
+
 /// A BPE pipeline: the vocabulary, the merges resolved to ids, the added
 /// tokens, how text is spelled and split, and the ids an encoding starts with.
 pub struct BpePipeline {
@@ -25,6 +29,8 @@ pub struct BpePipeline {
     pub specials: List<String>,
     pub spelling: TokenSpelling,
     pub split: PieceSplit,
+    /// Whether text between added tokens is put in NFC before it is split.
+    pub nfc: bool = false,
     /// Whether a piece the vocabulary holds whole is that token, unmerged.
     pub ignore_merges: bool = false,
     /// The id a character no token or byte spells encodes as, -1 for none.
@@ -124,6 +130,7 @@ struct Merge {
 
 #[wire(tag = "type")]
 variant Normalizer {
+    NFC,
     Replace(Replace),
 }
 
@@ -247,7 +254,8 @@ pub fn read(text: &String) -> Result<BpePipeline, TokenizerError> {
         return refused("model: no vocab");
     };
     let mut tokens = tokens_of(&vocab)?;
-    let specials = specials_of(&file.added_tokens, &vocab, &mut tokens, pieces)?;
+    let normalizes = file.normalizer matches { Some(_) };
+    let specials = specials_of(&file.added_tokens, &vocab, &mut tokens, normalizes)?;
     let mut ids = HashMap::<String, i32>::new();
     for let [id, token] of tokens.into_iter().enumerate() {
         ids.try_insert(token, id);
@@ -261,6 +269,7 @@ pub fn read(text: &String) -> Result<BpePipeline, TokenizerError> {
         specials,
         spelling,
         split,
+        nfc: file.normalizer matches { Some(_::NFC) },
         ignore_merges: model.ignore_merges,
     };
     if pieces {
@@ -281,10 +290,11 @@ pub fn read(text: &String) -> Result<BpePipeline, TokenizerError> {
 }
 
 /// The spelling the normalizer, pre-tokenizer and decoder write down together,
-/// and how the pre-tokenizer splits text: GPT-2's byte level, split by GPT-2's
-/// pattern or o200k's, or SentencePiece's spaces as `▁`, the text whole.
+/// and how the pre-tokenizer splits text: GPT-2's byte level, split by one of
+/// the patterns the runtime implements, or SentencePiece's spaces as `▁`, the
+/// text whole.
 fn spelling_of(file: &TokenizerFile) -> Result<[TokenSpelling, PieceSplit], TokenizerError> {
-    let Some(normalizer) = file.normalizer else {
+    let Some(Replace(replace)) = file.normalizer else {
         let split = byte_level_split(&file.pre_tokenizer)?;
         if !file.decoder matches { Some(ByteLevel(_)) } {
             return refused(`decoder: ${kind_of(&file.decoder)} is not supported`);
@@ -295,7 +305,6 @@ fn spelling_of(file: &TokenizerFile) -> Result<[TokenSpelling, PieceSplit], Toke
         }
         return Result::Ok([TokenSpelling::ByteLevel, split]);
     };
-    let Replace(replace) = normalizer;
     if !is_space_replacement(&replace, " ", "▁") {
         return refused(`normalizer: ${kind_of(&file.normalizer)} is not supported`);
     }
@@ -323,7 +332,8 @@ fn spelling_of(file: &TokenizerFile) -> Result<[TokenSpelling, PieceSplit], Toke
 }
 
 /// How a byte-level `pre` splits text: by GPT-2's pattern, which `ByteLevel`
-/// applies itself, or by o200k's, which a `Split` ahead of it applies.
+/// applies itself, or by o200k's or Qwen 3.5's, which a `Split` ahead of it
+/// applies.
 fn byte_level_split(pre: &Option<PreTokenizer>) -> Result<PieceSplit, TokenizerError> {
     match pre {
         Some(ByteLevel(level)) => {
@@ -333,9 +343,13 @@ fn byte_level_split(pre: &Option<PreTokenizer>) -> Result<PieceSplit, TokenizerE
         Some(Sequence(sequence)) => {
             let steps = sequence.pretokenizers;
             if steps.len() == 2 && let Split(split) = steps[0] && let ByteLevel(level) = steps[1] {
-                if !split.pattern matches { Regex(p) && p == O200K_PATTERN } {
-                    return refused("pre_tokenizer: a Split by another pattern is not supported");
-                }
+                let by = match split.pattern {
+                    Regex(p) && p == O200K_PATTERN => PieceSplit::O200k,
+                    Regex(p) && p == QWEN35_PATTERN => PieceSplit::Qwen35,
+                    _ => {
+                        return refused("pre_tokenizer: a Split by another pattern is not supported");
+                    },
+                };
                 if split.behavior != "Isolated" {
                     return unsupported("pre_tokenizer", "behavior", split.behavior);
                 }
@@ -343,7 +357,7 @@ fn byte_level_split(pre: &Option<PreTokenizer>) -> Result<PieceSplit, TokenizerE
                     return unsupported("pre_tokenizer", "invert", "true");
                 }
                 byte_level(&level, false)?;
-                return Result::Ok(PieceSplit::O200k);
+                return Result::Ok(by);
             }
             let kinds: List<String> = steps.into_iter().map(|s| case_name(&s)).collect();
             return refused(`pre_tokenizer: Sequence of ${kinds.join(", ")} is not supported`);

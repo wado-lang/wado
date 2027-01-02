@@ -19,7 +19,7 @@ pub fn emit_tokenizer(bpe: &BpePipeline, path: &String, runtime: &String) -> Str
     let args: List<String> = [
         `&${byte_string_literal(tokens)}`, `&${byte_string_literal(order_bytes(&bpe.tokens))}`, `&${byte_string_literal(
             merges_bytes(&bpe.merges),
-        )}`, `[${specials.join(", ")}]`, `TokenSpelling::${bpe.spelling}`, `PieceSplit::${bpe.split}`,
+        )}`, `[${specials.join(", ")}]`, `TokenSpelling::${bpe.spelling}`, `PieceSplit::${bpe.split}`, `${bpe.nfc}`,
         `${bpe.ignore_merges}`, `${bpe.unknown}`, `[${prefix.join(", ")}]`,
     ];
     // One argument a line: the first three hold the whole vocabulary and merges.

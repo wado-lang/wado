@@ -154,7 +154,22 @@ test "o200k's pipeline reads as byte-level BPE split by its pattern, its merges 
     assert plain.split matches { _::Gpt2 };
 }
 
-test "a pre-tokenizer sequence other than o200k's names itself" {
+/// The pattern Qwen 3.5's tokenizer splits text by, as its file writes it.
+global QWEN35: String = #"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"#;
+
+test "Qwen 3.5's pipeline reads as byte-level BPE split by its pattern, its text composed" {
+    let json = pipeline("pre_tokenizer", sequence([split_by(&QWEN35, "Isolated"), BYTES_ALONE]));
+    let composing = json.replace("\"normalizer\": null", "\"normalizer\": {\"type\": \"NFC\"}");
+    let Ok(qwen) = read(&composing) else {
+        panic("the pipeline reads");
+    };
+    assert qwen.split matches { _::Qwen35 } && qwen.nfc;
+    assert !read(&json).unwrap().nfc;
+    let normalized = composing.replace("\"normalized\": false", "\"normalized\": true");
+    assert read_error(normalized) == "added_tokens: <|endoftext|>: normalized true is not supported";
+}
+
+test "a pre-tokenizer sequence Loam does not generate names itself" {
     let split = split_by(&O200K, "Isolated");
     assert refusal("pre_tokenizer", sequence([split_by(&"\\s+", "Isolated"), BYTES_ALONE])) == "pre_tokenizer: a Split by another pattern is not supported";
     assert refusal("pre_tokenizer", sequence([split_by(&O200K, "Removed"), BYTES_ALONE])) == "pre_tokenizer: behavior Removed is not supported";

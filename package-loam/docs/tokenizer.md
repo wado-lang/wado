@@ -52,9 +52,10 @@ interpret at run time:
 
 - A `pre_tokenizer` pattern is a matcher, so the run needs no regular
   expression engine. `ByteLevel` fixes GPT-2's pattern, so its matcher is
-  written once in the runtime. A `Split` is accepted only by o200k's pattern,
-  whose matcher is written by hand beside GPT-2's; any other pattern stops the
-  build. Unicode classes such as `\p{L}` come from `core:icu`.
+  written once in the runtime. A `Split` is accepted only by o200k's pattern or
+  Qwen 3.5's, whose matchers are written by hand beside GPT-2's; any other
+  pattern stops the build. Unicode classes such as `\p{L}` come from `core:icu`,
+  and so does the `NFC` normalizer.
 - The vocabulary and the merges are embedded as data in byte literals, as
   `Params::embedded` embeds a graph's weights. Each merge is resolved to ids at
   build time.

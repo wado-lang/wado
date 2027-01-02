@@ -20,6 +20,7 @@ fn built(
         spelling,
         split,
         false,
+        false,
         unknown,
         prefix,
     );
@@ -39,6 +40,7 @@ fn splitting(split: PieceSplit, whole: List<String>, ignore_merges: bool) -> Bpe
         [],
         TokenSpelling::ByteLevel,
         split,
+        false,
         ignore_merges,
         -1,
         [],
@@ -66,6 +68,49 @@ test "o200k's pattern ends a lowercase word at a capital, and takes line breaks 
     let t = splitting(PieceSplit::O200k, ["parse", "HTML", "Ġ{Ċ"], true);
     assert t.encode(&"parseHTML") == [256, 257] as List<i32>;
     assert t.encode(&" {\n") == [258] as List<i32>;
+}
+
+test "Qwen's pattern splits off a contraction in either case, and takes each digit alone" {
+    let t = splitting(PieceSplit::Qwen35, ["They", "'RE", "Hello", "ĠWorld", "12"], true);
+    assert t.encode(&"They'RE") == [256, 257] as List<i32>;
+    assert t.encode(&"Hello World") == [258, 259] as List<i32>;
+    assert t.encode(&"12") == [49, 50] as List<i32>;
+}
+
+test "Qwen's pattern keeps a mark in its word, and takes one character before it but a line break" {
+    let t = splitting(PieceSplit::Qwen35, ["xÌģy", "(ab", "Ċab"], true);
+    assert t.encode(&"x\u{301}y") == [256] as List<i32>;
+    assert t.encode(&"(ab") == [257] as List<i32>;
+    assert t.encode(&"\nab") == [10, 97, 98] as List<i32>;
+}
+
+test "Qwen's pattern takes line breaks after punctuation, but no slash" {
+    let t = splitting(PieceSplit::Qwen35, ["Ġ{Ċ", ";/", ";Ċ/"], true);
+    assert t.encode(&" {\n") == [256] as List<i32>;
+    assert t.encode(&";/") == [257] as List<i32>;
+    assert t.encode(&";\n/") == [59, 10, 47] as List<i32>;
+}
+
+test "text is composed before it is split, but not where an added token stands" {
+    let special = "e\u{301}>";
+    let mut tokens: List<String> = byte_chars().into_iter().map(|c| String::from(c)).collect();
+    tokens.extend(&(["Ã©", special] as List<String>));
+    let composing = |nfc: bool| {
+        return BpeTokenizer::new(
+            &tokens_bytes(&tokens),
+            &order_bytes(&tokens),
+            &merges_bytes(&[]),
+            [special],
+            TokenSpelling::ByteLevel,
+            PieceSplit::Qwen35,
+            nfc,
+            true,
+            -1,
+            [],
+        );
+    };
+    assert composing(true).encode(&"e\u{301} e\u{301}>") == [256, 32, 257] as List<i32>;
+    assert composing(false).encode(&"e\u{301}").len() == 3;
 }
 
 test "a piece the vocabulary spells whole is that token only where merges are ignored" {
