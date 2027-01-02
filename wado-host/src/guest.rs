@@ -20,6 +20,7 @@ use wasmtime::{
 };
 use wasmtime_wasi::filesystem::WasiFilesystemCtx;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
+use wasmtime_wasi::sockets::SocketAddrUse;
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder};
 pub use wasmtime_wasi::{WasiCtxView, WasiView};
 use wasmtime_wasi_http::WasiHttpCtx;
@@ -32,6 +33,7 @@ pub use wasmtime_wasi_tls::{WasiTlsCtxView, WasiTlsView};
 use crate::engine::{guest_store, runtime_config};
 use crate::fuel::meter_fuel;
 use crate::http_hooks::WadoHttpHooks;
+use crate::net::{GrantedBy, NetGrant, NetPolicy};
 use crate::options::{ProfileMode, RuntimeKnobs};
 use crate::process_host::{
     GuestStdio, ProcessCtx, ProcessGrant, ProcessView, Spawning,
@@ -44,17 +46,36 @@ use crate::worker_host::{
     WorkerState, WorkerView, WorkersCtx, add_to_linker as add_worker_to_linker,
 };
 
-/// Let `wasi:sockets` and `wasi:tls` reach the host network, as a native tool
-/// can: a guest is confined by what its effects reach, and one that names
-/// `TcpSocket` asked for the network. A deployment that must not give it one
-/// confines the host process instead.
-fn grant_host_network(builder: &mut WasiCtxBuilder) {
-    builder.inherit_network();
-    // wasmtime denies creating a socket by default; `inherit_network`
-    // relaxes only the per-address check that comes after it.
+/// Let `wasi:sockets` reach what `net` grants, and `wasi:tls`, which runs over
+/// its connections.
+fn grant_network(builder: &mut WasiCtxBuilder, net: &NetPolicy) {
+    // wasmtime denies creating a socket by default. Where `net` grants nothing
+    // one is created still, so that the refusal names what the guest is after.
     builder.allow_tcp(true);
     builder.allow_udp(true);
-    builder.allow_ip_name_lookup(true);
+    builder.allow_ip_name_lookup(!net.grant().is_none());
+    let net = net.clone();
+    builder.socket_addr_check(move |address, usage| {
+        let net = net.clone();
+        Box::pin(async move {
+            match usage {
+                SocketAddrUse::TcpConnect | SocketAddrUse::UdpSend => net.may_send(address).await,
+                // What connects or sends unbound is bound to no address or port
+                // first, and is judged by where it goes.
+                SocketAddrUse::TcpBind | SocketAddrUse::UdpBind
+                    if address.ip().is_unspecified() && address.port() == 0 =>
+                {
+                    true
+                }
+                SocketAddrUse::TcpBind | SocketAddrUse::UdpBind | SocketAddrUse::TcpListen => {
+                    net.may_listen(address)
+                }
+                // The sender's address. No TCP one is accepted without having
+                // listened, and a datagram that is refused is dropped unseen.
+                SocketAddrUse::TcpAccept | SocketAddrUse::UdpReceive => !net.grant().is_none(),
+            }
+        })
+    });
 }
 
 /// Build a [`WasiTlsCtx`] backed by [`WadoTlsProvider`] so the raw
@@ -241,9 +262,10 @@ impl GuestState {
         preopened_dirs: &[(String, String)],
         args: &[String],
         process: ProcessGrant,
+        net: NetPolicy,
     ) -> Result<Self> {
         Ok(Self::build(Grants {
-            preopens: Preopens::open(preopened_dirs, process)?,
+            preopens: Preopens::open(preopened_dirs, process, net)?,
             args: args.to_vec(),
             inherit_env: true,
             stdio: Stdio::Inherit,
@@ -273,17 +295,20 @@ impl GuestState {
         preopened_dirs: &[(String, String)],
         args: &[String],
         process: ProcessGrant,
+        net: NetPolicy,
     ) -> Result<(Self, MemoryOutputPipe, MemoryOutputPipe)> {
-        let preopens = Preopens::open(preopened_dirs, process)?;
+        let preopens = Preopens::open(preopened_dirs, process, net)?;
         Ok(Self::captured(preopens, args.to_vec(), true))
     }
 
     /// The guest of a program `core:eval` runs, and what it writes: no
-    /// directory, argument or environment, and randomness fixed as a test's
-    /// is. The network it could reach is not linked for it.
+    /// directory, argument, environment or network, and randomness fixed as a
+    /// test's is.
     #[must_use]
     pub fn evaluated() -> (Self, MemoryOutputPipe, MemoryOutputPipe) {
-        let preopens = Preopens::open(&[], ProcessGrant::Denied).expect("there is nothing to open");
+        let net = NetPolicy::new(NetGrant::NONE, GrantedBy::Options);
+        let preopens =
+            Preopens::open(&[], ProcessGrant::Denied, net).expect("there is nothing to open");
         Self::captured(preopens, Vec::new(), false)
     }
 
@@ -367,14 +392,15 @@ impl GuestState {
             builder.inherit_env();
         }
         builder.args(&grants.args);
-        grant_host_network(&mut builder);
+        let net = &grants.preopens.net;
+        grant_network(&mut builder, net);
         let mut ctx = builder.build();
         *ctx.filesystem() = grants.preopens.filesystem.clone();
         Self {
             ctx,
             table: ResourceTable::new(),
             http: WasiHttpCtx::new(),
-            http_hooks: WadoHttpHooks::new(),
+            http_hooks: WadoHttpHooks::new(net.clone()),
             tls: build_wasi_tls_ctx(),
             process: ProcessCtx::new(grants.preopens.spawning.clone(), guest_stdio),
             grants,
@@ -407,7 +433,8 @@ impl GuestState {
     }
 }
 
-/// Pre-opened directories that can be reused across many [`GuestState`]s.
+/// What a host grants each of many [`GuestState`]s: directories, opened once,
+/// whether it may spawn, and the network.
 ///
 /// `WasiCtxBuilder::preopened_dir` opens the host path with one `openat`
 /// syscall per call. `wado serve` builds a state per worker instance and
@@ -423,6 +450,8 @@ pub struct Preopens {
     filesystem: WasiFilesystemCtx,
     /// Whether a guest granted these directories may spawn.
     spawning: Spawning,
+    /// What every guest of this host may reach, and has been refused.
+    net: NetPolicy,
 }
 
 impl Preopens {
@@ -431,7 +460,11 @@ impl Preopens {
     /// # Errors
     ///
     /// Returns an error if any host path cannot be opened.
-    pub fn open(preopened_dirs: &[(String, String)], process: ProcessGrant) -> Result<Self> {
+    pub fn open(
+        preopened_dirs: &[(String, String)],
+        process: ProcessGrant,
+        net: NetPolicy,
+    ) -> Result<Self> {
         let mut builder = WasiCtx::builder();
         for (host_path, guest_path) in preopened_dirs {
             builder
@@ -442,7 +475,8 @@ impl Preopens {
         let mut ctx = builder.build();
         Ok(Self {
             filesystem: ctx.filesystem().clone(),
-            spawning: Spawning::new(preopened_dirs, process)?,
+            spawning: Spawning::new(preopened_dirs, process, net.clone())?,
+            net,
         })
     }
 }
@@ -648,6 +682,7 @@ mod tests {
         let Err(error) = Preopens::open(
             &[("/nonexistent/grant".to_string(), ".".to_string())],
             ProcessGrant::Denied,
+            NetPolicy::new(NetGrant::NONE, GrantedBy::Options),
         ) else {
             panic!("a missing directory opened");
         };

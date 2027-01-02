@@ -20,6 +20,7 @@ pub mod http_hooks;
 pub mod input_cache;
 #[cfg(feature = "toolchain")]
 pub mod kiln;
+pub mod net;
 pub mod options;
 pub mod path_search;
 pub mod pinned_download;

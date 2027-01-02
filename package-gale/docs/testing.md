@@ -24,7 +24,8 @@ The oracle scripts (`mise run oracle-gale*`, the descriptor extraction) spawn
 `java` and `javac`, which `core:process` reaches only under `/usr` and `/etc`
 by default. A JDK elsewhere (mise's, say) is opened through `[process] read` in
 `~/.config/wado/config.toml` (`read = ["~/.local/share/mise/installs"]`) or
-`--process-read`.
+`--process-read`. They also spawn `curl`, which reaches the network only under
+`--net all`. The `mise` tasks pass it.
 
 Real-world grammars can also be oracle-pinned (Stage B′ over the published jar, not hand-written trees): `mise run oracle-gale-regen <key>` (`tools/regen_oracle.wado`) regenerates `tests/driver_cst_<key>_oracle_test.wado` from `tests/oracle/<key>/cases.*`, marking cases Gale currently parses differently `#[TODO]`. Java runs only at regen time; the committed trees keep CI Java-free. `sqlite` and `json` are pinned this way. What adding a grammar takes, and which grammars fit, is in "Stage B′ for real-world grammars" in [`antlr4-compatibility.md`](./antlr4-compatibility.md).
 

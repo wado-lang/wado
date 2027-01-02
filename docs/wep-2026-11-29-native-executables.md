@@ -122,12 +122,13 @@ other executable. Wado ships no code that writes Mach-O or a code signature.
 
 The executable reaches what `wado run` grants a program given no flags. Its
 filesystem is the current directory and what lies under it. It inherits the
-environment and the host's network, name lookup included. The filesystem limit
-guards the user's machine against a bug in the program, not against a malicious
-one.
+environment, and reaches the public addresses of the network. These limits guard
+the user's machine against a bug in the program, not against a malicious one.
 
 Every argument belongs to the program, so the executable takes no flag of its
-own to widen the grant.
+own to change the grant. `wado exe` takes `--net` and `--no-net`, and the
+executable holds the network grant they state. See
+[WEP: Network Grants](./wep-2027-01-02-network-grants.md).
 
 ### What was rejected
 

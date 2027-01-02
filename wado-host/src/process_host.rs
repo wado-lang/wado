@@ -14,6 +14,8 @@ use wasmtime::component::{Access, HasData, Resource, ResourceTable};
 use wasmtime_wasi::filesystem::Descriptor;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
+use crate::net::NetPolicy;
+
 #[cfg(unix)]
 mod posix;
 #[cfg(test)]
@@ -94,6 +96,8 @@ struct Grants {
     /// `[process] read` joins them at the spawn.
     read: Vec<PathBuf>,
     trace: Trace,
+    /// What the guest may reach, which settles whether a child has the network.
+    net: NetPolicy,
 }
 
 #[cfg_attr(not(unix), expect(dead_code, reason = "only a spawn reads it"))]
@@ -124,20 +128,28 @@ pub enum ProcessGrant {
 
 impl Spawning {
     /// Settle the answer for a guest granted `preopened_dirs`, as
-    /// `(host_path, guest_path)` pairs.
+    /// `(host_path, guest_path)` pairs, and `net`.
     ///
     /// # Errors
     ///
     /// Returns an error if a granted directory cannot be opened.
-    pub fn new(preopened_dirs: &[(String, String)], grant: ProcessGrant) -> Result<Self> {
+    pub fn new(
+        preopened_dirs: &[(String, String)],
+        grant: ProcessGrant,
+        net: NetPolicy,
+    ) -> Result<Self> {
         Ok(Self(Arc::new(Shared {
-            answer: answer(preopened_dirs, grant)?,
+            answer: answer(preopened_dirs, grant, net)?,
             warned: Mutex::default(),
         })))
     }
 }
 
-fn answer(preopened_dirs: &[(String, String)], grant: ProcessGrant) -> Result<Answer> {
+fn answer(
+    preopened_dirs: &[(String, String)],
+    grant: ProcessGrant,
+    net: NetPolicy,
+) -> Result<Answer> {
     let ProcessGrant::Offered { read, trace } = grant else {
         return Ok(Answer::Denied(Unavailable {
             reason: "spawning is turned off by --deny-process".to_owned(),
@@ -167,7 +179,12 @@ fn answer(preopened_dirs: &[(String, String)], grant: ProcessGrant) -> Result<An
         let dir = Arc::new(File::open(&path).with_context(|| cannot_open(host))?);
         dirs.push(Grant { path, dir });
     }
-    Ok(Answer::Available(Grants { dirs, read, trace }))
+    Ok(Answer::Available(Grants {
+        dirs,
+        read,
+        trace,
+        net,
+    }))
 }
 
 /// The report of a granted directory that cannot be opened, the same wherever

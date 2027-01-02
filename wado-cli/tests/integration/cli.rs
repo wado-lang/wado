@@ -2709,7 +2709,7 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
     )
     .unwrap();
     wado_test()
-        .args(["--parallel", "1"])
+        .args(["--parallel", "1", "--net", "127.0.0.1"])
         .arg(&file)
         .timeout(Duration::from_secs(60))
         .assert()

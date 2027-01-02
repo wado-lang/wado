@@ -9,6 +9,7 @@ use super::posix::{refusals_warning, refused_warning};
 #[cfg(unix)]
 use super::types::ExitStatus;
 use super::{Answer, ProcessGrant, Trace, answer};
+use crate::net::{GrantedBy, NetGrant, NetPolicy};
 #[cfg(unix)]
 use crate::sandbox::{Access as Reach, Refusal};
 
@@ -23,8 +24,36 @@ fn grants(dirs: &[(&std::path::Path, &str)]) -> Answer {
             read: Vec::new(),
             trace: Trace::Off,
         },
+        net(GrantedBy::Options),
     )
     .unwrap()
+}
+
+fn net(granted_by: GrantedBy) -> NetPolicy {
+    NetPolicy::new(NetGrant::default(), granted_by)
+}
+
+/// A network the sandbox refused is granted to the guest and the child alike,
+/// where the guest's own grant is stated.
+#[cfg(unix)]
+#[test]
+fn a_refused_network_is_granted_where_the_guests_is() {
+    let refusals = BTreeSet::from([Refusal::Network]);
+    for (granted_by, way) in [
+        (GrantedBy::Options, "run with:\n  --net all"),
+        (GrantedBy::Test, "[test]\n  net = [\"all\"]"),
+        (GrantedBy::Exe, "link it again with:\n  wado exe --net all"),
+    ] {
+        let warning = refusals_warning(
+            "curl",
+            &ExitStatus::Exited(6),
+            &refusals,
+            Trace::Off,
+            &net(granted_by),
+        )
+        .unwrap();
+        assert!(warning.ends_with(way), "{warning}");
+    }
 }
 
 #[test]
@@ -53,7 +82,13 @@ fn dot_names_the_childs_directory_only_as_the_first_grant() {
 #[test]
 fn a_signaled_child_reports_what_the_sandbox_refused_it() {
     let refusals = BTreeSet::from([Refusal::LeaveGroup]);
-    let warning = refusals_warning("job", &ExitStatus::Signaled(9), &refusals, Trace::Off);
+    let warning = refusals_warning(
+        "job",
+        &ExitStatus::Signaled(9),
+        &refusals,
+        Trace::Off,
+        &net(GrantedBy::Options),
+    );
     assert!(warning.is_some_and(|warning| {
         warning.contains("`job` was killed by signal 9 after the sandbox refused")
     }));
@@ -69,7 +104,14 @@ fn a_refused_write_is_granted_on_the_directory_judged() {
         dir: PathBuf::from("/"),
         access: Reach::ReadWrite,
     }]);
-    let warning = refusals_warning("job", &ExitStatus::Exited(1), &refusals, Trace::Off).unwrap();
+    let warning = refusals_warning(
+        "job",
+        &ExitStatus::Exited(1),
+        &refusals,
+        Trace::Off,
+        &net(GrantedBy::Options),
+    )
+    .unwrap();
     assert!(warning.contains("with `--dir /`"), "{warning}");
 }
 

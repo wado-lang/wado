@@ -239,6 +239,9 @@ pub struct TestSettings {
     /// package whose non-test sources have to be excluded (e.g. because they
     /// re-export the prelude and can't compile as their own entry).
     pub include: Vec<String>,
+    /// What the tests may reach over the network, each as `--net` takes it.
+    /// `None` leaves the default, and an empty list grants nothing.
+    pub net: Option<Vec<String>>,
 }
 
 /// The `[package]` section of `wado.toml`.
@@ -673,6 +676,7 @@ fn unknown_keys(captured: &BTreeMap<String, toml::Value>) -> Vec<String> {
 struct RawTestSettings {
     exclude: Option<Vec<String>>,
     include: Option<Vec<String>>,
+    net: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -869,6 +873,7 @@ fn convert_test(raw: RawTestSettings) -> TestSettings {
     TestSettings {
         exclude: raw.exclude.unwrap_or_default(),
         include: raw.include.unwrap_or_default(),
+        net: raw.net,
     }
 }
 
@@ -1682,6 +1687,23 @@ exclude = ["wado-compiler/tests/**", "vendor/**"]
 "#;
         let m = toml.parse::<Manifest>().unwrap();
         assert_eq!(m.test.exclude, vec!["wado-compiler/tests/**", "vendor/**"]);
+        assert_eq!(m.test.net, None);
+    }
+
+    #[test]
+    fn an_empty_test_net_is_not_an_omitted_one() {
+        let net = |list: &str| {
+            format!("[test]\nnet = {list}\n")
+                .parse::<Manifest>()
+                .unwrap()
+                .test
+                .net
+        };
+        assert_eq!(net("[]"), Some(vec![]));
+        assert_eq!(
+            net(r#"["public", "localhost"]"#),
+            Some(vec!["public".to_owned(), "localhost".to_owned()])
+        );
     }
 
     #[test]

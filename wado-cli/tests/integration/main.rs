@@ -41,6 +41,7 @@ mod kiln_probe;
 mod lsp;
 mod manifest_integration;
 mod markdown_examples;
+mod net;
 mod package_boundary;
 mod pgo;
 mod query_reach;

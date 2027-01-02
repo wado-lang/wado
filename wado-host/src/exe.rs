@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 #[cfg(feature = "cranelift")]
 use wasmtime::{Config, OptLevel};
 
+use crate::net::NetGrant;
 use crate::options::{ProfileMode, RuntimeKnobs};
 use crate::runner::RunEngine;
 
@@ -15,6 +16,30 @@ pub const COMPONENT_SYMBOL: &str = "wado_exe_component";
 
 /// The symbol of a `usize` holding the `.cwasm`'s length in bytes.
 pub const COMPONENT_LEN_SYMBOL: &str = "wado_exe_component_len";
+
+/// The symbol at the first byte of the linked network grant, which [`net_text`]
+/// writes and [`net_of`] reads.
+pub const NET_SYMBOL: &str = "wado_exe_net";
+
+/// The symbol of a `usize` holding the network grant's length in bytes.
+pub const NET_LEN_SYMBOL: &str = "wado_exe_net_len";
+
+/// `grant` as an executable holds it: a target a line.
+#[must_use]
+pub fn net_text(grant: &NetGrant) -> String {
+    grant.targets().join("\n")
+}
+
+/// The grant `text` holds.
+///
+/// # Panics
+///
+/// Panics on text [`net_text`] did not write.
+#[must_use]
+pub fn net_of(text: &str) -> NetGrant {
+    let targets: Vec<&str> = text.lines().collect();
+    NetGrant::of(&targets).expect("`wado exe` links a grant it parsed")
+}
 
 static KNOBS: LazyLock<RuntimeKnobs> = LazyLock::new(RuntimeKnobs::default);
 
@@ -63,4 +88,17 @@ pub fn precompile_config(opt_level: OptLevel) -> anyhow::Result<Config> {
     .config();
     config.target(&runtime_triple())?;
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_linked_grant_reads_back_as_itself() {
+        for targets in [&[][..], &["public", "10.0.0.0/8:5432"]] {
+            let grant = NetGrant::of(targets).unwrap();
+            assert_eq!(net_of(&net_text(&grant)), grant);
+        }
+    }
 }

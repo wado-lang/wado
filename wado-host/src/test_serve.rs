@@ -27,6 +27,7 @@ use wasmtime::component::{Component, Linker};
 use crate::eval_program::{self, Link, Outcome, ProgramRunner, eval_host};
 use crate::file_identity::running_binary;
 use crate::guest::{GuestState, host_linker, new_store};
+use crate::net::{GrantedBy, NetPolicy};
 use crate::options::{
     CliExit, LogLevel, OptLevel, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
     parse_log_level_arg, parse_opt_level_arg, unexpected_arg,
@@ -279,7 +280,9 @@ impl eval_host::Host for RemoteEval {
 /// A component loaded for its tests.
 struct Module<T: 'static> {
     path: String,
-    grants: Vec<(String, String)>,
+    dirs: Vec<(String, String)>,
+    /// One for every test of the module, so it reports a refusal once.
+    net: NetPolicy,
     component: Component,
     linker: Linker<T>,
     workers: WorkersCtx,
@@ -435,7 +438,8 @@ pub async fn serve<T: TestGuest>(
                         module,
                         Module {
                             path,
-                            grants,
+                            dirs: grants.dirs,
+                            net: NetPolicy::new(grants.net, GrantedBy::Test),
                             component,
                             linker,
                             workers,
@@ -558,9 +562,10 @@ async fn run<T: TestGuest>(
     let start = Instant::now();
     let clock = Arc::new(TestClock::new(start.into()));
     let (guest, stdout, stderr) = GuestState::new_capturing_stdio(
-        &module.grants,
+        &module.dirs,
         slice::from_ref(&module.path),
         knobs.process.clone(),
+        module.net.clone(),
     )
     .map_err(|e| format!("failed to set up store: {e:#}"))?;
     let parts = TestParts {

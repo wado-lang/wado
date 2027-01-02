@@ -71,7 +71,7 @@ The manifest holds these tables:
 | `[dev-dependencies]`   | The packages only its development needs              | [Dependencies](#dependencies)                           |
 | `[build-dependencies]` | The Kiln generators its imports run                  | [Kiln Generators](./spec-kiln.md#manifest)              |
 | `[registries]`         | Names for the registries its dependencies come from  | [Registries](#registries)                               |
-| `[test]`               | Which files `wado test` discovers                    | [Test Discovery](./spec-testing.md#test-discovery)      |
+| `[test]`               | Which files `wado test` discovers, and their network | [`[test]`](./spec-testing.md#test-in-wadotoml)          |
 | `[format]`             | Which files `wado format` discovers                  | [Wado Formatter](./formatter.md)                        |
 
 A key the manifest does not define draws a warning and is ignored. This holds at

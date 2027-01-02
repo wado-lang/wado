@@ -8,6 +8,7 @@ use crate::knobs::RuntimeKnobs;
 use wado_host::eval_program::add_to_linker as add_eval_to_linker;
 use wado_host::guest::{GuestState, create_config, host_linker};
 pub use wado_host::guest::{Preopens, fuel_spent, new_store};
+use wado_host::net::NetPolicy;
 pub use wado_host::options::{ProfileMode, parse_profile};
 use wado_host::process_host::ProcessGrant;
 use wado_host::test_host::{self, TestState, Tested};
@@ -148,10 +149,11 @@ pub fn create_test_store(
     program: &str,
     eval: EvalSession,
     process: ProcessGrant,
+    net: NetPolicy,
     max_memory: Option<u64>,
 ) -> Result<(Store<WasiState>, MemoryOutputPipe, MemoryOutputPipe)> {
     let (guest, stdout, stderr) =
-        GuestState::new_capturing_stdio(preopened_dirs, &[program.to_owned()], process)?;
+        GuestState::new_capturing_stdio(preopened_dirs, &[program.to_owned()], process, net)?;
     let state = WasiState {
         eval: Some(eval),
         ..guest.into()

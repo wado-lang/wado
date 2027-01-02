@@ -182,10 +182,17 @@ directory and naming it relative to that.
 wado run --dir /tmp/scratch prog.wado Foo.g4  # Foo.g4 resolves inside /tmp/scratch
 ```
 
-The network is not granted piecemeal. `run`, `test` and `serve` all let a guest
-open TCP and UDP sockets and resolve names, as a native tool can. A guest that
-performs none of `wasi:sockets`' effects imports none of them. To keep a service
-off the network, confine the `wado serve` process itself.
+A program reaches only the public addresses of the network, under every
+subcommand that runs one. `--net` replaces that with the targets it names, and a
+refusal prints the options to add. `--net all` lifts the limit, and a child of
+`core:process` reaches the network only under it. `--no-net` grants nothing.
+
+```sh
+wado run --net public --net localhost:5432 prog.wado
+```
+
+[The Network a Program Reaches](../../../docs/spec-worlds.md#the-network-a-program-reaches)
+states the rule. A package's tests get what its `[test] net` states.
 
 ## Tool
 

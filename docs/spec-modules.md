@@ -405,7 +405,8 @@ could not have named:
 
 - A redirect never leaves `https://`.
 - A redirect never crosses between the internet and this network: this
-  machine, or a private, link-local or shared address. A host whose name
+  machine, or any other address that is not
+  [public](./spec-worlds.md#the-network-a-program-reaches). A host whose name
   resolves to any such address is on this network, and one this machine cannot
   resolve is on the internet.
 

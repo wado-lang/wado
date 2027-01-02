@@ -47,6 +47,7 @@ use crate::manifest;
 use crate::runtime::{self, Preopens, ProfileMode, WasiState};
 use wado_host::guest::Guest as _;
 use wado_host::http_hooks::WadoHttpHooks;
+use wado_host::net::{GrantedBy, NetGrant, NetPolicy};
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::ticker::Ticker;
@@ -732,7 +733,10 @@ async fn dispatch_request(
     append_forwarded_for(&mut parts.headers, client);
     let body = body.map_err(HttpError::from);
     let http_req = http::Request::from_parts(parts, body);
-    let (mut wasi_req, io) = WasiRequest::from_http(&mut WadoHttpHooks::new(), http_req);
+    // An incoming request reads the hooks' header filter alone, so they reach
+    // nothing.
+    let mut hooks = WadoHttpHooks::new(NetPolicy::new(NetGrant::NONE, GrantedBy::Options));
+    let (mut wasi_req, io) = WasiRequest::from_http(&mut hooks, http_req);
     wasi_req.authority = authority;
     // The listener serves cleartext only.
     wasi_req.scheme.get_or_insert(Scheme::HTTP);
@@ -1113,7 +1117,8 @@ async fn run_http_server(
     let linker = runtime::create_linker(&component)?;
     // Open preopens once at startup; they are attached to every worker
     // generation's `WasiState`.
-    let preopens = Arc::new(Preopens::open(&preopened_dirs, runtime_knobs.process)?);
+    let net = runtime_knobs.net_policy();
+    let preopens = Arc::new(Preopens::open(&preopened_dirs, runtime_knobs.process, net)?);
     let argv: Arc<[String]> = Arc::new([program.to_owned()]);
     let instance_pre = linker.instantiate_pre(&component)?;
     let service_pre = Arc::new(ServicePre::<WasiState>::new(instance_pre)?);

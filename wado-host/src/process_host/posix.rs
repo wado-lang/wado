@@ -29,6 +29,7 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
 use super::types::{self, ExitStatus, Input, Output};
 use super::{Command, ErrorCode, GuestStdio, ProcessHost, ProcessView, Spawned, Spawning};
+use crate::net::NetPolicy;
 use crate::path_search::{find_program, is_executable};
 use crate::sandbox::{self, Access as Reach, Child, Network, Policy, Stdio, Trace};
 use crate::sync::{join, lock};
@@ -145,8 +146,10 @@ pub(super) fn spawn<U>(
     let mut copies = Vec::new();
     let stdout = route(&mut store, stdout, spawned.stdout, &mut copies)?;
     let stderr = route(&mut store, stderr, spawned.stderr, &mut copies)?;
+    let net = store.get().ctx.grants()?.net.clone();
     let exited = supervise(
         Supervised {
+            net,
             child,
             refusals: spawned.refusals,
             program,
@@ -221,7 +224,11 @@ fn start(
             .iter()
             .chain(user_config().process_read())
             .collect();
-        let mut policy = Policy::new(Network::Granted);
+        let mut policy = Policy::new(if grants.net.grant().is_all() {
+            Network::Granted
+        } else {
+            Network::Denied
+        });
         for grant in &grants.dirs {
             policy.grant_dir(grant.path.clone(), Arc::clone(&grant.dir));
         }
@@ -298,7 +305,7 @@ fn start(
 fn narrowed(guest: &Policy, asked: &types::Grants, cwd: &File) -> Result<Policy, ErrorCode> {
     let held = guest.resolved();
     let start = sandbox::descriptor_path(cwd).map_err(error_code)?;
-    let mut policy = Policy::new(Network::Granted);
+    let mut policy = Policy::new(guest.network());
     for (paths, access) in [
         (&asked.read, Reach::ReadExecute),
         (&asked.write, Reach::ReadWrite),
@@ -364,6 +371,7 @@ pub(super) fn refusals_warning(
     status: &ExitStatus,
     refusals: &BTreeSet<sandbox::Refusal>,
     trace: Trace,
+    net: &NetPolicy,
 ) -> Option<String> {
     let failed = !matches!(status, ExitStatus::Exited(0));
     if refusals.is_empty() || (!failed && trace == Trace::Off) {
@@ -379,7 +387,7 @@ pub(super) fn refusals_warning(
         refused.join("; ")
     );
     for refusal in refusals {
-        if let Some(fix) = path_fix(refusal) {
+        if let Some(fix) = refusal_fix(refusal, net) {
             warning.push_str("\nhelp: ");
             warning.push_str(&fix);
         }
@@ -387,25 +395,37 @@ pub(super) fn refusals_warning(
     Some(warning)
 }
 
-/// The grant that would let a child reach a path it was refused. Writing
-/// takes a directory the guest is granted too: nothing grants a child more
-/// than its guest but reading.
-fn path_fix(refusal: &sandbox::Refusal) -> Option<String> {
-    let sandbox::Refusal::Path { path, dir, access } = refusal else {
-        return None;
-    };
-    Some(match access {
-        Reach::ReadExecute => format!(
+/// The grant that would let a child do what it was refused, where one would.
+/// Nothing grants a child more than its guest but reading, so any other is the
+/// guest's too.
+fn refusal_fix(refusal: &sandbox::Refusal, net: &NetPolicy) -> Option<String> {
+    match refusal {
+        sandbox::Refusal::Path {
+            path,
+            access: Reach::ReadExecute,
+            ..
+        } => Some(format!(
             "let a child read {} with `--process-read {}`",
             path.display(),
             path.display()
-        ),
-        Reach::ReadWrite => format!(
+        )),
+        sandbox::Refusal::Path {
+            path,
+            dir,
+            access: Reach::ReadWrite,
+        } => Some(format!(
             "let the guest and its children write {} with `--dir {}`",
             path.display(),
             dir.display()
-        ),
-    })
+        )),
+        sandbox::Refusal::Network => Some(net.child_fix()),
+        sandbox::Refusal::ProcessEntry { .. }
+        | sandbox::Refusal::UnixSocket
+        | sandbox::Refusal::LeaveGroup
+        | sandbox::Refusal::Trace
+        | sandbox::Refusal::IoUring
+        | sandbox::Refusal::TerminalInput => None,
+    }
 }
 
 /// The warning for a program at `path`, `real` once resolved, the sandbox
@@ -550,6 +570,7 @@ fn copy_into(fd: OwnedFd, mut sink: MemoryOutputPipe) -> io::Result<JoinHandle<(
 
 /// A running child, and what its host reports once it ends.
 struct Supervised {
+    net: NetPolicy,
     child: Arc<Child>,
     refusals: sandbox::Refusals,
     /// As the guest named it.
@@ -571,6 +592,7 @@ fn supervise(
         .name("process-wait".to_owned())
         .spawn(move || {
             let Supervised {
+                net,
                 child,
                 refusals,
                 program,
@@ -589,7 +611,7 @@ fn supervise(
             };
             if let Ok(status) = &status
                 && let Some(warning) =
-                    refusals_warning(&program, status, &refusals.collect(), trace)
+                    refusals_warning(&program, status, &refusals.collect(), trace, &net)
             {
                 spawning.warn(warning);
             }

@@ -23,6 +23,7 @@ use wado_compiler::hashmap::IndexMap;
 use wado_compiler::remote::{Integrity, PinnedBy, check_digest, url_fault};
 use wado_compiler::{SourceError, SourceReader};
 use wado_host::atomic_write::write_atomic;
+use wado_host::net::is_public;
 use wado_host::sync::{joined, lock};
 use wado_host::tls_trust::reqwest_client;
 use wado_lsp::host::FileReader;
@@ -114,30 +115,10 @@ fn reach_of(url: &Url) -> Reach {
             .map(|found| found.map(|address| address.ip()).collect())
             .unwrap_or_default(),
     };
-    if addresses.into_iter().any(is_intranet) {
-        Reach::Intranet
-    } else {
+    if addresses.into_iter().all(is_public) {
         Reach::Internet
-    }
-}
-
-fn is_intranet(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(ip) => {
-            let [a, b, ..] = ip.octets();
-            let shared = a == 100 && b & 0xc0 == 64;
-            ip.is_loopback()
-                || ip.is_private()
-                || ip.is_link_local()
-                || ip.is_unspecified()
-                || shared
-        }
-        IpAddr::V6(ip) => {
-            ip.is_loopback()
-                || ip.is_unique_local()
-                || ip.is_unicast_link_local()
-                || ip.is_unspecified()
-        }
+    } else {
+        Reach::Intranet
     }
 }
 
@@ -919,24 +900,9 @@ mod tests {
     }
 
     #[test]
-    fn an_address_the_internet_does_not_route_is_intranet() {
-        for ip in [
-            "127.0.0.1",
-            "10.1.2.3",
-            "192.168.0.1",
-            "169.254.169.254",
-            "100.64.0.1",
-            "0.0.0.0",
-            "::1",
-            "fd00::1",
-            "fe80::1",
-            "::ffff:10.0.0.1",
-        ] {
-            assert!(is_intranet(ip.parse().unwrap()), "{ip}");
-        }
-        for ip in ["8.8.8.8", "100.128.0.1", "2001:4860:4860::8888"] {
-            assert!(!is_intranet(ip.parse().unwrap()), "{ip}");
-        }
+    fn a_host_is_on_the_internet_only_at_a_public_address() {
         assert_eq!(reach_of(&url("http://[::1]:8080/m")), Reach::Intranet);
+        assert_eq!(reach_of(&url("http://10.1.2.3/m")), Reach::Intranet);
+        assert_eq!(reach_of(&url("https://8.8.8.8/m")), Reach::Internet);
     }
 }

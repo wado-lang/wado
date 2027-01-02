@@ -62,12 +62,12 @@ CLAUDE_API_KEY=... wado run package-eddy/tools/baseline.wado -- \
 CLAUDE_API_KEY=... wado run -D tools=true package-eddy/tools/baseline.wado -- \
     package-eddy/eval/szz.json package-eddy/eval/checked.json \
     package-eddy/eval/judged.json package-eddy/eval/agentic.json
-CLAUDE_API_KEY=... PATH=/usr/bin:$PATH wado run \
+CLAUDE_API_KEY=... PATH=/usr/bin:$PATH wado run --net all \
     --process-read "$HOME/.cargo" --process-read "$HOME/.rustup" \
     -D tools=true -D symbols=true package-eddy/tools/baseline.wado -- \
     package-eddy/eval/szz.json package-eddy/eval/checked.json \
     package-eddy/eval/judged.json package-eddy/eval/symbols.json
-CLAUDE_API_KEY=... PATH=/usr/bin:$PATH wado run \
+CLAUDE_API_KEY=... PATH=/usr/bin:$PATH wado run --net all \
     --process-read "$HOME/.cargo" --process-read "$HOME/.rustup" \
     -D tools=true -D run=true -D only=1915 package-eddy/tools/baseline.wado -- \
     package-eddy/eval/szz.json package-eddy/eval/checked.json \

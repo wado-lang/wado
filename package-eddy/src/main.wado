@@ -28,9 +28,13 @@
 //! (`output_config.format`): every request holds its reply to a schema, and
 //! the API refuses one for a model that does not.
 //!
+//! Its children fetch: `git` a submodule's commit, and `cargo` what it builds.
+//! They reach the network under `--net all` alone, and read the toolchain under
+//! `--process-read`:
+//!
 //! ```sh
-//! CLAUDE_API_KEY=... wado run --process-read ~/.cargo --process-read ~/.rustup \
-//!     package-eddy/src/main.wado
+//! CLAUDE_API_KEY=... wado run --net all \
+//!     --process-read ~/.cargo --process-read ~/.rustup package-eddy/src/main.wado
 //! ```
 
 use { from_env } from "core:args";
