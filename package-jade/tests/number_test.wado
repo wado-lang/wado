@@ -13,9 +13,25 @@ fn valid(schema: String, data: String) -> bool {
 test "a number past f64's range is read and kept" {
     assert `${number("1e400")}` == "1e400";
     assert `${number("-1.5e-400")}` == "-1.5e-400";
-    assert number("1e400").to_f64() == f64::INFINITY;
-    assert number("-1e400").to_f64() == f64::NEG_INFINITY;
-    assert number("1e-400").to_f64() == 0.0;
+}
+
+test "a number rounds to an f64 unless it is past the range" {
+    assert number("0.1").to_f64() matches { Ok(x) && x == 0.1 };
+    assert number("12345678901234567890").to_f64() matches { Ok(x) && x == 12345678901234567890.0 };
+    assert number("1e-400").to_f64() matches { Ok(x) && x == 0.0 };
+    assert number("1e400").to_f64() matches { Err(e) && e.kind() == FloatErrorKind::PosOverflow };
+    assert number("-1e400").to_f64() matches { Err(e) && e.kind() == FloatErrorKind::NegOverflow };
+}
+
+test "an f64 is a number unless it is a NaN or an infinity" {
+    assert Number::try_from(0.5) matches { Ok(n) && n == number("0.5") };
+    assert Number::try_from(f64::INFINITY) matches { Err(_) } && Number::try_from(f64::NAN) matches { Err(_) };
+}
+
+test "a literal is a number, held exactly" {
+    assert Number::from(1e400) == number("1e400");
+    assert Number::from(-12345678901234567890.5) == number("-12345678901234567890.5");
+    assert Number::from(0.50) == number("0.5") && Number::from(0xFF) == number("255");
 }
 
 test "numbers compare by their mathematical value" {

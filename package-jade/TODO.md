@@ -108,6 +108,8 @@ done. Every other entry is a gap.
   only from a Wado number type, so writing a `Document` or a `Schema` that holds
   a number no f64 holds exactly, such as `1e400`, is an error. Reading and
   validating it are exact.
+  [Exact Numbers in Serde](../docs/wep-2027-01-02-exact-numbers-in-serde.md)
+  proposes how `core:serde` carries one.
 - **Other drafts have no reader.** A Draft 7 or OpenAPI 3.0 schema, with
   `nullable` and `definitions`, has no reader. A `$schema` naming any
   meta-schema but Draft 2020-12's is an error, as Jade cannot validate the

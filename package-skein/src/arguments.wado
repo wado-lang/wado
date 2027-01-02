@@ -139,8 +139,8 @@ impl<B: Bounds> JsonSchema for Count<B> {
         let [min, max] = B::bounds();
         return Schema::Object(SchemaObject {
             type: JsonTypes::Integer,
-            minimum: Option::Some(Number::from(min as f64)),
-            maximum: Option::Some(Number::from(max as f64)),
+            minimum: Option::Some(Number::try_from(min as f64).unwrap()),
+            maximum: Option::Some(Number::try_from(max as f64).unwrap()),
         });
     }
 }

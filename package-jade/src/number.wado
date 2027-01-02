@@ -14,39 +14,56 @@ global MAX_EXPONENT_DIGITS: i32 = 18;
 global F64_DIGITS: i32 = 15;
 global F64_EXPONENT: i64 = 307;
 
-/// A JSON number. Most are held as the f64 whose shortest decimal they are, so
-/// comparing two of them compares f64s; only a number no f64 holds that way
-/// carries its digits.
+/// A JSON number. `Number::from(1e400)` takes a numeric literal exactly, and traps
+/// where its exponent has more than 18 digits.
 pub struct Number {
-    /// The value rounded to f64.
-    nearest: f64,
-    /// The value, where it is not the shortest decimal that reads back as
-    /// `nearest`.
-    decimal: Option<Decimal>,
+    value: Value,
+}
+
+/// Most numbers are an `F64`, so comparing two of them compares f64s.
+variant Value {
+    /// The number whose shortest decimal is this f64's.
+    F64(f64),
+    /// A number no f64 holds that way.
+    Decimal(Decimal),
 }
 
 impl Number {
-    /// The value rounded to f64: ±infinity past its range, ±0 below it.
-    pub fn to_f64(&self) -> f64 {
-        return self.nearest;
-    }
-
-    pub fn is_integer(&self) -> bool {
-        return match &self.decimal {
-            null => self.nearest == f64::trunc(self.nearest),
-            Some(d) => d.exp >= 0,
+    /// The value rounded to f64, as `f64::from_str` rounds its text: an `Err`
+    /// past f64's range, and ±0 below it.
+    pub fn to_f64(&self) -> Result<f64, ParseFloatError> {
+        return match &self.value {
+            F64(x) => Result::Ok(x),
+            Decimal(d) => f64::from_str(d.scientific()),
         };
     }
 
-    /// Whether the f64 `to_f64` answers is the number itself.
-    internal fn is_f64(&self) -> bool {
-        return self.decimal matches { null };
+    pub fn is_integer(&self) -> bool {
+        return match &self.value {
+            F64(x) => x == f64::trunc(x),
+            Decimal(d) => d.exp >= 0,
+        };
+    }
+
+    /// The number `core:json` writes for `x`.
+    internal fn of_f64(x: f64) -> Number
+        contract x.is_finite()
+    {
+        return Number { value: Value::F64(x) };
+    }
+
+    /// The f64 that is the number itself, where one is.
+    internal fn as_f64(&self) -> Option<f64> {
+        return match &self.value {
+            F64(x) => Option::Some(x),
+            Decimal(_) => null,
+        };
     }
 
     fn to_decimal(&self) -> Decimal {
-        return match &self.decimal {
-            null => Decimal::of_f64(self.nearest),
-            Some(d) => d,
+        return match &self.value {
+            F64(x) => Decimal::of_f64(x),
+            Decimal(d) => d,
         };
     }
 
@@ -60,30 +77,43 @@ impl Number {
         // On overflow too, `core:json` leaves the cursor past the token it
         // checked, so the token ends where `core:json`'s grammar ends it.
         let token = Token::scan(&de.input, start, de.pos)?;
-        if let Ok(x) = rounded && token.fits_f64() {
-            return Result::Ok(Number { nearest: x, decimal: null });
+        let rounded = if let Ok(x) = rounded { Option::Some(x) } else { null };
+        return Result::Ok(Number::of_token(&de.input, &token, rounded));
+    }
+
+    /// The number `t` locates in `text`, which rounds to `rounded`, or to none
+    /// past f64's range.
+    fn of_token(text: &ByteSlice, t: &Token, rounded: Option<f64>) -> Number {
+        if let Some(x) = rounded && t.fits_f64() {
+            return Number::of_f64(x);
         }
-        let d = Decimal::of_token(&de.input, &token);
-        let nearest = if let Ok(x) = rounded {
-            x;
-        } else if d.negative {
-            f64::NEG_INFINITY;
-        } else {
-            f64::INFINITY;
-        };
-        if nearest.is_finite() && Decimal::of_f64(nearest) == d {
-            return Result::Ok(Number { nearest, decimal: null });
+        let d = Decimal::of_token(&text, &t);
+        if let Some(x) = rounded && Decimal::of_f64(x) == d {
+            return Number::of_f64(x);
         }
-        return Result::Ok(Number { nearest, decimal: Option::Some(d) });
+        return Number { value: Value::Decimal(d) };
     }
 }
 
-/// The number `core:json` writes for `x`.
-impl From<f64> for Number {
-    fn from(x: f64) -> Number
-        contract x.is_finite()
-    {
-        return Number { nearest: x, decimal: null };
+/// The number `core:json` writes for the f64, which writes none for a NaN or an
+/// infinity.
+impl TryFrom<f64> for Number {
+    type Err = ConvertError;
+
+    fn try_from(x: f64) -> Result<Number, ConvertError> {
+        if !x.is_finite() {
+            return Result::Err(ConvertError::new("no JSON number is a NaN or an infinity"));
+        }
+        return Result::Ok(Number::of_f64(x));
+    }
+}
+
+impl From<NumberLiteral> for Number {
+    fn from(literal: NumberLiteral) -> Number {
+        let text = literal.as_str_slice();
+        let bytes = text.as_bytes();
+        let rounded = if let Ok(x) = f64::from_str(text) { Option::Some(x) } else { null };
+        return Number::of_token(&bytes, &Token::scan(&bytes, 0, bytes.len()).unwrap(), rounded);
     }
 }
 
@@ -93,13 +123,11 @@ impl Eq for Number {
     }
 }
 
-/// Rounding to f64 keeps the order, so two numbers whose f64s differ are
-/// ordered as those are, and only two that round alike need their digits.
 impl Ord for Number {
     fn cmp(&self, other: &Number) -> Ordering {
-        let rounded = self.nearest.cmp(&other.nearest);
-        if !rounded matches { _::Equal } || self.is_f64() && other.is_f64() {
-            return rounded;
+        // Shortest decimals are ordered as their f64s are.
+        if let Some(a) = self.as_f64() && let Some(b) = other.as_f64() {
+            return a.cmp(&b);
         }
         return self.to_decimal().cmp(&other.to_decimal());
     }
@@ -117,10 +145,10 @@ impl Display for Number {
 /// Only a number an f64 holds is written: `core:serde` writes no other.
 impl Serialize for Number {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        if !self.is_f64() {
+        let Some(x) = self.as_f64() else {
             return Result::Err(SerializeError::unsupported_value(`${self}: no f64 holds this number`));
-        }
-        return s.serialize_f64(self.nearest);
+        };
+        return s.serialize_f64(x);
     }
 }
 
