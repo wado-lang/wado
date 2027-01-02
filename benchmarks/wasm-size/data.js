@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798857115843,
+  "lastUpdate": 1798862007092,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110233,6 +110233,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ed0059b391b10dadee568218a8fe007202759f47"
         },
         "date": 1798857114921,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fc516dd163415b200c3f8e8824f4b53e1d047419",
+          "message": "Merge pull request #3494 from wado-lang/core-icu-nfc\n\nfeat(loam): import Qwen 3.5's tokenizer, giving the ids Hugging Face's gives",
+          "timestamp": "2027-01-02T02:31:39Z",
+          "tree_id": "40e9488789069e1c5ce031e6331a071efb62f3bc",
+          "url": "https://github.com/wado-lang/wado/commit/fc516dd163415b200c3f8e8824f4b53e1d047419"
+        },
+        "date": 1798862006042,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
