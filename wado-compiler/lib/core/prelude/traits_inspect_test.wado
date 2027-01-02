@@ -1,0 +1,12 @@
+flags Perm {
+    Read,
+    Write,
+}
+
+type Access = Perm;
+
+test "flags as the base of a newtype take parentheses where joined" {
+    assert `${(Perm::Read | Perm::Write) as Access:?}` == "(Perm::Read | Perm::Write) as Access";
+    assert `${Perm::Write as Access:?}` == "Perm::Write as Access";
+    assert `${Perm::none() as Access:?}` == "Perm::none() as Access";
+}

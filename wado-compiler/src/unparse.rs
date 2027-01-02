@@ -429,8 +429,9 @@ pub struct Unparser<'a> {
     /// The struct literals printed in parentheses: those the parser would read
     /// the `{` of as the block that follows, by [`unenclosed_struct_literals`].
     parenthesized_struct_literals: IndexSet<AstId>,
-    /// The paths of the module's `internal(…)` modifiers.
-    path_scopes: PathScopes,
+    /// The paths of the module's `internal(…)` modifiers. `None` for a fragment,
+    /// which elides them.
+    path_scopes: Option<&'a PathScopes>,
 }
 
 /// Where a list entry's line-end comment is found.
@@ -694,12 +695,12 @@ impl<'a> Unparser<'a> {
         self.last_unit = Some(next);
     }
 
-    pub fn unparse(mut self, module: &Module) -> String {
-        self.path_scopes.clone_from(module.path_scopes());
+    pub fn unparse(mut self, module: &'a Module) -> String {
+        self.path_scopes = Some(module.path_scopes());
         // A comment among an `internal(…)`'s paths is placed by
         // `emit_visibility` alone: no node's leading run may take it ahead of
         // its item.
-        for scope in self.path_scopes.values() {
+        for scope in module.path_scopes().values() {
             for comment in &self.all_comments {
                 if (scope.span.start..scope.span.end).contains(&comment.span.start) {
                     self.emitted_comments.insert(comment.span.start);
@@ -3036,7 +3037,11 @@ impl<'a> Unparser<'a> {
             self.output.push_str(&visibility.keyword(None));
             return;
         };
-        let scope = self.path_scopes[&id].clone();
+        let Some(scopes) = self.path_scopes else {
+            self.output.push_str(&visibility.keyword(None));
+            return;
+        };
+        let scope = &scopes[&id];
         self.output.push_str("internal(");
         let mut lo = scope.span.start;
         for (i, path) in scope.paths.iter().enumerate() {
@@ -3934,6 +3939,14 @@ pub fn unparse_expr_source(expr: &Expr) -> String {
     unparse_one_line(|u| u.unparse_expr(expr))
 }
 
+/// A closure as source, a block body on lines of its own.
+#[must_use]
+pub fn unparse_closure_source(closure: &ClosureExpr) -> String {
+    let mut unparser = Unparser::new();
+    unparser.unparse_closure(closure);
+    unparser.output
+}
+
 /// A `contract` clause as one line of source.
 #[must_use]
 pub fn unparse_contract_clause(clause: &AssertStmt) -> String {
@@ -4634,11 +4647,6 @@ pub struct TirUnparser<'a> {
     type_table: &'a TypeTable,
     output: String,
     indent_level: usize,
-    /// When true, suppress internal debug annotations (e.g.,
-    /// `@capture[0]:n` becomes `n`). Used for closure source-form
-    /// rendering exposed to user-facing inspect output. Default
-    /// `false` keeps the debug-friendly form for TIR dumps.
-    source_form: bool,
     /// Which locals of the function or closure body being printed are mutable,
     /// which a pattern binding states only through its local.
     mut_locals: Vec<bool>,
@@ -4656,7 +4664,6 @@ impl<'a> TirUnparser<'a> {
             type_table,
             output: String::new(),
             indent_level: 0,
-            source_form: false,
             mut_locals: Vec::new(),
         }
     }
@@ -4669,21 +4676,9 @@ impl<'a> TirUnparser<'a> {
             .is_some_and(|m| *m)
     }
 
-    /// Enable source-form rendering: suppresses internal annotations
-    /// like `@capture[i]:` so the output reflects user-written names.
-    fn source_form(mut self) -> Self {
-        self.source_form = true;
-        self
-    }
-
-    /// A type as source writes it in source form, and otherwise mangled, as the
-    /// dump's function names and the WIR dump spell it.
+    /// A type mangled, as the dump's function names and the WIR dump spell it.
     fn type_spelling(&self, id: TypeId) -> String {
-        if self.source_form {
-            self.type_table.name(id)
-        } else {
-            self.type_table.mangle_type_arg_for_generic(id)
-        }
+        self.type_table.mangle_type_arg_for_generic(id)
     }
 
     /// Quote an identifier if it contains characters that make it invalid Wado syntax.
@@ -5175,7 +5170,6 @@ impl<'a> TirUnparser<'a> {
                 }
                 self.unparse_expr(expr);
             }
-            TirPattern::Narrow { shown, .. } if self.source_form => self.output.push_str(shown),
             TirPattern::Narrow {
                 name,
                 type_id,
@@ -5258,13 +5252,10 @@ impl<'a> TirUnparser<'a> {
                 module_source,
                 type_args,
                 template: _,
+                text: _,
             } => {
-                // Source-form reproduces the name as written (bare); debug-form
-                // qualifies every module the same way.
-                if !self.source_form {
-                    self.output.push_str(&module_source.to_string());
-                    self.output.push_str("::");
-                }
+                self.output.push_str(&module_source.to_string());
+                self.output.push_str("::");
                 self.output.push_str(name);
                 if !type_args.is_empty() {
                     self.output.push_str("::<");
@@ -5282,10 +5273,8 @@ impl<'a> TirUnparser<'a> {
                 name,
                 module_source,
             } => {
-                if !self.source_form {
-                    self.output.push_str(&module_source.to_string());
-                    self.output.push_str("::");
-                }
+                self.output.push_str(&module_source.to_string());
+                self.output.push_str("::");
                 self.output.push_str(name);
             }
             TirExprKind::GlobalVarSet {
@@ -5293,24 +5282,14 @@ impl<'a> TirUnparser<'a> {
                 module_source,
                 value,
             } => {
-                if !self.source_form {
-                    self.output.push_str(&module_source.to_string());
-                    self.output.push_str("::");
-                }
+                self.output.push_str(&module_source.to_string());
+                self.output.push_str("::");
                 self.output.push_str(name);
                 self.output.push_str(" = ");
                 self.unparse_expr(value);
             }
             TirExprKind::Capture { name, index } => {
-                if self.source_form {
-                    // Source-form: just the original name. The presence of
-                    // a captures[...] header (rendered separately) already
-                    // signals that the closure depends on captured locals.
-                    self.output.push_str(name);
-                } else {
-                    // Debug-form: include capture index for TIR dumps.
-                    self.output.push_str(&format!("@capture[{index}]:{name}"));
-                }
+                self.output.push_str(&format!("@capture[{index}]:{name}"));
             }
             TirExprKind::Binary { left, op, right } => {
                 self.output.push('(');
@@ -5322,10 +5301,7 @@ impl<'a> TirUnparser<'a> {
                 self.output.push(')');
             }
             TirExprKind::Unary { op, expr: inner } => {
-                // The source names a lent place bare.
-                if !(self.source_form && *op == TirUnaryOp::Deref) {
-                    self.output.push_str(tir_unary_op_str(*op));
-                }
+                self.output.push_str(tir_unary_op_str(*op));
                 self.unparse_expr(inner);
             }
             TirExprKind::Assign { target, value } => {
@@ -5357,8 +5333,6 @@ impl<'a> TirUnparser<'a> {
                 type_args,
                 args,
             } => {
-                // A method still renders `recv.method(rest)` — this text is read
-                // back by `Inspect` on a closure, so it stays source-shaped.
                 let (receiver, rest) = args.split();
                 if let Some(receiver) = receiver {
                     self.unparse_expr(receiver_value(&receiver.expr));
@@ -5373,16 +5347,10 @@ impl<'a> TirUnparser<'a> {
                         .map_or_else(|| func.name.clone(), LocalMethodName::to_display_name);
                     self.output.push_str(&Self::quote_if_needed(&displayed));
                 } else {
-                    let func_name = func.name.clone();
-                    let full_name = if self.source_form {
-                        func_name
-                    } else {
-                        format!("{}::{func_name}", func.module_source)
-                    };
+                    let full_name = format!("{}::{}", func.module_source, func.name);
                     self.output.push_str(&Self::quote_if_needed(&full_name));
                 }
                 self.unparse_type_args(type_args);
-                let rest = self.shown(rest, |arg| arg.expr.type_id);
                 self.delimited("(", ")", rest, |s, arg| s.unparse_expr(&arg.expr));
             }
             TirExprKind::CmRawCall { target, args } => {
@@ -5515,7 +5483,6 @@ impl<'a> TirUnparser<'a> {
             }
             TirExprKind::IndirectCall { callee, args } => {
                 self.unparse_expr(callee);
-                let args = self.shown(args, |arg| arg.type_id);
                 self.delimited("(", ")", args, TirUnparser::unparse_expr);
             }
             TirExprKind::LabeledBlock { label, block, .. } => {
@@ -5583,20 +5550,8 @@ impl<'a> TirUnparser<'a> {
         }
     }
 
-    /// What to print of a parameter or argument list: source form leaves out
-    /// the handler context, which no source spells.
-    fn shown<'p, P>(&self, list: &'p [P], ty: impl Fn(&P) -> TypeId) -> &'p [P] {
-        if self.source_form {
-            self.type_table.written_params(list, ty)
-        } else {
-            list
-        }
-    }
-
-    /// Emit the closure literal form `|name: Type, ...| body` (with an
-    /// optional ` captures[...]` clause) into the unparser's output.
-    /// Shared by the `TirExprKind::Closure` arm and by
-    /// [`unparse_tir_closure_source`].
+    /// Emit `|name: Type, ...| body`, with a ` captures[...]` clause where the
+    /// closure has any.
     fn unparse_closure_form(
         &mut self,
         params: &[TirLocal],
@@ -5604,7 +5559,6 @@ impl<'a> TirUnparser<'a> {
         captures: &[TirCapture],
         body: &TirExpr,
     ) {
-        let params = self.shown(params, |param| param.type_id);
         self.delimited("|", "|", params, |s, param| {
             if param.is_mut {
                 s.output.push_str("mut ");
@@ -5720,23 +5674,6 @@ fn tir_unary_op_str(op: TirUnaryOp) -> &'static str {
         TirUnaryOp::MutRef => "&mut ",
         TirUnaryOp::Deref => "*",
     }
-}
-
-/// Unparse a TIR closure as `|name: Type, …| body`, or `|…| captures[…] body`
-/// when it captures. `lower::plan::closure` bakes the result into
-/// `$Closure_N^Inspect::inspect` under the alternate flag. The `captures[…]` clause has no
-/// surface syntax — closures capture implicitly — but is shown deliberately, so
-/// only a non-capturing closure round-trips through the parser.
-pub fn unparse_tir_closure_source(
-    params: &[TirLocal],
-    body_locals: &[TirLocal],
-    captures: &[TirCapture],
-    body: &TirExpr,
-    type_table: &TypeTable,
-) -> String {
-    let mut unparser = TirUnparser::new(type_table).source_form();
-    unparser.unparse_closure_form(params, body_locals, captures, body);
-    unparser.output
 }
 
 /// Public function to unparse TIR module to pseudo-Wado source

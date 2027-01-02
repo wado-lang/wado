@@ -1,0 +1,23 @@
+// A function that may be a worker's entry shows as any function used as a value
+// does, though every value of it is read from one global.
+#[allow(unportable_import)]
+use { spawn, Worker } from "core:worker";
+#[allow(unportable_import)]
+use { Message } from "core:message";
+use { println, args, Stdout, Environment } from "core:cli";
+
+fn work(request: Message) -> Message {
+    return move request;
+}
+
+export fn run() with (Stdout, Environment, Worker) {
+    let entry: fn(Message) -> Message = work;
+    println(`${entry:?}`);
+    println(`${entry:#?}`);
+    if args().len() > 100 {
+        let _ = spawn(entry);
+    }
+}
+
+__DATA__
+{"stdout": "|Message| -> Message\n|request: Message| work(move request)\n"}

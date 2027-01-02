@@ -144,12 +144,6 @@ impl TypeSystem {
         Some(info.fields.iter().map(|(_, tid, _)| *tid).collect())
     }
 
-    /// Whether `type_id` is, or holds at any depth, an affine type: what
-    /// makes a binding of it move-only.
-    pub(crate) fn carries_affine(&self, type_id: TypeId) -> bool {
-        holds_affine(self, type_id)
-    }
-
     /// Whether a value of `type_id` is move-only in a body whose `affine`
     /// type parameters are `affine_params`: it holds an affine type, or one of
     /// those parameters, at any depth.

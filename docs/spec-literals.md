@@ -1143,17 +1143,63 @@ Rules the table does not carry:
   construction is spelled. `Option` and `Result` are ordinary variants and get
   no short form.
 - A newtype writes its base, then `as` and its own name, as the cast that
-  builds it reads. A chain writes one link per newtype: `7 as A as B`.
+  builds it reads. A chain writes one link per newtype: `7 as A as B`. A
+  closure, and flags with more than one case set, are parenthesized:
+  `(|x: i32| x + 2) as F`, `(Perms::Read | Perms::Write) as P`. The base says so
+  itself, in `inspect_as_operand`. Its default writes what `inspect` does, and
+  an `impl Inspect` that writes an operator overrides it:
+  <!-- {"fixture":"spec_literals_format.wado"} -->
+
+  ```wado
+  struct Sum { a: i32, b: i32 }
+  type Total = Sum;
+
+  impl Inspect for Sum {
+      fn inspect(&self, f: &mut Formatter) {
+          f.write_str(`${self.a} + ${self.b}`);
+      }
+
+      fn inspect_as_operand(&self, f: &mut Formatter) {
+          f.write_str(`(${self:?})`);
+      }
+  }
+
+  test "inspect as an operand" {
+      let sum = Sum { a: 1, b: 2 };
+      assert `${sum:?}` == "1 + 2";
+      assert `${sum as Total:?}` == "(1 + 2) as Total";
+  }
+  ```
+
 - An [extern handle](./spec-components.md#extern-handles) renders as the name
   of the resource its class names, whatever the static type says: `Element`. A
   class no resource in the
   [inheritance tree](./spec-components.md#resource-inheritance) owns keeps the
   static type's name, and so does the handle of a resource that declares no
   classes.
-- A closure under `#` renders its own source, reprinted with each binary
-  operation parenthesised: `|x: i32| (x + 1)`. A captured variable appears by
-  name. A function used as a value renders as a closure that forwards to it:
-  `|x: i32| double(x)`.
+- A closure shows as it stands where it is written. Its signature holds the
+  types inferred there, and under `#` it renders its source. In either, a type
+  parameter of an enclosing generic keeps its name. A function used as a value
+  renders as a closure that forwards to it.
+  <!-- {"fixture":"spec_literals_format.wado"} -->
+
+  ```wado
+  fn double(n: i32) -> i32 {
+      return n * 2;
+  }
+
+  fn shown<T>() -> [String, String] {
+      let pair: fn(T) -> [T, i32] = |v| [v, 1];
+      return [`${pair:?}`, `${pair:#?}`];
+  }
+
+  test "inspect of a closure" {
+      assert shown::<bool>() == ["|T| -> [T, i32]", "|v| [v, 1]"];
+
+      let f: fn(i32) -> i32 = double;
+      assert `${f:#?}` == "|n: i32| double(n)";
+  }
+  ```
 
 > Not yet implemented: no type argument is written, so `Option::<i32>::Some(42)`
 > renders `Option::Some(42)`, as the example below still shows.

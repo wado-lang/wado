@@ -1,0 +1,12 @@
+//! Qwen 3.5 0.8B on a PJRT plugin's device, checked as `model.wado` says.
+
+use { Stderr, Stdout } from "core:cli";
+use { Preopens } from "core:fs";
+use { MonotonicClock } from "wasi:clocks";
+use { PjrtHost } from "wado-lang:pjrt";
+use { PjrtBackend } from "wado-lang:loam";
+use { checked } from "./model.wado";
+
+export fn run() with (Stdout, Stderr, Preopens, MonotonicClock, PjrtHost) {
+    checked(PjrtBackend::new());
+}

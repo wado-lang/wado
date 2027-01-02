@@ -8,14 +8,17 @@ use { ModuleSpec } from "wado-lang:wadopoet";
 use { CheckpointFile } from "./safetensors.wado";
 use {
     Generated,
+    ReadGraph,
     Spelling,
-    check,
-    check_in_place,
+    check_read,
+    fed_by,
     generate_model,
     generate_tokenizer,
     header_extent,
     opened,
     read_header,
+    read_in_place,
+    read_whole,
     spelling_of,
     weights_of,
 } from "./compile.wado";
@@ -90,8 +93,23 @@ export fn generate(req: Request<Options>) -> Result<Response, KilnError> with St
     return generate_graph(move req, &module, spelling, &runtime);
 }
 
-/// An ONNX graph spelled as `spelling`, checked against the checkpoints in its
-/// inputs, as the module its `compute` runs in.
+/// The graph in the file at `path`, its weights left there unless they `embed`.
+/// Drops `content`.
+fn read_model(
+    path: &String,
+    spelling: Spelling,
+    content: Stream<u8>,
+    embed: bool,
+) -> Result<ReadGraph, String> with Stream {
+    if embed {
+        return read_whole(&path, spelling, read_all(move content));
+    }
+    return read_in_place(&path, spelling, move content);
+}
+
+/// An ONNX graph spelled as `spelling`, with the graphs in its inputs ahead of
+/// it, checked against the checkpoints there, as the module its `compute` runs
+/// in.
 fn generate_graph(
     req: Request<Options>,
     module: &ModuleSpec,
@@ -100,9 +118,10 @@ fn generate_graph(
 ) -> Result<Response, KilnError> with Stream {
     let mut unread: Option<String> = null;
     for let input of &req.inputs {
-        if !input.type matches { Some("safetensors") | Some("safetensors-index") } {
+        if !input.type matches { Some("safetensors") | Some("safetensors-index") }
+            && spelling_of(&input.type) matches { null } {
             unread = Option::Some(
-                `loam: '${input.path}' is given ${given(&input.type)}; a checkpoint is \`type: "safetensors"\`, and the index of a sharded one \`type: "safetensors-index"\``,
+                `loam: '${input.path}' is given ${given(&input.type)}; a checkpoint is \`type: "safetensors"\`, the index of a sharded one \`type: "safetensors-index"\`, and a graph that feeds this one \`type: "onnx"\` or \`type: "onnxtext"\``,
             );
             break;
         }
@@ -112,8 +131,11 @@ fn generate_graph(
     }
     let mut indexes: List<[String, ByteList]> = [];
     let mut files: List<CheckpointFile> = [];
+    let mut feeding: List<Result<ReadGraph, String>> = [];
     for let input of move req.inputs {
-        if input.type matches { Some("safetensors-index") } {
+        if let Some(feeding_spelling) = spelling_of(&input.type) {
+            feeding.push(read_model(&input.path, feeding_spelling, move input.content, req.options.embed));
+        } else if input.type matches { Some("safetensors-index") } {
             indexes.push([input.path, read_all(move input.content)]);
         } else {
             files.push(CheckpointFile { path: input.path, header: read_header(move input.content) });
@@ -121,12 +143,15 @@ fn generate_graph(
     }
     let path = req.primary.path;
     let weights = weights_of(indexes, files).map_err(&|e| KilnError::InvalidSchema(e));
-    let checked = if req.options.embed {
-        check(&path, spelling, read_all(move req.primary.content), &req.options);
-    } else {
-        check_in_place(&path, spelling, move req.primary.content, &req.options);
-    };
-    let model = checked.map_err(&|e| KilnError::InvalidSchema(e))?;
+    let mut read = read_model(&path, spelling, move req.primary.content, req.options.embed).map_err(
+        &|e| KilnError::InvalidSchema(e),
+    )?;
+    for let feeds of feeding {
+        read = fed_by(read, &feeds.map_err(&|e| KilnError::InvalidSchema(e))?).map_err(
+            &|e| KilnError::InvalidSchema(e),
+        )?;
+    }
+    let model = check_read(read, &req.options).map_err(&|e| KilnError::InvalidSchema(e))?;
     let stem = "model";
     let generated = generate_model(&model, &path, weights?, &runtime, &stem).map_err(&|e| KilnError::InvalidSchema(e))?;
     info(`${model.graph.name}: ${model.graph.nodes.len()} operators checked`, NoFields {}, "loam");

@@ -82,7 +82,7 @@ use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
 };
 use crate::hashmap;
-use crate::lexer::defaults_to_float;
+use crate::lexer::{WILDCARD, defaults_to_float};
 use crate::name::{
     DeclaredHead, LocalMethodName, assert_capture_name, assert_seen_name, assert_text_name,
     capture_copy_name, capture_ref_name, constant_pattern_local_name, deref_capture_name,
@@ -97,8 +97,8 @@ use crate::synthesis::common::{
     ord_bool_from_cmp, rt_call,
 };
 use crate::tir::{
-    EffectRef, ExitScope, StructDef, TemplateId, TirEffectOp, TirField, TirImpl, TirParam,
-    TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
+    ClosureText, EffectRef, ExitScope, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
+    TirParam, TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
     impl_slot_end, reinterpret,
 };
 use crate::tir::{
@@ -112,7 +112,7 @@ use crate::tir_place::{
 };
 use crate::tir_visitor::{TirMutVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
-use crate::unparse::{unparse_expr_source, unparse_pattern_source};
+use crate::unparse::{unparse_closure_source, unparse_expr_source};
 
 /// A template's text and holes as reify assembles it: one segment more than
 /// holes, each segment cooked and raw, each hole with its specifier as
@@ -3375,15 +3375,11 @@ impl<'a> Reify<'a> {
 
     /// The text a slot's `value` reports: its `Inspect`, or `<moved>` where a
     /// move emptied the place. A variant spends null on a case of its own, so
-    /// only a struct or a resource is told apart.
+    /// its place does not say. That of a type parameter is asked per instance.
     fn assert_slot_rendering(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
-        let can_be_moved = self.tysys.carries_affine(value.type_id) && {
-            let tt = self.tysys.type_table.borrow();
-            let head = tt.representation_head(value.type_id);
-            tt.nominal_def(head)
-                .is_none_or(|def| tt.variant_template_cases(def).is_none())
-        };
-        if !can_be_moved {
+        let tells_moved = self.is_affine_type(value.type_id)
+            && !(self.tysys.type_table.borrow()).is_boxed_reference_target(value.type_id);
+        if !tells_moved {
             return self.inspect_slot(value, string_type, span);
         }
         let string = |kind| TirExpr::new(kind, string_type, span);
@@ -3413,8 +3409,7 @@ impl<'a> Reify<'a> {
     fn inspect_slot(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
         let value = deref_to_held(value, &self.tysys.type_table.borrow());
         let ty = value.type_id;
-        let by_ref =
-            self.tysys.carries_affine(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
+        let by_ref = self.is_affine_type(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
         let (item, arg) = if by_ref {
             let ref_type = self.tysys.type_table.borrow_mut().make_ref(ty);
             let lent = lend(RefKind::ImmutableReference, value, ref_type, span);
@@ -6412,12 +6407,59 @@ impl<'a> Reify<'a> {
                 functor_id: None,
                 address_taken_locals: Box::new(address_taken_locals),
                 body_locals,
+                text: ClosureText::written(
+                    &self.tysys.type_table.borrow(),
+                    func_type,
+                    unparse_closure_source(closure),
+                ),
             },
             func_type,
             span,
         );
 
         hoist_block(closure_tir, preamble)
+    }
+
+    /// The text of the function `def`, written `written` where it is used as a
+    /// value of `func_type`: a closure that forwards to it.
+    fn function_value_text(
+        &self,
+        def: DefId,
+        written: &ast::IdentExpr,
+        func_type: TypeId,
+    ) -> Arc<ClosureText> {
+        let sig = (self.tysys.signatures.function_sig(def))
+            .expect("a function read as a value is a free function");
+        let types = (self.tysys.type_table.borrow())
+            .function_signature(func_type)
+            .expect("a function read as a value has a function type")
+            .0
+            .to_vec();
+        let mut params = Vec::with_capacity(types.len());
+        let mut args = Vec::with_capacity(types.len());
+        for (i, (param, ty)) in sig.params.iter().zip(types).enumerate() {
+            let is_affine = self.is_affine_type(ty);
+            let table = self.tysys.type_table.borrow();
+            // A bare `_` cannot be an argument.
+            let name = match param.name.as_str() {
+                WILDCARD => format!("_{i}"),
+                name => name.to_string(),
+            };
+            params.push(format!("{name}: {}", table.name(ty)));
+            args.push(match table.ref_kind(ty) {
+                Some(RefKind::ImmutableReference) => format!("&{name}"),
+                Some(RefKind::Mut) => format!("&mut {name}"),
+                None if is_affine => format!("move {name}"),
+                None => name,
+            });
+        }
+        let source = format!(
+            "|{}| {}({})",
+            params.join(", "),
+            unparse_expr_source(&ast::Expr::Ident(written.clone())),
+            args.join(", ")
+        );
+        ClosureText::written(&self.tysys.type_table.borrow(), func_type, source)
     }
 
     /// The environment of a closure made in `ctx`, whose slots are `entries`,
@@ -8351,6 +8393,7 @@ impl<'a> Reify<'a> {
         expected_type: Option<TypeId>,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
+        let written = ident;
         let canonical_ident;
         let ident = if let Some(name) = self.sem.imports.canonical_ns_ref(&ident.name) {
             canonical_ident = ast::IdentExpr {
@@ -8510,6 +8553,7 @@ impl<'a> Reify<'a> {
                     defs.name(def).to_string(),
                     type_args,
                     Some(self.tysys.signatures.declared_template(def)),
+                    self.function_value_text(def, written, recorded_type),
                 ),
                 recorded_type,
                 ident.span,
@@ -8914,7 +8958,6 @@ impl<'a> Reify<'a> {
         &mut self,
         bounds: [&ast::Pattern; 2],
         inclusive: bool,
-        shown: String,
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
     ) -> TirPattern {
@@ -8966,7 +9009,6 @@ impl<'a> Reify<'a> {
             local_index,
             type_id: scrutinee,
             test: Box::new(bool_op(TirBinaryOp::And, from_start, to_end, span)),
-            shown,
         }
     }
 
@@ -9129,7 +9171,6 @@ impl<'a> Reify<'a> {
             local_index,
             type_id: scrutinee_type,
             test: Box::new(test),
-            shown: unparse_pattern_source(written),
         }
     }
 
@@ -9524,14 +9565,7 @@ impl<'a> Reify<'a> {
                 let inclusive = matches!(kind, RangeKind::Inclusive);
                 let Some(range) = range_pattern(start, end, inclusive, &self.tysys.resolutions)
                 else {
-                    let shown = unparse_pattern_source(pattern);
-                    return self.reify_constant_range(
-                        [start, end],
-                        inclusive,
-                        shown,
-                        scrutinee_type,
-                        ctx,
-                    );
+                    return self.reify_constant_range([start, end], inclusive, scrutinee_type, ctx);
                 };
                 let range = range.expect("annotate diagnoses a range bound that names no value");
                 self.literal_value_pattern(range, scrutinee_type, site, ctx)
@@ -9557,8 +9591,7 @@ impl<'a> Reify<'a> {
                     .borrow()
                     .is_resource_narrowing(scrutinee_type, target);
                 if narrows {
-                    let shown = unparse_pattern_source(pattern);
-                    self.reify_narrowing(inner, target, shown, *span, ctx)
+                    self.reify_narrowing(inner, target, *span, ctx)
                 } else {
                     let binding_ty = self.tysys.ascribed_binding_type(scrutinee_type, target);
                     self.reify_pattern(inner, binding_ty, site, ctx)
@@ -9576,7 +9609,6 @@ impl<'a> Reify<'a> {
         &self,
         inner: &ast::Pattern,
         target: TypeId,
-        shown: String,
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirPattern {
@@ -9616,7 +9648,6 @@ impl<'a> Reify<'a> {
             local_index,
             type_id: target,
             test: Box::new(test),
-            shown,
         }
     }
 

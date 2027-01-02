@@ -682,6 +682,16 @@ impl Poly {
         ]);
     }
 
+    /// The terms of this that read none of `names`.
+    pub fn apart_from(&self, names: &List<String>) -> Poly {
+        return Poly {
+            terms: self.terms
+                .into_iter()
+                .filter(|t| !names.into_iter().any(&|n| t.symbols.into_iter().any(&|s| s.reads(&n))))
+                .collect(),
+        };
+    }
+
     /// What this leaves of a bound it takes some of `names` from, each once, as
     /// `5` of `5 - n`, or `None` where it is not such a difference. At least 0,
     /// this then bounds their sum by the answer.

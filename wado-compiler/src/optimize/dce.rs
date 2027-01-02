@@ -798,9 +798,7 @@ impl DceWalker<'_> {
         let Some(info) = &callee.method_info else {
             return;
         };
-        if !info.receiver.is_function()
-            || self.type_table.implemented_item(info) != Some(CompilerItem::Inspect)
-        {
+        if !self.type_table.is_fn_inspect(info) {
             return;
         }
         if let ResolvedType::Function {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads Qwen 3.5 0.8B as onnx-community exports its text model in q4 into
-# build/: the weights cpu.wado and webgpu.wado load, and the models and
-# tokenizer the oracles run.
+# build/: the weights model.wado loads, and the models and tokenizer the oracles
+# run.
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build

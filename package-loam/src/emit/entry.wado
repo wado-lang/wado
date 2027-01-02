@@ -286,11 +286,13 @@ internal fn entry_lines(
 }
 
 /// The input a decoding program feeds its picks to and the input it opens a
-/// position of, the output it picks from, and the length a step adds 1 to.
+/// position of, the output it picks from, the input a step adds 1 to where the
+/// graph takes one, and the length it adds 1 to.
 internal struct DecodingAxes {
     internal ids: String,
     internal mask: String,
     internal logits: String,
+    internal positions: Option<String>,
     internal total: String,
 }
 
@@ -327,10 +329,11 @@ internal fn capacity_call(
     length: String,
     checked: &Checked,
     padded: &List<String>,
+    grown: &List<GrownLength>,
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
     let mut bounds: List<Poly> = [];
-    collect_bounds(&checked, &padded, &mut bounds);
+    collect_bounds(&checked, &padded, &grown, &mut bounds);
     if bounds.is_empty() {
         return Result::Ok(`capacity_within(${length})`);
     }
@@ -342,12 +345,21 @@ internal fn capacity_call(
 }
 
 /// Adds to `bounds` each bound `checked` and the scopes within it owe a sum of
-/// `padded` lengths to meet, but one that is a capacity already.
-fn collect_bounds(checked: &Checked, padded: &List<String>, bounds: &mut List<Poly>) {
+/// `padded` lengths to meet, but one that is a capacity already. A `grown` past
+/// is bounded as its present, whose capacity it takes, so its bound holds the
+/// exact lengths the present adds to it.
+fn collect_bounds(checked: &Checked, padded: &List<String>, grown: &List<GrownLength>, bounds: &mut List<Poly>) {
     for let c of &checked.owed {
-        let Some(b) = c.slack.bound_of(&padded) else {
+        let Some(mut b) = c.slack.bound_of(&padded) else {
             continue;
         };
+        for let symbol of padded {
+            if let Some({ grown: g, .. }) = grown.into_iter().find(&|g| g.grown.symbol == symbol)
+                && c.slack.linear_in(&symbol) matches { Some(_) }
+                && let Some([1, added]) = g.present.linear_in(&symbol) {
+                b = b.try_add(&added.apart_from(&padded)).expect("a bound is within i64");
+            }
+        }
         if b.as_constant() matches { Some(n) && !capacity_within(n) matches { Ok(held) && held != n } } {
             continue;
         }
@@ -357,7 +369,7 @@ fn collect_bounds(checked: &Checked, padded: &List<String>, bounds: &mut List<Po
     }
     for let [_, scopes] of checked.regions.entries() {
         for let scope of &scopes {
-            collect_bounds(&scope, &padded, &mut bounds);
+            collect_bounds(&scope, &padded, &grown, &mut bounds);
         }
     }
 }
@@ -391,13 +403,13 @@ internal fn at_capacities(
         let Some({ grown: g, .. }) = grows(&symbol) else {
             let own_more = if &lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
             let length = `${symbols.spell(&Poly::symbol(&symbol))?}${own_more}`;
-            let held = capacity_call(length, &checked, &padded, &mut symbols)?;
+            let held = capacity_call(length, &checked, &padded, &grown, &mut symbols)?;
             lines.push(`let ${capacity} = ${caller.value_of(held)};`);
             capacities.spell_as(&symbol, capacity);
             continue;
         };
         let length = `${symbols.spell(&g.present)?}${more}`;
-        let present = caller.value_of(capacity_call(length, &checked, &padded, &mut symbols)?);
+        let present = caller.value_of(capacity_call(length, &checked, &padded, &grown, &mut symbols)?);
         lines.push(match g.present.linear_in(&symbol) {
             Some([1, rest]) => `let ${capacity} = ${present} - (${capacities.spell(&rest)?});`,
             _ => `let ${capacity} = ${present};`,

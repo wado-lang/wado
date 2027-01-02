@@ -141,7 +141,7 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./fn_type_impl_through_bound.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(124, 105, 51, 50, 124, 32, 45, 62, 32, 105, 51, 50);
-global mut global:./fn_type_impl_through_bound.wado::$const_obj_1: ref null Array<u8> = ref.null none;
+global global:./fn_type_impl_through_bound.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(124, 120, 58, 32, 105, 51, 50, 124, 32, 123, 10, 32, 32, 32, 32, 112, 114, 105, 110, 116, 108, 110, 40, 96, 36, 123, 120, 125, 96, 41, 59, 10, 32, 32, 32, 32, 114, 101, 116, 117, 114, 110, 32, 120, 32, 42, 32, 55, 59, 10, 125);
 global global:core:builtin::$shared$./fn_type_impl_through_bound.wado//$Closure_0@$test_2_a_fn_type_s_effects_are_part_of_its_signature$0: ref "./fn_type_impl_through_bound.wado//$Closure_0@$test_2_a_fn_type_s_effects_are_part_of_its_signature" = struct.new "./fn_type_impl_through_bound.wado//$Closure_0@$test_2_a_fn_type_s_effects_are_part_of_its_signature" {};
 
 fn "./fn_type_impl_through_bound.wado/$cm_export__$test_0_a_closure_through_a_bound"() {
@@ -776,19 +776,13 @@ fn "./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure
     let new_used_13: i32;
     let start_14: i32;
     if f.alternate {
-        if ref.is_null(global:./fn_type_impl_through_bound.wado::$const_obj_1) {
-            global:./fn_type_impl_through_bound.wado::$const_obj_1 = array.new_data<u8>("|x: i32| {
-    println(\"core:prelude/string.wado/String::format<./fn_type_impl_through_bound.wado/$tmpl$fb51c04d54491732,[i32]>\"(`${i32}` { h0: x, s0: \"\", r0: \"\", s1: \"\", r1: \"\" }));
-    return (x * 7);
-}");
-        }
-        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 204) > builtin::array_len(out_6.repr)) {
+        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 51) > builtin::array_len(out_6.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_6, new_used_13);
         }
         start_14 = out_6.used;
         out_6.used = new_used_13;
-        builtin::array_copy<u8>(out_6.repr, start_14, global:./fn_type_impl_through_bound.wado::$const_obj_1, 0, 204);
+        builtin::array_copy<u8>(out_6.repr, start_14, global:./fn_type_impl_through_bound.wado::$const_obj_1, 0, 51);
     } else {
         if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 12) > builtin::array_len(out_6.repr)) {
             cold_path;
@@ -811,11 +805,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_38 = self.repr;
     $licm_arith_39 = c <u 128;
     $hfs_used_41 = self.used;
-    b100: block {
-        l101: loop {
+    b99: block {
+        l100: loop {
             if i >= n {
                 self.used = $hfs_used_41;
-                break b100;
+                break b99;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_39 {
@@ -845,7 +839,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_41 = $hfs_used_41 + "core:prelude/string.wado/encode_char"($licm_repr_38, $hfs_used_41, c);
             };
             i = i + 1;
-            continue l101;
+            continue l100;
         };
     };
 }
@@ -921,15 +915,15 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     }));
     arr = f.buf.repr;
     self = is_negative + self;
-    b126: block {
-        l127: loop {
-            break_if b126 (self - is_negative) < 2;
+    b125: block {
+        l126: loop {
+            break_if b125 (self - is_negative) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, self - 2, 48 + tens);
             self = self - 2;
             x = q;
-            continue l127;
+            continue l126;
         };
     };
     if self > is_negative {

@@ -1,0 +1,41 @@
+// A failed `assert` reports an operand of an `affine` type parameter as
+// `<moved>` where the condition moved it, whatever the parameter is given.
+// Regression: the report read the emptied place, and trapped with no message.
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn peek<affine T>(_t: &T) -> i32 {
+    return 0;
+}
+
+fn eat<affine T>(_t: T) -> i32 {
+    return 1;
+}
+
+fn check<affine T>(t: T, sum: i32) {
+    assert peek(&t) + eat(move t) == sum;
+}
+
+export fn run() {
+    check(7, 1);
+    check((), 1);
+    check("text", 1);
+    check(Option::Some(Tok { n: 1 }), 1);
+    check([Tok { n: 1 }, 1], 3);
+}
+
+__DATA__
+{
+    "trapped": true,
+    "stderr_contains": [
+        "condition: peek(&t) + eat(move t) == sum",
+        "t: <moved>",
+        "eat(move t): 1"
+    ]
+}
