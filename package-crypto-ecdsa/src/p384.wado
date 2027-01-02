@@ -58,23 +58,64 @@ internal struct Point {
     z: Coordinate,
 }
 
-/// The multiples of a point that a 4-bit window selects from: `[0]P ..= [15]P`.
+/// What a 4-bit digit selects from. For a point `P`, that is `[0]P ..= [15]P`.
 internal struct Multiples {
     points: List<Point>,
 }
 
-/// The multiples of the base point `G`.
-internal global BASE: Multiples = Point {
-    x: Coordinate::of([
-        0x72760ab7, 0x3a545e38, 0xbf55296c, 0x5502f25d, 0x82542a38, 0x59f741e0, 0x8ba79b98, 0x6e1d3b62, 0xf320ad74,
-        0x8eb1c71e, 0xbe8b0537, 0xaa87ca22,
-    ]),
-    y: Coordinate::of([
-        0x90ea0e5f, 0x7a431d7c, 0x1d7e819d, 0x0a60b1ce, 0xb5f0b8c0, 0xe9da3113, 0x289a147c, 0xf8f41dbd, 0x9292dc29,
-        0x5d9e98bf, 0x96262c6f, 0x3617de4a,
-    ]),
-    z: Coordinate::one(),
-}.multiples();
+/// How many doublings part one tooth of the comb from the next.
+global SPACING: i32 = 96;
+
+/// The base point `G`, and `[2^96]G`, `[2^192]G` and `[2^288]G` after it.
+global TEETH: List<Point> = [
+    Point {
+        x: Coordinate::of([
+            0x72760ab7, 0x3a545e38, 0xbf55296c, 0x5502f25d, 0x82542a38, 0x59f741e0, 0x8ba79b98, 0x6e1d3b62, 0xf320ad74,
+            0x8eb1c71e, 0xbe8b0537, 0xaa87ca22,
+        ]),
+        y: Coordinate::of([
+            0x90ea0e5f, 0x7a431d7c, 0x1d7e819d, 0x0a60b1ce, 0xb5f0b8c0, 0xe9da3113, 0x289a147c, 0xf8f41dbd, 0x9292dc29,
+            0x5d9e98bf, 0x96262c6f, 0x3617de4a,
+        ]),
+        z: Coordinate::one(),
+    },
+    Point {
+        x: Coordinate::of([
+            0xd8ee21c9, 0x39c1b328, 0x558717db, 0x2c3e0c91, 0x3f8686a9, 0x4b58808b, 0x18141b1a, 0x43603909, 0x37ca7abc,
+            0xd6e98b0d, 0x060cbd1b, 0xf532389a,
+        ]),
+        y: Coordinate::of([
+            0x23d86ecd, 0x7a7e1839, 0x085a4e9a, 0x31ea31b1, 0xbe643603, 0xbc40ce5a, 0xa2124163, 0xbd22cfb2, 0xde3a82ba,
+            0x6f04caa2, 0xc3b38e69, 0xb9d2852c,
+        ]),
+        z: Coordinate::one(),
+    },
+    Point {
+        x: Coordinate::of([
+            0xaa03bd53, 0xa628b09a, 0xa4f52d78, 0xba065458, 0x4d10ddea, 0xdb298789, 0x8a3e297d, 0xb42a31af, 0x06421279,
+            0x40f7f9e7, 0x800119c4, 0xc19e0b4c,
+        ]),
+        y: Coordinate::of([
+            0xe6c88c41, 0x822d0fc5, 0xe639d858, 0xaf68aa6d, 0x35f6ebf2, 0xc1c7cad1, 0xe3567af9, 0x577a30ea, 0x1f5b77f6,
+            0xe5a0191d, 0x0356b301, 0x16f3fdbf,
+        ]),
+        z: Coordinate::one(),
+    },
+    Point {
+        x: Coordinate::of([
+            0x4905ca71, 0xe4bfc2c0, 0xd156f761, 0xf33a450a, 0xd08848c2, 0x3d8b29db, 0xa2309686, 0x097da395, 0x5f4972d7,
+            0x21190503, 0x17cbaa12, 0xb2d10558,
+        ]),
+        y: Coordinate::of([
+            0x753ee324, 0xddcebb55, 0x6924666f, 0xe87ab07c, 0x4ecf1a68, 0x9b475d74, 0x2e6236c0, 0xf82be8f5, 0x3cfd056b,
+            0x237c0dba, 0xc3c6cbd2, 0x354cd872,
+        ]),
+        z: Coordinate::one(),
+    },
+];
+
+/// The sum of the teeth that each 4-bit digit has a bit for.
+global COMB: Multiples = Multiples::of_teeth(TEETH);
 
 impl Point {
     /// The point `(x, y)`, or `null` when it is not on the curve. It is
@@ -123,7 +164,7 @@ impl Point {
     }
 
     /// Algorithm 4.
-    fn plus(&self, other: &Point) -> Point {
+    internal fn plus(&self, other: &Point) -> Point {
         let mut t0 = self.x * other.x;
         let mut t1 = self.y * other.y;
         let mut t2 = self.z * other.z;
@@ -176,7 +217,17 @@ impl Point {
 }
 
 impl Multiples {
-    /// `[digit]P`. Every entry is read, so the memory touched does not tell
+    fn of_teeth(teeth: List<Point>) -> Multiples {
+        let mut points: List<Point> = [Point::identity()];
+        for let tooth of teeth {
+            for let i of 0..<points.len() {
+                points.push(points[i].plus(&tooth));
+            }
+        }
+        return Multiples { points };
+    }
+
+    /// The entry at `digit`. Every entry is read, so the memory touched does not tell
     /// which one was wanted.
     fn select(&self, digit: u32) -> Point {
         let mut out = self.points[0];
@@ -189,15 +240,29 @@ impl Multiples {
     }
 }
 
-/// The sum of `[k]P` over `terms`, for the price of one run of doublings.
-internal fn multiply(terms: List<[Scalar, Multiples]>) -> Point {
-    let digits = terms.into_iter().map(|term| term.0.to_limbs()).collect();
+/// `[k]P`, of the `multiples` of `P`.
+internal fn multiply(k: Scalar, multiples: &Multiples) -> Point {
+    let limbs = k.to_limbs();
     let mut out = Point::identity();
     for let i of 0..<LIMBS * 8 {
         out = out.double().double().double().double();
-        for let t of 0..<terms.len() {
-            out = out.plus(&terms[t].1.select(window(&digits[t], i)));
+        out = out.plus(&multiples.select(window(&limbs, i)));
+    }
+    return out;
+}
+
+/// `[k]G`. A column of the comb takes four bits of `k` for one doubling, where
+/// [`multiply`] doubles for each.
+internal fn multiply_base(k: Scalar) -> Point {
+    let limbs = k.to_limbs();
+    let mut out = Point::identity();
+    for let column of 1..=SPACING {
+        let mut digit: u32 = 0;
+        for let tooth of 0..<TEETH.len() {
+            let bit = (tooth + 1) * SPACING - column;
+            digit |= (limbs[bit / 32] >> (bit % 32) as u32 & 1) << tooth as u32;
         }
+        out = out.double().plus(&COMB.select(digit));
     }
     return out;
 }

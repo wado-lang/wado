@@ -1,18 +1,44 @@
-//! Serves Skein over HTTP, at `/mcp`.
+//! Serves Skein over HTTP, at `/mcp`, to whoever signs in with a Bluesky
+//! account.
 
-use { MonotonicClock } from "wasi:clocks";
+use { decode_url_strict } from "core:base64";
+use { env } from "core:cli";
+use { Environment } from "wasi:cli";
+use { MonotonicClock, SystemClock } from "wasi:clocks";
 use { Client, ErrorCode, Request, Response } from "wasi:http";
-use { respond } from "wado-lang:mcp";
-use { AppView, Bluesky } from "./bluesky.wado";
-use { Skein } from "./skein.wado";
+use { Random } from "wasi:random";
+use { AsconAead128Key } from "wado-lang:crypto-ascon";
+use { Internet, respond_signed_in, Web } from "wado-lang:mcp";
+use { ClientKey } from "./oauth.wado";
+use { BlueskySignIn } from "./sign_in.wado";
 
-export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Request, Response, Client, MonotonicClock) {
-    let api = AppView {};
-    let mut skein = Skein {};
-    let [response, pending] = with Bluesky => &api do {
+export async fn handle(
+    request: Request,
+) -> Result<Response, ErrorCode> with (Request, Response, Client, MonotonicClock, SystemClock, Random, Environment) {
+    let seal_keys = held("SKEIN_SEAL_KEY").into_iter().map(|text| {
+        let bytes = decode_url_strict(&text).expect("a seal key is base64url");
+        return AsconAead128Key::from_bytes(&bytes).unwrap();
+    }).collect();
+    let mut sign_in = BlueskySignIn {
+        keys: held("SKEIN_CLIENT_KEY").into_iter().map(|text| ClientKey::parse(text)).collect(),
+    };
+    let internet = Internet {};
+    let [response, pending] = with Web => &internet do {
         // A call's arguments are a few short strings.
-        respond(&mut skein, move request, { max_request_bytes: 65_536 });
+        respond_signed_in(&mut sign_in, seal_keys, move request, { max_request_bytes: 65_536 });
     };
     task return Result::<Response, ErrorCode>::Ok(move response);
     (move pending).send();
+}
+
+/// The key the environment holds as `name`, and after it the one it replaced.
+fn held(name: String) -> List<String> with Environment {
+    let Some(current) = env(name) else {
+        panic(`${name} is not set`);
+    };
+    let mut keys = [current] as List<String>;
+    if let Some(previous) = env(`${name}_PREVIOUS`) {
+        keys.push(previous);
+    }
+    return keys;
 }
