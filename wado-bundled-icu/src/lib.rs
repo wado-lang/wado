@@ -24,6 +24,8 @@ mod collation;
 #[cfg(not(feature = "spike"))]
 mod locale;
 #[cfg(not(feature = "spike"))]
+mod normalizer;
+#[cfg(not(feature = "spike"))]
 mod properties;
 #[cfg(not(feature = "spike"))]
 mod segmenter;
