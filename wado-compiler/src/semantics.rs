@@ -918,11 +918,17 @@ impl Semantics {
     }
 
     /// The function `call` runs, where it is one whatever the instance. A trait's
-    /// own declaration is not: an impl may write another body.
+    /// own declaration is not: an impl may write another body. Nor is what an
+    /// open instance of an impl reaches: a more specific impl may win.
     pub(crate) fn callee_body_at(&self, call: &Expr) -> Option<&ast::Function> {
-        let method = |defs: Vec<Option<DefId>>| {
-            let (&first, rest) = defs.split_first()?;
-            let def = first.filter(|_| rest.iter().all(|&def| def == first))?;
+        let method = |dispatched: Vec<(Option<DefId>, &FunctionRef)>| {
+            let settled = |callee: &FunctionRef| {
+                let args = callee.monomorph_info.iter().flat_map(|m| &m.impl_type_args);
+                args.copied().all(|arg| self.types.is_concrete(arg))
+            };
+            let first = dispatched.first()?.0;
+            let one = (dispatched.iter()).all(|&(def, callee)| def == first && settled(callee));
+            let def = first.filter(|_| one)?;
             Some(self.state.as_ref()?.tysys.resolutions.defs().ast_id(def))
         };
         let declaration = match call {
@@ -932,12 +938,12 @@ impl Semantics {
             },
             Expr::MethodCall(call) => method(
                 self.method_dispatches_at(call.id)
-                    .map(|dispatch| dispatch.method_def)
+                    .map(|dispatch| (dispatch.method_def, &dispatch.function_ref))
                     .collect(),
             ),
             Expr::StaticMethodCall(call) => method(
                 self.facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, call.id)
-                    .map(|dispatch| dispatch.method_def)
+                    .map(|dispatch| (dispatch.method_def, &dispatch.function_ref))
                     .collect(),
             ),
             _ => None,

@@ -86,6 +86,24 @@ test "a cell replaced by a later argument" {
     assert sum == 6;
 }
 
+struct Wrap<T> { value: T }
+
+trait Put { fn put(&self); }
+
+impl<T> Put for Wrap<T> { fn put(&self) { ORIGIN.x = 9; } }
+
+impl Put for Wrap<i32> { fn put(&self) {} }
+
+fn put<T>(w: &Wrap<T>, p: &Point) -> i32 {
+    w.put();
+    return p.x;
+}
+
+test "a more specific impl writes nothing" {
+    ORIGIN = Point { x: 1, y: 2 };
+    assert put(&Wrap { value: 1 }, &ORIGIN) == 1;
+}
+
 fn past_one(n: &mut i32) -> bool {
     n += 1;
     return n > 1;
