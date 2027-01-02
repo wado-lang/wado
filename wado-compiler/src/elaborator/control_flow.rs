@@ -32,28 +32,15 @@ impl CtrlFlowCtx<'_> {
         self.type_of_id(expr.id())
     }
 
-    /// The type of the value `id` hands on. A literal converted through `From`
-    /// records its own type, and hands on the conversion's.
+    /// [`TypeAnnotations::handed_on_type`].
     pub(super) fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        (self.types.literal_conversions.get(&id))
-            .map(|conversion| conversion.target)
-            .or_else(|| self.types.expression_types.get(&id).copied())
+        self.types.handed_on_type(id)
     }
 }
 
 impl ExprTypes for CtrlFlowCtx<'_> {
-    /// Once a tuple `for-of` is walked, its body's types are in its elements'
-    /// overlays. The body is one text, so it diverges there only where it
-    /// does for every element.
     fn is_never(&self, expr: &ast::Expr) -> bool {
-        let table = self.type_table.borrow();
-        if let Some(type_id) = self.type_of(expr) {
-            return table.is_never(type_id);
-        }
-        let mut elements = (self.types)
-            .all(|facts| &facts.expression_types, expr.id())
-            .peekable();
-        elements.peek().is_some() && elements.all(|&type_id| table.is_never(type_id))
+        self.types.is_never(&self.type_table.borrow(), expr.id())
     }
 
     fn loops_over_walk(&self, for_of: &ast::ForOfStmt) -> bool {

@@ -64,7 +64,7 @@ struct Once {
     faults: Vec<YieldFault>,
 }
 
-impl Check for Once {
+impl Check<'_> for Once {
     type Fact = Reached;
 
     fn yields(&mut self, span: Span, at: &mut Reached) {

@@ -616,6 +616,26 @@ impl TypeAnnotations {
         self.walks().filter_map(move |facts| map(facts).get(&id))
     }
 
+    /// The type of the value `id` hands on. A literal converted through `From`
+    /// records its own type, and hands on the conversion's.
+    pub(crate) fn handed_on_type(&self, id: AstId) -> Option<TypeId> {
+        (self.literal_conversions.get(&id))
+            .map(|conversion| conversion.target)
+            .or_else(|| self.expression_types.get(&id).copied())
+    }
+
+    /// Whether the expression at `id` is of type `!`, or a newtype over it. Once
+    /// a tuple `for-of` is walked, its body's types are in its elements'
+    /// overlays. The body is one text, so it diverges there only where it does
+    /// for every element.
+    pub(crate) fn is_never(&self, table: &TypeTable, id: AstId) -> bool {
+        if let Some(type_id) = self.handed_on_type(id) {
+            return table.is_never(type_id);
+        }
+        let mut elements = self.all(|facts| &facts.expression_types, id).peekable();
+        elements.peek().is_some() && elements.all(|&type_id| table.is_never(type_id))
+    }
+
     /// Whether the `for` at `id` runs its body where a walk yields, in any of
     /// the walks over it.
     pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {

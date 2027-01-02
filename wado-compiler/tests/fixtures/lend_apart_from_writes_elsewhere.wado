@@ -49,9 +49,24 @@ test "an argument evaluated before the lend" {
     assert sum(&ORIGIN, bump()) == 4;
 }
 
+fn leave_loop(p: &Point, n: i32) -> i32 {
+    for let i of 0..<n { ORIGIN.x = i; }
+    done: {
+        if n == 0 { break done; }
+        ORIGIN.x = 7;
+    }
+    return p.x;
+}
+
+fn one_arm(p: &Point, n: i32) -> i32 {
+    match n { 0 => {}, _ => { ORIGIN.x = n; } }
+    return p.x;
+}
+
 test "a write some path leaves out" {
     ORIGIN = Point { x: 1, y: 2 };
     assert maybe(&ORIGIN, false) == 1 && branch(&ORIGIN, false) == 1;
+    assert leave_loop(&ORIGIN, 0) == 1 && one_arm(&ORIGIN, 0) == 1;
 }
 
 test "a cell's holder is assigned" {

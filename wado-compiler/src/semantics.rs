@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, ItemBodies,
-    Module, SelfKind, UseDecl, Visibility,
+    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, ForOfStmt, IdCollector, ImplBlock, Item,
+    ItemBodies, Module, SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::body_checks::Findings;
@@ -26,6 +26,7 @@ use crate::dependency_snapshot::order_by_layer;
 use crate::effect_check::{BodyFacts, CheckedBodies};
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
+use crate::elaborator::flow::ExprTypes;
 use crate::elaborator::liveness::{Liveness, LivenessScope, PackageScope};
 use crate::elaborator::orchestration::{AnnotateState, rt_unreachable_calls};
 use crate::elaborator::sem::types::{
@@ -1529,6 +1530,17 @@ impl Semantics {
                 .name_span_of(ast_id)
                 .is_some_and(|name| name.contains(line, column)),
         })
+    }
+}
+
+impl ExprTypes for Semantics {
+    fn is_never(&self, expr: &Expr) -> bool {
+        self.fact_home(ModuleSemantics::EXPRESSION_TYPES, expr.id())
+            .is_some_and(|(_home, sem)| sem.types.is_never(&self.types, expr.id()))
+    }
+
+    fn loops_over_walk(&self, for_of: &ForOfStmt) -> bool {
+        Self::loops_over_walk(self, for_of.id)
     }
 }
 

@@ -21,7 +21,7 @@ mod default_check;
 mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
-mod flow;
+pub(crate) mod flow;
 mod handlers;
 mod held_types;
 mod infer;

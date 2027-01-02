@@ -68,6 +68,24 @@ test "what is lent is written elsewhere" {
     let d = Shared::new(Point { x: 1, y: 2 });
     match &c.value { p => { shift(d); assert p.x == 1; } }
     match &d.value { p => { shift(d); assert p.y == 1; } }
+    // Every path that returns writes, each in a branch of its own.
+    either(&ORIGIN, true);
+    retry(&ORIGIN);
+}
+
+fn either(p: &Point, up: bool) -> i32 {
+    if up { ORIGIN.x += 1; } else { ORIGIN.x -= 1; }
+    return match up { true => p.x, false => p.y };
+}
+
+fn retry(p: &Point) -> i32 {
+    let mut n = 0;
+    loop {
+        ORIGIN.x = n;
+        if n > 2 { break; }
+        n += 1;
+    }
+    return p.x;
 }
 
 fn swap(a: &mut i32, b: &mut i32) { [a, b] = [b, a]; }
@@ -125,6 +143,8 @@ __DATA__
     ":64:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
     ":67:40: analysis error: this call writes what `&ORIGIN` lends, until the arm ends",
     ":69:29: analysis error: this call writes what `&c.value` lends, until the arm ends",
-    ":70:29: analysis error: this call writes what `&d.value` lends, until the arm ends"
+    ":70:29: analysis error: this call writes what `&d.value` lends, until the arm ends",
+    ":72:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":73:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route"
   ]
 }

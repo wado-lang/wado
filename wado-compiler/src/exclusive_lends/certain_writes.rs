@@ -1,10 +1,11 @@
 //! What a call certainly writes: the places its callee writes on every path that
 //! returns, through the calls that one makes too.
 
-use super::evaluation::{self, Access, Given, Rest, Run, arguments};
+use super::given::{Given, arguments};
 use super::place::{Named, Place, Storage, is_immutable, named, names_one_cell};
 use super::{bindings, moved};
 use crate::ast::{AstId, ClosureExpr, Expr, Function, Pattern};
+use crate::elaborator::flow::{Access, Body, Check, Fact, handed_back};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::semantics::Semantics;
 use std::rc::Rc;
@@ -42,14 +43,10 @@ impl<'a> Callee<'a> {
         }
     }
 
-    fn run(self, walk: &mut Walk<'_, 'a>) {
+    fn body(self) -> Option<Body<'a>> {
         match self {
-            Callee::Function(function) => {
-                if let Some(body) = &function.body {
-                    evaluation::block(walk, body);
-                }
-            }
-            Callee::Closure(closure) => evaluation::value(walk, &closure.body),
+            Callee::Function(function) => function.body.as_ref().map(Body::Block),
+            Callee::Closure(closure) => Some(Body::Expr(&closure.body)),
         }
     }
 }
@@ -124,14 +121,16 @@ impl<'a> CertainWrites<'a> {
             return Rc::clone(places);
         }
         self.of.insert(callee.id(), Rc::default());
+        let Some(body) = callee.body() else {
+            return Rc::default();
+        };
+        let sem = self.sem;
         let mut walk = Walk {
             own: IndexSet::default(),
             writes: self,
-            reach: Reach::Certain,
-            places: IndexSet::default(),
         };
-        callee.run(&mut walk);
-        let places = Rc::new(walk.places);
+        let written = handed_back(sem, &mut walk, Written::default(), body);
+        let places = Rc::new(written.unwrap_or_default().0);
         self.of.insert(callee.id(), Rc::clone(&places));
         places
     }
@@ -153,40 +152,37 @@ fn in_cell_given(sem: &Semantics, arg: &Given<'_>, place: &Place) -> Option<Plac
     }
 }
 
-/// Whether what the walk is at runs whenever the function returns.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reach {
-    Certain,
-    /// In what may not run.
-    Branch,
-    /// Past a point some path leaves the function at.
-    Left,
+/// The places every path reaching a point has written.
+#[derive(Clone, Default, PartialEq)]
+struct Written(IndexSet<Place>);
+
+impl Fact for Written {
+    fn join(mut self, other: Self) -> Self {
+        self.0.retain(|place| other.0.contains(place));
+        self
+    }
 }
 
 struct Walk<'w, 'a> {
     /// The variables the body binds, past its parameters.
     own: IndexSet<AstId>,
     writes: &'w mut CertainWrites<'a>,
-    reach: Reach,
-    places: IndexSet<Place>,
 }
 
 impl Walk<'_, '_> {
     /// Record `place`, where it outlasts the call and a caller can name it.
-    fn write(&mut self, place: Place) {
+    fn write(&self, place: Place, at: &mut Written) {
         if place.is_reached_anywhere(self.writes.sem) && !self.own.contains(&place.root) {
-            self.places.insert(place);
+            at.0.insert(place);
         }
     }
 }
 
-impl<'a> Run<'a> for Walk<'_, 'a> {
-    fn sem(&self) -> &'a Semantics {
-        self.writes.sem
-    }
+impl<'a> Check<'a> for Walk<'_, 'a> {
+    type Fact = Written;
 
-    fn place(&mut self, expr: &'a Expr, access: Access) {
-        if access == Access::Read || self.reach != Reach::Certain {
+    fn place(&mut self, expr: &'a Expr, access: Access, at: &mut Written) {
+        if access == Access::Read {
             return;
         }
         match named(self.writes.sem, expr) {
@@ -195,42 +191,19 @@ impl<'a> Run<'a> for Walk<'_, 'a> {
                 | Named::Held {
                     held: Some(place), ..
                 },
-            ) => self.write(place),
+            ) => self.write(place, at),
             Some(Named::Held { held: None, .. }) | None => {}
         }
     }
 
-    fn call(&mut self, call: &'a Expr) {
-        if self.reach != Reach::Certain {
-            return;
+    fn call(&mut self, call: &'a Expr, at: &mut Written) {
+        if let Some(receiver) = Given::receiver(self.writes.sem, call)
+            && let Some(access) = receiver.lent
+        {
+            self.place(receiver.expr, access, at);
         }
         for place in self.writes.written(call) {
-            self.write(place);
-        }
-    }
-
-    fn closure(&mut self, _closure: &'a ClosureExpr) {}
-
-    /// A path that leaves from inside `rest` leaves out what follows.
-    fn branch(&mut self, rest: Rest<'_, Self>) {
-        let outer = self.reach;
-        if outer == Reach::Certain {
-            self.reach = Reach::Branch;
-        }
-        rest(self);
-        if self.reach != Reach::Left {
-            self.reach = outer;
-        }
-    }
-
-    fn leave(&mut self) {
-        self.reach = Reach::Left;
-    }
-
-    /// In a branch, the paths that return all pass it by.
-    fn diverge(&mut self) {
-        if self.reach == Reach::Certain {
-            self.reach = Reach::Left;
+            self.write(place, at);
         }
     }
 

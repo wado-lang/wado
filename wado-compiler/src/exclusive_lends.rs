@@ -7,16 +7,17 @@
 //! `docs/wep-2026-12-22-second-class-references.md`.
 
 mod certain_writes;
-mod evaluation;
+mod given;
 mod place;
 
 use self::certain_writes::CertainWrites;
-use self::evaluation::{Access, Given, Hold, Rest, Run, arguments};
+use self::given::{Given, arguments};
 use self::place::{Named, Place, named};
 use crate::ast::{
     AstId, AstVisitor, Block, ClosureExpr, Expr, Item, Pattern, UnaryOp, walk_pattern,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
+use crate::elaborator::flow::{Access, Body, Check, Hold, past};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
@@ -35,6 +36,7 @@ pub(crate) fn exclusive_lend_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
             writes: &mut writes,
             lasting: Vec::new(),
             guarded: Vec::new(),
+            enclosing: Vec::new(),
             closures: Vec::new(),
             lent_to_closures: IndexMap::default(),
             out: &mut out,
@@ -166,6 +168,8 @@ struct Checker<'w, 'a> {
     /// The variables bound by each arm whose guard encloses the walk, where
     /// the arm is lent what it matches by `&mut`.
     guarded: Vec<AstId>,
+    /// How many of `lasting` and of `guarded` each hold began with.
+    enclosing: Vec<(usize, usize)>,
     closures: Vec<Frame<'a>>,
     /// By closure literal, the uses it makes of the variables it is lent.
     lent_to_closures: IndexMap<AstId, Vec<Use<'a>>>,
@@ -392,12 +396,11 @@ impl<'a> Checker<'_, 'a> {
     }
 }
 
-impl<'a> Run<'a> for Checker<'_, 'a> {
-    fn sem(&self) -> &'a Semantics {
-        self.sem
-    }
+impl<'a> Check<'a> for Checker<'_, 'a> {
+    /// Which lends last is the syntax's to say, whatever path leads here.
+    type Fact = ();
 
-    fn place(&mut self, expr: &'a Expr, access: Access) {
+    fn place(&mut self, expr: &'a Expr, access: Access, (): &mut ()) {
         if self.lasting.is_empty() && self.closures.is_empty() && self.guarded.is_empty() {
             return;
         }
@@ -424,7 +427,10 @@ impl<'a> Run<'a> for Checker<'_, 'a> {
         }
     }
 
-    fn call(&mut self, call: &'a Expr) {
+    fn call(&mut self, call: &'a Expr, at: &mut ()) {
+        if let Some(receiver) = Given::receiver(self.sem, call) {
+            self.place(receiver.expr, receiver.lent.unwrap_or(Access::Read), at);
+        }
         for given in arguments(self.sem, call) {
             if given.lent.is_some() {
                 self.use_closure(given.expr, given.expr.span());
@@ -442,12 +448,18 @@ impl<'a> Run<'a> for Checker<'_, 'a> {
         self.apart(call);
     }
 
-    fn hold(&mut self, hold: Hold<'a>, rest: Rest<'_, Self>) {
-        let enclosing = self.lasting.len();
+    fn hold(&mut self, hold: Hold<'a>) {
+        self.enclosing
+            .push((self.lasting.len(), self.guarded.len()));
         match hold {
             Hold::Arm { scrutinee, pattern } => {
                 if !bindings(pattern).is_empty() {
                     self.hold_lent(scrutinee, Until::ArmEnds);
+                }
+            }
+            Hold::Guard { scrutinee, pattern } => {
+                if Given::of(scrutinee).lent == Some(Access::Write) {
+                    self.guarded.extend(bindings(pattern));
                 }
             }
             Hold::Loop(s) if self.sem.loops_over_walk(s.id) => {
@@ -461,19 +473,12 @@ impl<'a> Run<'a> for Checker<'_, 'a> {
                 }
             }
         }
-        rest(self);
-        self.lasting.truncate(enclosing);
     }
 
-    fn guard(&mut self, scrutinee: &'a Expr, pattern: &'a Pattern, rest: Rest<'_, Self>) {
-        // A guard may nest in an enclosing arm's guard, whose bindings stay
-        // guarded inside it.
-        let enclosing = self.guarded.len();
-        if Given::of(scrutinee).lent == Some(Access::Write) {
-            self.guarded.extend(bindings(pattern));
-        }
-        rest(self);
-        self.guarded.truncate(enclosing);
+    fn release(&mut self) {
+        let (lasting, guarded) = self.enclosing.pop().expect("each release ends a hold");
+        self.lasting.truncate(lasting);
+        self.guarded.truncate(guarded);
     }
 
     fn bind(&mut self, pattern: &'a Pattern, value: Option<&'a Expr>) {
@@ -487,12 +492,15 @@ impl<'a> Run<'a> for Checker<'_, 'a> {
         self.visit_item(item);
     }
 
-    fn closure(&mut self, closure: &'a ClosureExpr) {
+    fn enter_closure(&mut self, closure: &'a ClosureExpr, (): &()) -> bool {
         self.closures.push(Frame {
             own: closure.params.iter().map(|param| param.id).collect(),
             outer: Vec::new(),
         });
-        evaluation::value(self, &closure.body);
+        true
+    }
+
+    fn leave_closure(&mut self, closure: &'a ClosureExpr) {
         let frame = self.closures.pop().expect("pushed above");
         let written: IndexSet<AstId> = (frame.outer.iter())
             .filter(|used| used.access == Access::Write)
@@ -535,10 +543,10 @@ fn bindings(pattern: &Pattern) -> Vec<AstId> {
 
 impl<'a> AstVisitor<'a> for Checker<'_, 'a> {
     fn visit_block(&mut self, block: &'a Block) {
-        evaluation::block(self, block);
+        past(self.sem, self, (), Body::Block(block));
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
-        evaluation::value(self, expr);
+        past(self.sem, self, (), Body::Expr(expr));
     }
 }
