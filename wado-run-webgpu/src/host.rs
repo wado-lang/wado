@@ -111,9 +111,9 @@ impl Host {
             return Ok(None);
         }
         if let Some(pinned) = self.gpu.pinned {
-            return Ok(Some(
-                adapters(&self.gpu.instance, &self.gpu.options).swap_remove(pinned),
-            ));
+            return Ok(adapters(&self.gpu.instance, &self.gpu.options)
+                .into_iter()
+                .nth(pinned));
         }
         let options = RequestAdapterOptions {
             apply_limit_buckets: self.gpu.options.apply_limit_buckets,
