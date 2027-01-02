@@ -786,7 +786,7 @@ impl Url {
 /// it must be and nowhere else.
 fn normalize_path<S: AsStrSlice>(path: S) -> String {
     // All ASCII from here on, so a byte is a character.
-    let input = percent_encode_set(remove_dot_segments(path), PATH_SET);
+    let input = percent_encode_set(path, PATH_SET);
     let len = input.len();
     let mut out = String::with_capacity(len);
     let mut i = 0;
@@ -809,7 +809,8 @@ fn normalize_path<S: AsStrSlice>(path: S) -> String {
         out.push(c);
         i += 1;
     }
-    return out;
+    // Last, since `%2e` is a dot too.
+    return remove_dot_segments(out);
 }
 
 impl Display for Url {

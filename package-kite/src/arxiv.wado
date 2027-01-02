@@ -130,7 +130,20 @@ fn fetch(
         let Moved(url) = answer else {
             break;
         };
-        answer = in_turn(pace, wanted, &|| read(client.request_to(&url), origin))?;
+        answer = match in_turn(pace, wanted, &|| read(client.request_to(&url), origin)) {
+            Ok(answer) => answer,
+            // To ask again would meet the same redirect, no sooner.
+            Err(Busy(_)) => {
+                return Result::Err(
+                    Failure::Broken(
+                        `arXiv has moved this to ${url}, and takes no more requests for now. Ask for what is there instead, in a while`,
+                    ),
+                );
+            },
+            Err(failure) => {
+                return Result::Err(failure);
+            },
+        };
     }
     return match answer {
         Page(page) => Result::Ok(page),
@@ -257,6 +270,13 @@ test "redirects are followed as far as a limit" {
         "arXiv redirects too often, last to https://arxiv.org/5",
         ["/html/1", "/2", "/3", "/4"],
     ];
+}
+
+test "a redirect whose turn comes too late is named" {
+    let [reason, asked] = moved(["/html/2"], Some(Shared::new(Pace::new(60 * SECOND))));
+    assert reason.contains("https://arxiv.org/html/2");
+    assert !reason.contains("busy");
+    assert asked == ["/html/1"];
 }
 
 test "a redirect waits for a turn of its own" {

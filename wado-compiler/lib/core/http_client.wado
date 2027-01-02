@@ -171,12 +171,8 @@ impl HttpClient {
                 return Err(HttpError::InvalidUrl(`${e}`));
             },
         };
-        let scheme = match url.scheme {
-            "http" => Scheme::Http,
-            "https" => Scheme::Https,
-            _ => {
-                return Err(HttpError::InvalidUrl(`scheme must be http or https, not ${url.scheme}`));
-            },
+        let Some(scheme) = http_scheme(&url) else {
+            return Err(HttpError::InvalidUrl(`scheme must be http or https, not ${url.scheme}`));
         };
         if !url.username.is_empty() || !url.password.is_empty() {
             return Err(HttpError::InvalidUrl("a base URL carries no user info"));
@@ -329,7 +325,7 @@ impl HttpClient {
 
     fn target_of(&self, url: &Url, query: &List<[String, String]>) -> Result<String, HttpError> {
         if url.origin() != self.origin {
-            return Err(HttpError::InvalidUrl(`not of the client's origin, ${self.origin}: ${url}`));
+            return Err(HttpError::InvalidUrl(`of ${url.origin()}, not of the client's origin, ${self.origin}`));
         }
         if !url.username.is_empty() || !url.password.is_empty() {
             return Err(HttpError::InvalidUrl("a request's URL carries no user info"));
@@ -357,6 +353,15 @@ impl HttpClient {
         }
         return Ok(Option::Some(move options));
     }
+}
+
+/// The scheme of a URL this module can ask for, or `None` for one of another.
+fn http_scheme(url: &Url) -> Option<Scheme> {
+    return match url.scheme {
+        "http" => Some(Scheme::Http),
+        "https" => Some(Scheme::Https),
+        _ => null,
+    };
 }
 
 /// Append `query`, percent-encoded, after `separator`.
@@ -566,8 +571,8 @@ impl HttpResponse {
         // "When it has the form of a relative reference, the final value is
         // computed by resolving it against the target URI" (RFC 9110 § 10.2.2).
         return match Url::from_str(self.url).unwrap().resolve(locations[0]) {
-            Ok(url) => Some(url),
-            Err(_) => null,
+            Ok(url) && http_scheme(&url) matches { Some(_) } => Some(url),
+            _ => null,
         };
     }
 

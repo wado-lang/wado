@@ -100,7 +100,7 @@ impl Client for MockHost {
         self.target = request.get_path_with_query().unwrap_or("");
         self.targets.push(self.target);
         self.sent_headers = to_list(&(request.get_headers() as Fields));
-        if let Some(code) = self.send_error {
+        if self.redirects.is_empty() && let Some(code) = self.send_error {
             resume Err(code);
         } else {
             let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
@@ -545,6 +545,22 @@ test "a response that redirects nowhere answers no redirect" {
     assert redirect_of(302, []) matches { null };
     assert redirect_of(302, ["/a", "/b"]) matches { null };
     assert redirect_of(302, ["https://"]) matches { null };
+    assert redirect_of(302, ["wss://api.example.com/x"]) matches { null };
+}
+
+test "a Location that is not UTF-8 is no redirect" {
+    let mut host = MockHost {
+        status: 302,
+        headers: [
+            ["location", b"/\xff"],
+        ],
+    };
+    with &mut host do {
+        let res = client().request("/").unwrap();
+        assert res.redirect() matches { null };
+        builtin::drop(move res);
+    };
+    host.end_writes();
 }
 
 /// The targets asked for and the last status, when `GET /v1/a` or another
@@ -650,6 +666,33 @@ test "a followed request carries what the first one did" {
     ]);
 }
 
+test "a followed request that fails is an error" {
+    let mut host = MockHost {
+        redirects: [
+            [302, "/b"],
+        ],
+        send_error: Some(ErrorCode::ConnectionRefused),
+    };
+    with &mut host do {
+        let following = HttpClient::new("https://api.example.com", { max_redirects: 1 }).unwrap();
+        assert following.request("/a") matches { Err(Transport([_::Request, _::ConnectionRefused])) };
+    };
+    host.end_writes();
+    assert host.targets == ["/a", "/b"];
+}
+
+test "a streamed request checks its headers before writing" {
+    let mut host = MockHost {};
+    with &mut host do {
+        let sent = client().request_streaming("/", {
+            headers: [
+                ["bad name", "x"],
+            ],
+        }, &mut |_| unreachable());
+        assert sent matches { Err(InvalidField(_)) };
+    };
+}
+
 test "a streamed request follows no redirect" {
     let mut host = MockHost {
         redirects: [
@@ -692,6 +735,11 @@ test "a URL of another origin, or with user info, is refused before anything is 
             let url = Url::from_str(text).unwrap();
             assert client().request_to(&url) matches { Err(InvalidUrl(_)) };
         }
+        let secret = Url::from_str("https://u:secret@other.example/").unwrap();
+        let Err(e) = client().request_to(&secret) else {
+            unreachable();
+        };
+        assert !`${e}`.contains("secret");
     };
     assert host.targets.is_empty();
 }
