@@ -1,6 +1,6 @@
 //! CM Binding Synthesis: TIR binding functions for Component Model boundary
 //! crossing, each lowering Wado values to the CM flat ABI and lifting flat
-//! results back. What the host calls is bound before monomorphize, and what the
+//! results back. An export is bound before monomorphize, and what the
 //! program calls after it. The bindings go through lowering and optimization
 //! like any other function. Design: `docs/wep-2026-02-15-cm-binding-synthesis.md`.
 
@@ -263,8 +263,7 @@ impl TirRefVisitor for NamedPayloadFinder<'_> {
             } else {
                 expr.span
             };
-            self.found =
-                self.rejection(expr).map(|message| (message, span));
+            self.found = self.rejection(expr).map(|message| (message, span));
         }
         self.walk_expr(expr);
     }
