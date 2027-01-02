@@ -305,6 +305,9 @@ theorem foldl_go {β} (data : ByteArray) (f : β → UInt8 → β) (s : β) :
 /-! ## Integers that do not wrap -/
 
 theorem i32_lit (k : Nat) : (no_index (OfNat.ofNat k) : Int32) = Int32.ofNat k := rfl
+
+theorem toNat_ofNat (k : Nat) (hk : k < 2 ^ 32) : (Int32.ofNat k).toBitVec.toNat = k := by
+  rw [show (Int32.ofNat k).toBitVec.toNat = k % 2 ^ 32 from rfl, Nat.mod_eq_of_lt hk]
 theorem u32_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt32) = UInt32.ofNat k := rfl
 theorem u64_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt64) = UInt64.ofNat k := rfl
 theorem i64_lit (k : Nat) : (no_index (OfNat.ofNat k) : Int64) = Int64.ofNat k := rfl

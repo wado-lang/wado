@@ -102,7 +102,7 @@ theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (
     ∃ b, R b ∧ Returns F (Wado.loop (s0, Int32.ofNat 0) body >>= f) b H := by
   refine loop_bind_measure (s0, Int32.ofNat 0) body f (fun st => ∃ i, i ≤ N ∧ st.2 = Int32.ofNat i ∧ P i st.1)
     (fun st => N - st.2.toBitVec.toNat) (fun r => ∃ s, r.2 = (s, Int32.ofNat N) ∧ P N s) F ?_
-    ⟨0, Nat.zero_le _, rfl, hs0⟩ (by show N - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega)
+    ⟨0, Nat.zero_le _, rfl, hs0⟩ (by wado_step [toNat_ofNat])
     R ?_
   · rintro ⟨s, i'⟩ ⟨i, hi, hi', hp⟩
     simp only at hi' hp; subst hi'
@@ -117,54 +117,67 @@ theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (
     simp only at hst; subst hst
     exact hk e s hp
 
+section EncodedDataBits
+
+open Std.WP
+
+set_option experimental.vcgen true
+
+/-- `lit_freq` weighted by `lit_lengths`: the bits of the literal and length codes. -/
+theorem encoded_data_bits_loop1 (lf : Ints) (ll : Lens) (vL : Nat → Int32) (LL : Nat → Nat) (SL : Nat)
+    (h1 : IntsHold lf vL 286) (h3 : LensHold ll LL SL) (hSL : 286 ≤ SL) (F : Nat) (hF : 300 < F)
+    (m0 : Mem) (b0 : Int64) :
+    ⦃ RunAt m0 F ⦄ Wado.loop (b0, 0) («core:deflate/encoded_data_bits$loop_1» lf ll)
+      ⦃ fun r mem fu => r.2.1 = foldTo (fun b i => b + Wado.cast (vL i) * Wado.cast (LL i).toUInt8) b0 286 ∧
+        mem = m0 ∧ fu = F ⦄ := by
+  refine count_loop_spec 286 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
+  rintro i b hi rfl
+  vcgen [«core:deflate/encoded_data_bits$loop_1», lens_get_at ll LL SL h3 m0 F, ints_get_at lf vL 286 h1 m0 F]
+  wado_vc
+
+/-- The length codes' frequencies weighted by their extra bits. -/
+theorem encoded_data_bits_loop2 (lf : Ints) (vL : Nat → Int32) (h1 : IntsHold lf vL 286) (F : Nat)
+    (hF : 300 < F) (m0 : Mem) (b0 : Int64) :
+    ⦃ RunAt m0 F ⦄ Wado.loop (b0, 0) («core:deflate/encoded_data_bits$loop_2» lf)
+      ⦃ fun r mem fu => r.2.1 = foldTo (fun b i => b + Wado.cast (vL (257 + i)) *
+          Wado.cast (Int32.ofNat (rowAt lengthRows i).extra)) b0 29 ∧ mem = m0 ∧ fu = F ⦄ := by
+  refine count_loop_spec 29 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
+  rintro i b hi rfl
+  vcgen [«core:deflate/encoded_data_bits$loop_2», ints_get_at lf vL 286 h1 m0 F,
+    ints_get_at _ _ 29 (column_hold lengthRows 29 Row.extra (by omega)) m0 F, at_spec_succ (fun G => length_extra G _) m0 F (by omega)]
+  wado_vc
+
+/-- `dist_freq` weighted by `dist_lengths` and the distance codes' extra bits. -/
+theorem encoded_data_bits_loop3 (df : Ints) (dl : Lens) (vD : Nat → Int32) (DL : Nat → Nat)
+    (h2 : IntsHold df vD 30) (h4 : LensHold dl DL 30) (F : Nat) (hF : 300 < F) (m0 : Mem) (b0 : Int64) :
+    ⦃ RunAt m0 F ⦄ Wado.loop (b0, 0) («core:deflate/encoded_data_bits$loop_3» df dl)
+      ⦃ fun r mem fu => r.2.1 = foldTo (fun b i => b + Wado.cast (vD i) * Wado.cast (Wado.cast (DL i).toUInt8 +
+          Int32.ofNat (rowAt distanceRows i).extra)) b0 30 ∧ mem = m0 ∧ fu = F ⦄ := by
+  refine count_loop_spec 30 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
+  rintro i b hi rfl
+  vcgen [«core:deflate/encoded_data_bits$loop_3», ints_get_at df vD 30 h2 m0 F, lens_get_at dl DL 30 h4 m0 F,
+    ints_get_at _ _ 30 (column_hold distanceRows 30 Row.extra (by omega)) m0 F, at_spec_succ (fun G => dist_extra G _) m0 F (by omega)]
+  wado_vc
+
+/-- The bits the tokens take under the block's codes: each symbol's frequency
+times its code length, and each length and distance code's frequency times its
+extra bits. -/
+def encodedBits (vL vD : Nat → Int32) (LL DL : Nat → Nat) : Int64 :=
+  foldTo (fun b i => b + Wado.cast (vD i) * Wado.cast (Wado.cast (DL i).toUInt8 +
+      Int32.ofNat (rowAt distanceRows i).extra))
+    (foldTo (fun b i => b + Wado.cast (vL (257 + i)) * Wado.cast (Int32.ofNat (rowAt lengthRows i).extra))
+      (foldTo (fun b i => b + Wado.cast (vL i) * Wado.cast (LL i).toUInt8) 0 286) 29) 30
+
 theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int32) (LL DL : Nat → Nat) (SL : Nat)
     (h1 : IntsHold lf vL 286) (h2 : IntsHold df vD 30) (h3 : LensHold ll LL SL) (hSL : 286 ≤ SL)
     (h4 : LensHold dl DL 30) (F : Nat) (hF : 300 < F) (H : Mem → Prop) :
-    ∃ v, Returns F («core:deflate/encoded_data_bits» lf df ll dl) v H := by
-  suffices hs : ∃ v, True ∧ Returns F («core:deflate/encoded_data_bits» lf df ll dl) v H by
-    obtain ⟨v, _, hy⟩ := hs; exact ⟨v, hy⟩
-  simp only [«core:deflate/encoded_data_bits», «core:deflate/encoded_data_bits$loop_1».eq_unfold,
-    «core:deflate/encoded_data_bits$loop_2».eq_unfold, «core:deflate/encoded_data_bits$loop_3».eq_unfold, i32_lit]
-  refine for_bind 286 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
-  · intro i s hi _
-    simp only [i32_lt i 286 (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      ints_get lf vL 286 h1 i hi, pure_bind]
-    exact ⟨_, trivial, Returns.bind (lens_get ll LL SL h3 i (by omega) _ H) (by rw [i32_add]; exact Returns.pure _ _ _)⟩
-  · intro s _
-    simp only [i32_lt 286 286 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-    exact ⟨_, Returns.pure _ _ _⟩
-  · intro _ s _
-    simp only
-    refine for_bind 29 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
-    · intro i s hi _
-      simp only [i32_lt i 29 (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        i32_add, ints_get lf vL 286 h1 (257 + i) (by omega), pure_bind]
-      have y := length_extra (F - 1) H
-      rw [show F - 1 + 1 = F by omega] at y
-      refine ⟨?s, trivial, Returns.bind y ?h⟩
-      case h =>
-        rw [ints_get _ _ 29 (column_hold lengthRows 29 Row.extra (by omega)) i hi, pure_bind]
-        exact Returns.pure _ _ _
-    · intro s _
-      simp only [i32_lt 29 29 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-      exact ⟨_, Returns.pure _ _ _⟩
-    · intro _ s _
-      simp only
-      refine for_bind 30 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
-      · intro i s hi _
-        simp only [i32_lt i 30 (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte, i32_add, ints_get df vD 30 h2 i hi, pure_bind]
-        have y := dist_extra (F - 1) H
-        rw [show F - 1 + 1 = F by omega] at y
-        refine ⟨?s2, trivial, Returns.bind (lens_get dl DL 30 h4 i hi _ H) (Returns.bind y ?h2)⟩
-        case h2 =>
-          rw [ints_get _ _ 30 (column_hold distanceRows 30 Row.extra (by omega)) i hi, pure_bind]
-          exact Returns.pure _ _ _
-      · intro s _
-        simp only [i32_lt 30 30 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-        exact ⟨_, Returns.pure _ _ _⟩
-      · intro _ s _
-        exact ⟨_, trivial, Returns.pure _ _ _⟩
+    Returns F («core:deflate/encoded_data_bits» lf df ll dl) (encodedBits vL vD LL DL) H := by
+  refine returns_of_triple fun m0 _ => ?_
+  vcgen [«core:deflate/encoded_data_bits», encoded_data_bits_loop1 lf ll vL LL SL h1 h3 hSL F hF m0,
+    encoded_data_bits_loop2 lf vL h1 F hF m0, encoded_data_bits_loop3 df dl vD DL h2 h4 F hF m0]
+  all_goals first | exact ⟨rfl, rfl⟩ | (simp only [RunAt, encodedBits] at *; grind)
+
+end EncodedDataBits
 
 /-- `l` holds the numbers `vs`, with room to grow. -/
 structure IntsHas (l : Ints) (vs : List Int32) : Prop where
@@ -248,30 +261,23 @@ theorem trim_bind {β : Type} {H : Mem → Prop} (ll : Lens) (L : Nat → Nat) (
     (fun s => s.toBitVec.toNat)
     (fun r => ∃ n, r.2 = Int32.ofNat n ∧ lo ≤ n ∧ n ≤ S ∧ ∀ x, n ≤ x → x < S → L x = 0) F ?_
     ⟨S, rfl, hS, Nat.le_refl _, fun x h1 h2 => absurd h2 (by omega)⟩
-    (by show (Int32.ofNat S).toBitVec.toNat < F; rw [toNat_ofNat S (by omega)]; omega) R ?_
+    (by wado_step [toNat_ofNat]) R ?_
   · rintro s ⟨n, rfl, h1, h2, hz⟩
     by_cases hn : lo < n
-    · simp only [gt_iff_lt, i32_lt lo n (by omega) (by omega), hn, decide_true, ↓reduceIte,
-        i32_sub n 1 (by omega), bind_assoc, pure_bind]
+    · wado_step
       have hL1 := hL (n - 1) (by omega)
       by_cases h0 : L (n - 1) = 0
       · refine ⟨_, Or.inl ⟨_, rfl, ⟨n - 1, rfl, by omega, by omega, fun x hx1 hx2 => ?_⟩, ?_⟩,
           Returns.bind (lens_get ll L S hl (n - 1) (by omega) F H) ?_⟩
-        · by_cases e : x = n - 1
-          · subst e; exact h0
-          · exact hz x (by omega) hx2
-        · show (Int32.ofNat (n - 1)).toBitVec.toNat < (Int32.ofNat n).toBitVec.toNat
-          rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
-        · simp only [h0]
+        · grind
+        · wado_step [toNat_ofNat]
+        · simp [h0]
           exact Returns.pure _ _ _
       · refine ⟨_, Or.inr ⟨0, _, rfl, n, rfl, h1, h2, hz⟩,
           Returns.bind (lens_get ll L S hl (n - 1) (by omega) F H) ?_⟩
-        have hz0 : ((L (n - 1)).toUInt8 == 0) = false := by
-          have := toUInt8_beq (L (n - 1)) 0 hL1 (by decide); simp only [h0, decide_false] at this; exact this
-        simp only [hz0, Bool.not_false, ↓reduceIte]
+        wado_step [toNat_toUInt8 (show L (n - 1) < 256 by omega)]
         exact Returns.pure _ _ _
-    · simp only [gt_iff_lt, i32_lt lo n (by omega) (by omega), hn, decide_false, Bool.false_eq_true,
-        ↓reduceIte, pure_bind, Bool.not_false]
+    · wado_step
       exact ⟨_, Or.inr ⟨0, _, rfl, n, rfl, h1, h2, hz⟩, Returns.pure _ _ _⟩
   · rintro ⟨e, s⟩ ⟨n, hs, h1, h2, hz⟩
     simp only at hs; subst hs
@@ -488,13 +494,9 @@ theorem countOf_one (L : Nat → Nat) (S x0 : Nat) (hx0 : x0 < S) (h1 : L x0 = 1
   split
   · rename_i e; subst e
     rw [sumTo_congr _ (fun x => if x = x0 then 1 else 0) S (fun x hx => ?_), sumTo_single x0 1 S hx0]
-    by_cases e : x = x0
-    · subst e; simp [h1]
-    · simp [e, hz x hx e]
+    grind
   · rw [sumTo_congr _ (fun _ => 0) S (fun x hx => ?_), sumTo_zero]
-    by_cases e : x = x0
-    · subst e; simp only [h1]; split <;> omega
-    · simp only [hz x hx e]; split <;> omega
+    grind
 
 /-- One code of one bit: what section 3.2.7 allows a distance code that is used once. -/
 theorem one_code (L : Nat → Nat) (S x0 : Nat) (hx0 : x0 < S) (h1 : L x0 = 1)
@@ -605,13 +607,11 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
       simp only [h0, decide_true, ↓reduceIte]
       exact Returns.pure _ _ _
     · refine ⟨b, ⟨fun h => fun j hj => ?_, fun h => hb.mpr fun j hj => h j (by omega)⟩, ?_⟩
-      · by_cases e : j = i
-        · subst e; omega
-        · exact hb.mp h j (by omega)
+      · grind
       · simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte]
         exact Returns.pure _ _ _
   · intro b _
-    simp only [i32_lt 30 30 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
+    wado_step
     exact ⟨_, Returns.pure _ _ _⟩
   · intro _ forced hforced
     cases forced <;> simp only [Bool.false_eq_true, ↓reduceIte]
@@ -668,20 +668,14 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
       refine for_bind nlit (by omega) (fun i c => LensHold c (fun x => if x < i then LL x else 0) (nlit + ndist))
         c0 (lens_congr hc0 fun x _ => by simp) _ F (by omega) ?_ ?_ _ _ ?_
       · intro i c hi hc
-        simp only [i32_lt i nlit (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte, i32_add]
+        wado_step
         obtain ⟨es, hs⟩ := lens_set c _ _ hc i (by omega) (LL i)
         refine ⟨_, lens_congr hs fun x _ => ?_, Returns.bind (lens_get ll LL 286 hLL i (by omega) F H) ?_⟩
-        · simp only [upd]
-          by_cases e : x = i
-          · simp [e]
-          · by_cases hx : x < i
-            · simp [e, hx, show x < i + 1 by omega]
-            · simp [e, hx, show ¬ x < i + 1 by omega]
+        · grind [upd]
         · rw [es, pure_bind]
           exact Returns.pure _ _ _
       · intro c _
-        simp only [i32_lt nlit nlit (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
+        wado_step
         exact ⟨_, Returns.pure _ _ _⟩
       intro _ c1 hc1
       simp only
@@ -689,22 +683,14 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         if x < nlit + i then DL (x - nlit) else 0) (nlit + ndist)) c1 (lens_congr hc1 fun x _ => by
           by_cases h : x < nlit <;> simp [h]) _ F (by omega) ?_ ?_ _ _ ?_
       · intro i c hi hc
-        simp only [i32_lt i ndist (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte, i32_add]
+        wado_step
         obtain ⟨es, hs⟩ := lens_set c _ _ hc (nlit + i) (by omega) (DL i)
         refine ⟨_, lens_congr hs fun x _ => ?_, Returns.bind (lens_get dl DL 30 hDL i (by omega) F H) ?_⟩
-        · simp only [upd]
-          by_cases e : x = nlit + i
-          · simp [e, show ¬ nlit + i < nlit by omega]
-          · by_cases hx : x < nlit
-            · simp [e, hx]
-            · by_cases hx' : x < nlit + i
-              · simp [e, hx, hx', show x < nlit + (i + 1) by omega]
-              · simp [e, hx, hx', show ¬ x < nlit + (i + 1) by omega]
+        · grind [upd]
         · rw [es, pure_bind]
           exact Returns.pure _ _ _
       · intro c _
-        simp only [i32_lt ndist ndist (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
+        wado_step
         exact ⟨_, Returns.pure _ _ _⟩
       intro _ cm hcm
       simp only
@@ -739,7 +725,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           by simp⟩,
           ⟨rfl, Nat.zero_le _, by simp, fun _ h => absurd h (by simp [extInts])⟩,
           by simp, Nat.le_refl _⟩
-        (by show T - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega) _ ?_
+        (by wado_step [toNat_ofNat]) _ ?_
       · rintro ⟨rle, ext, ci⟩ ⟨c, done, hci, hcT, hrle, hext, hdone, hdl⟩
         simp only at hci hrle hext; subst hci
         by_cases hc : c < T
@@ -752,7 +738,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             (fun r => ∃ k, r.2 = Int32.ofNat k ∧ 1 ≤ k ∧ c + k ≤ T ∧ (∀ j, 1 ≤ j → j < k → C (c + j) = C c) ∧
               (c + k = T ∨ C (c + k) ≠ C c)) F ?_
             ⟨1, rfl, Nat.le_refl _, by omega, fun j h1 h2 => absurd h2 (by omega)⟩
-            (by show T - (Int32.ofNat 1).toBitVec.toNat < F; rw [toNat_ofNat 1 (by omega)]; omega) _ ?_
+            (by wado_step [toNat_ofNat]) _ ?_
           · rintro s ⟨k, rfl, hk1, hkT, hrun⟩
             simp only [i32_add, i32_lt (c + k) T (by omega) (by omega)]
             by_cases hck : c + k < T
@@ -760,11 +746,8 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               by_cases he : C (c + k) = C c
               · refine ⟨_, Or.inl ⟨_, rfl, ⟨k + 1, rfl, by omega, by omega, fun j h1 h2 => ?_⟩, ?_⟩,
                   Returns.bind (lens_get cm C T hcm (c + k) hck F H) ?_⟩
-                · by_cases e : j = k
-                  · subst e; exact he
-                  · exact hrun j h1 (by omega)
-                · show T - (Int32.ofNat (k + 1)).toBitVec.toNat < T - (Int32.ofNat k).toBitVec.toNat
-                  rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+                · grind
+                · wado_step [toNat_ofNat]
                 · simp only [toUInt8_beq _ _ (hC8 _) (hC8 _), he, decide_true, Bool.not_true, Bool.false_eq_true,
                     ↓reduceIte]
                   exact Returns.pure _ _ _
@@ -796,7 +779,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           have hnext : done ++ runOps (C c) k ++ rleOps (cl.drop (c + k)) = rleOps cl := by
             rw [List.append_assoc, ← hstep, hdone]
           have hμ : T - (Int32.ofNat c + Int32.ofNat k).toBitVec.toNat < T - (Int32.ofNat c).toBitVec.toNat := by
-            rw [i32_add, toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+            wado_step [toNat_ofNat]
           by_cases hv0 : C c = 0
           · have hz : ((C c).toUInt8 == 0) = true := by rw [hv0]; rfl
             have hro : runOps (C c) k = zeroRun k := by simp only [runOps, hv0, ↓reduceIte]
@@ -808,13 +791,12 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               (fun r => Filled r.2.1 (symBytes (done ++ runOps (C c) k)) ∧
                 IntsHas r.2.2.1 (extInts (done ++ runOps (C c) k)))
               F ?_ ⟨k, [], rfl, rfl, by simpa using hrle, by simpa using hext, by simp⟩
-              (by show (Int32.ofNat k).toBitVec.toNat < F; rw [toNat_ofNat k (by omega)]; omega) _ ?_
+              (by wado_step [toNat_ofNat]) _ ?_
             · rintro ⟨r1, r2, rem⟩ ⟨r, pre, hr, hpre, hf, hi, hl⟩
               simp only at hr hf hi; subst hr
               by_cases hr0 : r = 0
               · subst hr0
-                simp only [gt_iff_lt, i32_lt 0 0 (by omega) (by omega), Nat.lt_irrefl, decide_false,
-                  Bool.not_false, ↓reduceIte]
+                wado_step
                 refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Returns.pure _ _ _⟩
                 rw [hro, hpre, zeroRun_zero, List.append_nil]
                 exact ⟨hf, hi⟩
@@ -830,9 +812,8 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                   by show Int32.ofNat r - Int32.ofNat (min r 138) = _; rw [i32_sub _ _ (by omega)],
                   by rw [hpre, zeroRun_long r h11]; simp, by simpa using hf', by simpa using hi',
                   by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
-                show (Int32.ofNat r - Int32.ofNat (min r 138)).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
-                rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
-              simp only [h11, decide_false, Bool.false_eq_true, ↓reduceIte, i32_le 3 r (by omega) (by omega)]
+                wado_step [toNat_ofNat]
+              wado_step
               by_cases h3 : 3 ≤ r
               · simp only [h3, decide_true, ↓reduceIte]
                 obtain ⟨r1', r2', e1, e2, hf', hi'⟩ := push_op r1 r2 _ (.zeros r) hf hi
@@ -841,17 +822,14 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                 refine ⟨_, Or.inl ⟨_, rfl, ⟨0, pre ++ [.zeros r], rfl,
                   by rw [hpre, zeroRun_mid r h3 (by omega), zeroRun_zero]; simp, by simpa using hf',
                   by simpa using hi', by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
-                show (Int32.ofNat 0).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
-                rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+                wado_step [toNat_ofNat]
               simp only [h3, decide_false, Bool.false_eq_true, ↓reduceIte]
               obtain ⟨r1', r2', e1, e2, hf', hi'⟩ := push_op r1 r2 _ (.len 0) hf hi (by simp; omega) 0 rfl (Int32.ofNat 0) rfl
               rw [e1, pure_bind, e2, pure_bind]
               refine ⟨_, Or.inl ⟨_, rfl, ⟨r - 1, pre ++ [.len 0],
-                by show Int32.ofNat r - Int32.ofNat 1 = _; rw [i32_sub _ _ (by omega)],
-                by rw [hpre, zeroRun_short r (by omega) (by omega)]; simp, by simpa using hf',
+                rfl, by rw [hpre, zeroRun_short r (by omega) (by omega)]; simp, by simpa using hf',
                 by simpa using hi', by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
-              show (Int32.ofNat r - Int32.ofNat 1).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
-              rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+              dsimp only; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
             · rintro ⟨e, r1, r2, rem⟩ ⟨hf, hi⟩
               refine ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Returns.pure _ _ _⟩
               · exact ⟨c + k, done ++ runOps (C c) k, i32_add c k, by omega, hf, hi, hnext, hlen⟩
@@ -873,14 +851,12 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                 IntsHas r.2.2.1 (extInts (done ++ runOps (C c) k)))
               F ?_ ⟨k - 1, [], by show Int32.ofNat k - Int32.ofNat 1 = _; rw [i32_sub _ _ hk1], rfl,
                 by simpa using hf', by simpa using hi', by simp⟩
-              (by show (Int32.ofNat k - Int32.ofNat 1).toBitVec.toNat < F
-                  rw [i32_sub _ _ hk1, toNat_ofNat _ (by omega)]; omega) _ ?_
+              (by wado_step [toNat_ofNat]) _ ?_
             · rintro ⟨r1, r2, rem⟩ ⟨r, pre, hr, hpre, hf, hi, hl⟩
               simp only at hr hf hi; subst hr
               by_cases hr0 : r = 0
               · subst hr0
-                simp only [gt_iff_lt, i32_lt 0 0 (by omega) (by omega), Nat.lt_irrefl, decide_false,
-                  Bool.not_false, ↓reduceIte]
+                wado_step
                 refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Returns.pure _ _ _⟩
                 rw [hro, hpre, repRun_zero, List.append_nil]
                 exact ⟨hf, hi⟩
@@ -896,8 +872,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                   by show Int32.ofNat r - Int32.ofNat (min r 6) = _; rw [i32_sub _ _ (by omega)],
                   by rw [hpre, repRun_long _ r h3]; simp, by simpa using hf', by simpa using hi',
                   by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
-                show (Int32.ofNat r - Int32.ofNat (min r 6)).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
-                rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+                wado_step [toNat_ofNat]
               simp only [h3, decide_false, Bool.false_eq_true, ↓reduceIte]
               obtain ⟨r1', r2', e1, e2, hf', hi'⟩ := push_op r1 r2 _ (.len (C c)) hf hi (by simp; omega) (C c).toUInt8 rfl
                 (Int32.ofNat 0) rfl
@@ -906,14 +881,13 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                 by show Int32.ofNat r - Int32.ofNat 1 = _; rw [i32_sub _ _ (by omega)],
                 by rw [hpre, repRun_short _ r (by omega) (by omega)]; simp, by simpa using hf',
                 by simpa using hi', by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
-              show (Int32.ofNat r - Int32.ofNat 1).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
-              rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+              wado_step [toNat_ofNat]
             · rintro ⟨e, r1, r2, rem⟩ ⟨hf, hi⟩
               refine ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Returns.pure _ _ _⟩
               · exact ⟨c + k, done ++ runOps (C c) k, i32_add c k, by omega, hf, hi, hnext, hlen⟩
               · exact hμ
         · obtain rfl : c = T := by omega
-          simp only [i32_lt c c (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
+          wado_step
           refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Returns.pure _ _ _⟩
           have : cl.drop c = [] := by simp [hcl_len]
           rw [this, show rleOps [] = [] by simp [rleOps], List.append_nil] at hdone
@@ -932,8 +906,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         refine for_bind ops.length (by omega) (fun i f => IntsHold f (fun x => Int32.ofNat (symCount ops i x)) 19)
           f0 (hf0.congr fun x _ => by simp [symCount]) _ F (by omega) ?_ ?_ _ _ ?_
         · intro i f hi hf
-          simp only [i32_lt i ops.length (by omega) (by omega), hi, decide_true, Bool.not_true,
-            Bool.false_eq_true, ↓reduceIte]
+          wado_step
           have hsi := hsym ops[i] (List.getElem_mem hi)
           have hcast : (Wado.cast ops[i].sym.toUInt8 : Int32) = Int32.ofNat ops[i].sym := by
             rw [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (by omega)]
@@ -950,8 +923,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             simp only [i32_add]
             exact Returns.pure _ _ _
         · intro f _
-          simp only [i32_lt ops.length ops.length (by omega) (by omega), Nat.lt_irrefl, decide_false,
-            Bool.not_false, ↓reduceIte]
+          wado_step
           exact ⟨_, Returns.pure _ _ _⟩
         intro _ fb hfb
         simp only [show symCount ops ops.length = fun x => ops.countP fun o => o.sym == x by
@@ -987,7 +959,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           (fun s => s.toBitVec.toNat)
           (fun r => ∃ j, r.2 = Int32.ofNat j ∧ 4 ≤ j ∧ j ≤ 19 ∧ ∀ t, j ≤ t → t < 19 → BL codeLengthOrder[t]! = 0)
           F ?_ ⟨19, rfl, by omega, by omega, fun t h1 h2 => absurd h2 (by omega)⟩
-          (by show (Int32.ofNat 19).toBitVec.toNat < F; rw [toNat_ofNat 19 (by omega)]; omega) _ ?_
+          (by wado_step [toNat_ofNat]) _ ?_
         · rintro s ⟨j, rfl, h4, h19, hz⟩
           simp only [gt_iff_lt, i32_lt 4 j (by omega) (by omega)]
           by_cases hj : 4 < j
@@ -997,11 +969,8 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             by_cases hb : BL codeLengthOrder[j - 1]! = 0
             · refine ⟨_, Or.inl ⟨_, rfl, ⟨j - 1, rfl, by omega, by omega, fun t h1 h2 => ?_⟩, ?_⟩,
                 Returns.bind (lens_get bl BL 19 hBL _ ho F H) ?_⟩
-              · by_cases e : t = j - 1
-                · subst e; exact hb
-                · exact hz t (by omega) h2
-              · show (Int32.ofNat (j - 1)).toBitVec.toNat < (Int32.ofNat j).toBitVec.toNat
-                rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+              · grind
+              · wado_step [toNat_ofNat]
               · simp only [hb]
                 exact Returns.pure _ _ _
             · refine ⟨_, Or.inr ⟨0, _, rfl, j, rfl, h4, h19, hz⟩, Returns.bind (lens_get bl BL 19 hBL _ ho F H) ?_⟩
@@ -1013,22 +982,20 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         simp only at hnb; subst hnb
         refine for_bind ops.length (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
         · intro i s hi _
-          simp only [i32_lt i ops.length (by omega) (by omega), hi, decide_true, Bool.not_true,
-            Bool.false_eq_true, ↓reduceIte]
+          wado_step
           have hsi := hsym ops[i] (List.getElem_mem hi)
           have hcast : (Wado.cast ops[i].sym.toUInt8 : Int32) = Int32.ofNat ops[i].sym := by
             rw [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (by omega)]
           rw [filled_get rle _ hrle i (by rw [symBytes_size]; exact hi), pure_bind, symBytes_get ops i hi, hcast,
             ints_get bt _ 19 hbt _ (by omega), pure_bind]
-          simp only [«core:deflate/enc_len», pure_bind, i32_add]
+          simp only [«core:deflate/enc_len», pure_bind]
           repeat' split
           all_goals exact ⟨_, trivial, Returns.pure _ _ _⟩
         · intro s _
-          simp only [i32_lt ops.length ops.length (by omega) (by omega), Nat.lt_irrefl, decide_false,
-            Bool.not_false, ↓reduceIte]
+          wado_step
           exact ⟨_, Returns.pure _ _ _⟩
         intro _ bits _
-        obtain ⟨v, eyv⟩ := encoded_data_bits_ok lf dfr ll dl _ _ LL DL 286 ‹IntsHold lf _ 286› hdfr hLL (Nat.le_refl _) hDL F
+        have eyv := encoded_data_bits_ok lf dfr ll dl _ _ LL DL 286 ‹IntsHold lf _ 286› hdfr hLL (Nat.le_refl _) hDL F
           (by omega) H
         refine ⟨_, ⟨?_, hdfr⟩, Returns.bind eyv (Returns.pure _ _ _)⟩
         have hcBL : ∀ op ∈ rleOps cl, HasCode (lensArr BL 19) op.sym := fun op hop => by
