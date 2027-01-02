@@ -80,9 +80,9 @@ type "functype//wasi/$example:demo/dom#input-value" = fn(ref extern, i32);  // T
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
-type "functype//./spec_effects_narrowing_captured.wado/$cm_binding__example:demo/dom#input-value" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(22)
+type "functype//./spec_effects_narrowing_captured.wado/$cm_export__$test_0" = fn();  // TypeId(22)
 
-type "functype//./spec_effects_narrowing_captured.wado/$cm_export__$test_0" = fn();  // TypeId(23)
+type "functype//./spec_effects_narrowing_captured.wado/$cm_binding__example:demo/dom#input-value" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(23)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(24)
 
@@ -207,23 +207,6 @@ global global:core:builtin::$shared$./spec_effects_narrowing_captured.wado//Type
 global global:core:builtin::$shared$core:prelude/traits.wado//Backed<./spec_effects_narrowing_captured.wado/Typed>$1: ref "core:prelude/traits.wado//Backed<./spec_effects_narrowing_captured.wado/Typed>" = struct.new "core:prelude/traits.wado//Backed<./spec_effects_narrowing_captured.wado/Typed>" { value: ref.as_non_null(struct.new "./spec_effects_narrowing_captured.wado//Typed" {}) };
 global global:core:builtin::$shared$./spec_effects_narrowing_captured.wado//$Context$2: ref "./spec_effects_narrowing_captured.wado//$Context" = struct.new "./spec_effects_narrowing_captured.wado//$Context" { ./spec_effects_narrowing_captured.wado/HtmlInputElement: ref.null none };
 
-fn "./spec_effects_narrowing_captured.wado/$cm_binding__example:demo/dom#input-value"(self) with HtmlInputElement {
-    let $str_len: i32;
-    let $outptr: i32;
-    let $str_ptr: i32;
-    let $lifted_string: ref "core:prelude/string.wado//String";
-    let arr_10: ref Array<u8>;
-    "wasi/$example:demo/dom#input-value"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    $str_ptr = builtin::load_i32($outptr);
-    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_10(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($outptr + 4)))), $str_ptr, $str_len);
-    $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_10, used: $str_len };
-    if $str_len > 0 {
-        drop("mem/realloc"($str_ptr, $str_len, 1, 0));
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $lifted_string;
-}
-
 fn "./spec_effects_narrowing_captured.wado/$cm_export__$test_0"() {
     let i_23: i32;
     let a_end_18: i32;
@@ -239,9 +222,9 @@ fn "./spec_effects_narrowing_captured.wado/$cm_export__$test_0"() {
         }
         i_23 = 0;
         $licm_repr_39 = $v_1.repr;
-        b3: block {
-            l4: loop {
-                break_if b3 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
+        b2: block {
+            l3: loop {
+                break_if b2 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
                 if builtin::array_get_value<u8>($licm_repr_39, i_23) != builtin::array_get_value<u8>(global:./spec_effects_narrowing_captured.wado::$const_obj_1, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
@@ -255,17 +238,17 @@ fn "./spec_effects_narrowing_captured.wado/$cm_export__$test_0"() {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l4;
+                continue l3;
             };
         };
-        b9: block {
-            l10: loop {
-                break_if b9 i_23 >= a_end_18;
+        b8: block {
+            l9: loop {
+                break_if b8 i_23 >= a_end_18;
                 if builtin::array_get_value<u8>($licm_repr_39, i_23) != builtin::array_get_value<u8>(global:./spec_effects_narrowing_captured.wado::$const_obj_1, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l10;
+                continue l9;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 1;
@@ -284,9 +267,9 @@ describe(an_input()): "), used: 23 }), "core:rt/core:rt/inspect_slot<core:prelud
         }
         i_23 = 0;
         $licm_repr_39 = $v_1.repr;
-        b14: block {
-            l15: loop {
-                break_if b14 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
+        b13: block {
+            l14: loop {
+                break_if b13 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
                 if builtin::array_get_value<u8>($licm_repr_39, i_23) != builtin::array_get_value<u8>(global:./spec_effects_narrowing_captured.wado::$const_obj_0, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                 }
@@ -300,17 +283,17 @@ describe(an_input()): "), used: 23 }), "core:rt/core:rt/inspect_slot<core:prelud
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l15;
+                continue l14;
             };
         };
-        b20: block {
-            l21: loop {
-                break_if b20 i_23 >= a_end_18;
+        b19: block {
+            l20: loop {
+                break_if b19 i_23 >= a_end_18;
                 if builtin::array_get_value<u8>($licm_repr_39, i_23) != builtin::array_get_value<u8>(global:./spec_effects_narrowing_captured.wado::$const_obj_0, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l21;
+                continue l20;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 1;
@@ -323,6 +306,23 @@ describe(a_node()): "), used: 21 }), "core:rt/core:rt/inspect_slot<core:prelude/
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./spec_effects_narrowing_captured.wado/$cm_binding__example:demo/dom#input-value"(self) with HtmlInputElement {
+    let $str_len: i32;
+    let $outptr: i32;
+    let $str_ptr: i32;
+    let $lifted_string: ref "core:prelude/string.wado//String";
+    let arr_10: ref Array<u8>;
+    "wasi/$example:demo/dom#input-value"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    $str_ptr = builtin::load_i32($outptr);
+    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_10(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($outptr + 4)))), $str_ptr, $str_len);
+    $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_10, used: $str_len };
+    if $str_len > 0 {
+        drop("mem/realloc"($str_ptr, $str_len, 1, 0));
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $lifted_string;
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

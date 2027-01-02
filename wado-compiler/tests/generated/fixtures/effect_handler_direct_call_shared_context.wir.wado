@@ -381,10 +381,6 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() with MonotonicClock {
     return "wasi/$wasi:clocks/monotonic-clock@0.3.0#now"();
 }
@@ -413,6 +409,10 @@ fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.
         break $inline_cm_call_set_0;
     };
     return global:core:builtin::$shared$core:prelude/async.wado//AsyncCall<()>$4;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

@@ -1,27 +1,28 @@
 //! Effect handler dispatch synthesis. For every effect with a user-written
 //! `impl E for T`, emit a `$Dispatch_<E>` struct (a chain through `outer`, one
 //! closure field per op) and an `$effect_dispatch__<E>__<op>` dispatcher per
-//! op, and give the effect a slot of the context. Then route every call site
-//! through the dispatchers, and desugar `WithHandler` into a `WithContext` that
-//! installs a record in the slot. `synthesis::handler_context` makes the
+//! op, and give the effect a slot of the context. Desugar `WithHandler` into a
+//! `WithContext` that installs a record in the slot. Once monomorphized, route
+//! every call site to its dispatcher, or to what answers it with no handler. `synthesis::handler_context` makes the
 //! context an argument. See WEP 2026-12-26 (Handler Context).
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 
 use crate::ast::{RestClause, Visibility};
 use crate::call_args::CallArgs;
 use crate::canonical::RESOURCE_DROP;
 use crate::compiler_item::CompilerItem;
-use crate::component_model::cm_payload_function_key;
+use crate::component_model::{CmInterfaceRegistry, cm_payload_function_key};
 use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FqTypeName, LocalMethodName, cm_wrap_async_func_name, dispatch_field_name,
-    dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name, effect_default_impl_name,
-    effect_namespace, mangle_generic_name, minted_name,
+    DeclaredHead, FqTypeName, FunctionId, LocalMethodName, cm_wrap_async_func_name,
+    dispatch_field_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
+    effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::cm_binding::CmCallSites;
@@ -58,16 +59,6 @@ type EffectKey = DeclaredHead;
 pub struct InstantiationKey {
     pub effect: DeclaredHead,
     pub type_args: Vec<TypeId>,
-}
-
-impl InstantiationKey {
-    /// A non-generic declaration's one instantiation.
-    fn monomorphic(effect: DeclaredHead) -> Self {
-        Self {
-            effect,
-            type_args: Vec::new(),
-        }
-    }
 }
 
 /// Metadata for a single effect or resource, indexed by `EffectKey`.
@@ -174,76 +165,167 @@ impl TirRefVisitor for InstalledInstantiationCollector<'_> {
     }
 }
 
-/// Effects whose call sites nothing else in the pipeline would lower.
-///
-/// [`identify_active_effects`] keys on handler impls and `cm_binding` lowers
-/// only `#[cm]`-tagged operations, so an effect called with no `impl` anywhere
-/// falls through both. `#[ambient(E)]` reaches one: a body performs `E` with
-/// no caller declaring it, so nothing need install a handler.
-/// The ordinary dispatch triple lowers the call to its wrapper, whose
-/// no-handler branch traps like any uninstalled handler.
-fn identify_uncovered_effects(
-    project: &Package,
-    effect_index: &IndexMap<EffectKey, EffectMeta>,
-    active: &IndexSet<InstantiationKey>,
-) -> IndexSet<InstantiationKey> {
-    // Per-operation: an interface mixing a `#[cm]` operation with a plain one
-    // still leaves the plain one unlowered, and the infrastructure covers the
-    // whole interface either way.
-    let uncovered: IndexMap<&EffectKey, &EffectMeta> = effect_index
-        .iter()
-        .filter(|(_, meta)| meta.operations.iter().any(|op| op.cm_name.is_none()))
-        .collect();
-    if uncovered.is_empty() {
-        return IndexSet::default();
+/// What a call of an operation does where no handler answers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unhandled {
+    /// Runs the body the declaration gave the operation.
+    Default,
+    /// Goes to the CM binding: of an import, or of a release that ends with the
+    /// guest value a hostless resource holds.
+    Bound,
+    /// Traps.
+    Trap,
+}
+
+/// [`Unhandled`] for `op` of `effect`. `is_open_import` tells that the world
+/// leaves the operation to the consumer.
+fn unhandled(
+    op: &TirEffectOp,
+    effect: &DeclaredHead,
+    is_resource: bool,
+    is_open_import: bool,
+    type_table: &TypeTable,
+) -> Unhandled {
+    // Being open at the CM boundary is a property of the world rather than of
+    // the declaration, so it comes first: a local default never shadows the
+    // consumer's implementation.
+    if is_open_import || op.cm_name.is_some() {
+        return Unhandled::Bound;
+    }
+    if op.has_default {
+        return Unhandled::Default;
+    }
+    if is_resource && is_hostless_release(op, effect, type_table) {
+        return Unhandled::Bound;
+    }
+    Unhandled::Trap
+}
+
+/// Whether `op` releases a resource no host implements. It binds no import, but
+/// `cm_binding` ends it with the guest value it holds.
+fn is_hostless_release(op: &TirEffectOp, effect: &DeclaredHead, type_table: &TypeTable) -> bool {
+    type_table.is_hostless_resource(effect.def())
+        && (type_table.resource_release(effect.def()))
+            .is_some_and(|release| release.operation == op.def)
+}
+
+/// Whether `op` is the import of an effect the world leaves `open`. Only a
+/// registered one is: a non-lib build registers no guest import.
+fn is_open_import(
+    op: &TirEffectOp,
+    effect: &DeclaredHead,
+    open: &IndexSet<DeclaredHead>,
+    registry: &CmInterfaceRegistry,
+    type_table: &TypeTable,
+) -> bool {
+    open.contains(effect)
+        && registry
+            .operation_key(
+                type_table.defs().ast_id(effect.def()),
+                op.cm_name.as_deref(),
+                &op.name,
+            )
+            .is_some_and(|key| registry.get_function(&key).is_some())
+}
+
+/// Where a call of an operation goes, decided once its type arguments are
+/// concrete.
+#[derive(Debug, Default)]
+pub struct OperationRoutes {
+    /// The dispatch wrapper of each instantiation a handler may answer.
+    wrappers: IndexMap<DefId, Vec<(Vec<TypeId>, String)>>,
+    /// What a call no wrapper takes does, where the CM binding does not take it
+    /// either.
+    unhandled: IndexMap<DefId, UnhandledCall>,
+}
+
+#[derive(Debug)]
+enum UnhandledCall {
+    Default(FunctionId),
+    /// Of the operation of this owner and name.
+    Trap {
+        owner: String,
+        operation: String,
+    },
+}
+
+impl OperationRoutes {
+    /// The routes of calls no handler answers, over every operation declared.
+    fn of_unhandled(
+        effect_index: &IndexMap<EffectKey, EffectMeta>,
+        open: &IndexSet<DeclaredHead>,
+        registry: &CmInterfaceRegistry,
+        type_table: &TypeTable,
+    ) -> Self {
+        let mut routes = Self::default();
+        for (effect, meta) in effect_index {
+            // The CM binding takes the call of any other.
+            for op in meta.operations.iter().filter(|op| op.cm_name.is_none()) {
+                let is_open = is_open_import(op, effect, open, registry, type_table);
+                let call = match unhandled(op, effect, meta.is_resource, is_open, type_table) {
+                    Unhandled::Bound => continue,
+                    Unhandled::Default => UnhandledCall::Default(default_implementation(
+                        effect.module(),
+                        effect.name(),
+                        &op.name,
+                    )),
+                    Unhandled::Trap => UnhandledCall::Trap {
+                        owner: effect.name().to_string(),
+                        operation: op.name.clone(),
+                    },
+                };
+                routes.unhandled.insert(op.def, call);
+            }
+        }
+        routes
     }
 
-    let mut collector = UncoveredEffectCallCollector {
-        uncovered: &uncovered,
-        called: IndexSet::default(),
-    };
-    for module in project.tir_modules.values() {
-        for func_rc in &module.functions {
-            if let Some(body) = &func_rc.borrow().body {
-                collector.visit_block(body);
+    /// Where `called` goes at its type arguments. `None` leaves the call to the
+    /// CM binding.
+    fn of(&self, called: &CalledOperation) -> Option<Route<'_>> {
+        let wrapper = (self.wrappers.get(&called.operation).into_iter().flatten())
+            .find(|(type_args, _)| *type_args == called.type_args)
+            .map(|(_, name)| Route::Wrapper(name));
+        wrapper.or_else(|| self.unhandled.get(&called.operation).map(Route::Unhandled))
+    }
+
+    fn add_wrappers(&mut self, plans: &IndexMap<InstantiationKey, DispatchPlan>) {
+        for (key, plan) in plans {
+            for op in &plan.operations {
+                let wrapper = plan.dispatch_of(op).wrapper_name.clone();
+                (self.wrappers.entry(op.def).or_default()).push((key.type_args.clone(), wrapper));
             }
         }
     }
-    collector
-        .called
-        .into_iter()
-        .filter(|key| !active.contains(key))
-        .collect()
 }
 
-/// Records which instantiations of uncovered effects are actually called, so a
-/// declared but never-performed effect costs no dispatch infrastructure.
-struct UncoveredEffectCallCollector<'a> {
-    uncovered: &'a IndexMap<&'a EffectKey, &'a EffectMeta>,
-    called: IndexSet<InstantiationKey>,
+/// The function holding the body the interface `interface` of `module` declares
+/// for `operation`.
+fn default_implementation(module: &ModuleSource, interface: &str, operation: &str) -> FunctionId {
+    FunctionId::from_module_source(module, &effect_default_impl_name(interface, operation))
 }
 
-impl UncoveredEffectCallCollector<'_> {
-    /// The instantiation whose operation `func` names, of an uncovered effect:
-    /// an interface's lives in the interface's namespace, and a resource's is a
-    /// method of the resource that `cm_binding` would not lower.
-    fn called_instantiation(&self, func: &FunctionRef) -> Option<InstantiationKey> {
-        if let Some(effect) = func.module_source.effect_interface() {
-            return self
-                .uncovered
-                .contains_key(effect)
-                .then(|| InstantiationKey::monomorphic(effect.clone()));
-        }
-        let operation = func.template.as_ref()?.def()?;
-        let (effect, _) = self.uncovered.iter().find(|(_, meta)| {
-            meta.is_resource
-                && (meta.operations.iter()).any(|op| op.cm_name.is_none() && op.def == operation)
-        })?;
-        Some(InstantiationKey {
-            effect: (*effect).clone(),
-            type_args: static_call_type_args(func),
-        })
-    }
+/// The panic of a call no handler answers.
+fn no_handler_panic(
+    owner: &str,
+    type_args: &[TypeId],
+    operation: &str,
+    type_table: &TypeTable,
+    span: Span,
+) -> TirExpr {
+    let string = type_table.require_compiler_item_def(CompilerItem::String);
+    let string_type_id = type_table
+        .find_struct_type(StructDef::Decl(string))
+        .expect("the package's type table holds the prelude's `String`");
+    let message = TirExpr::new(
+        TirExprKind::StringLiteral(format!(
+            "no handler installed for `{}::{operation}`",
+            instance_name(owner, type_args, type_table)
+        )),
+        string_type_id,
+        span,
+    );
+    panic_call(message, type_table, span)
 }
 
 /// The resource instantiation a static operation call names, which it carries
@@ -255,21 +337,10 @@ fn static_call_type_args(func: &FunctionRef) -> Vec<TypeId> {
         .unwrap_or_default()
 }
 
-impl TirRefVisitor for UncoveredEffectCallCollector<'_> {
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        if let TirExprKind::Call { func, .. } = &expr.kind
-            && let Some(key) = self.called_instantiation(func)
-        {
-            self.called.insert(key);
-        }
-        self.walk_expr(expr);
-    }
-}
-
 /// All the bookkeeping needed to emit / refer to one effect's dispatch
 /// infrastructure. Built once per active effect by
-/// `synthesize_dispatch_infrastructure`, then consumed by the lowering and
-/// call-site-rewriting passes.
+/// `synthesize_dispatch_infrastructure`, then consumed by the lowering pass and
+/// [`OperationRoutes`].
 #[derive(Debug, Clone)]
 pub struct DispatchPlan {
     /// `TypeId` of the synthesised `$Dispatch_<E>` struct.
@@ -502,7 +573,7 @@ pub struct HandlerSlot {
 /// the operation's own signature so call-site rewriting is a name swap. A
 /// wrapper runs the closure under a context whose slot is `d.outer`, which is
 /// what lets a handler method delegate to the outer chain without recursing.
-/// With no handler installed it falls back to the CM adapter.
+/// With no handler installed it does what [`unhandled`] says.
 fn synthesize_dispatch_wrappers(
     project: &mut Package,
     entry_source: &ModuleSource,
@@ -515,25 +586,13 @@ fn synthesize_dispatch_wrappers(
         effect, type_args, ..
     } = key;
     let is_resource = meta.is_resource;
-    // Route to the CM import only when the effect is open AND actually
-    // registered as one: a non-lib build registers no guest imports, so its
-    // wrappers keep trapping rather than emit an unresolvable import call.
-    let is_open = open_effects.contains(effect);
-    let declared_at = project.tir_modules[entry_source]
-        .type_table
-        .borrow()
-        .defs()
-        .ast_id(effect.def());
+    let type_table = project.tir_modules[entry_source].type_table.clone();
+    let declared_at = type_table.borrow().defs().ast_id(effect.def());
     let registry = &project.cm_interface_registry;
     let open_and_registered: Vec<bool> = plan
         .operations
         .iter()
-        .map(|op| {
-            is_open
-                && registry
-                    .operation_key(declared_at, op.cm_name.as_deref(), &op.name)
-                    .is_some_and(|key| registry.get_function(&key).is_some())
-        })
+        .map(|op| is_open_import(op, effect, open_effects, registry, &type_table.borrow()))
         .collect();
     plan.open_boundary_ops = plan
         .operations
@@ -566,13 +625,26 @@ fn synthesize_dispatch_wrappers(
         .tir_modules
         .get_mut(entry_source)
         .expect("entry module must exist");
-    let type_table = entry_module.type_table.clone();
     for ((op, &is_open_import), guest_callback) in plan
         .operations
         .iter()
         .zip(&open_and_registered)
         .zip(&mut guest_callbacks)
     {
+        let fallback = match unhandled(
+            op,
+            effect,
+            is_resource,
+            is_open_import,
+            &type_table.borrow(),
+        ) {
+            // A dependency's guest effect the program leaves closed has no
+            // import to fall back to: the dependency's own is wired here.
+            Unhandled::Bound if guest_callback.is_some() && !is_resource && !is_open_import => {
+                Unhandled::Trap
+            }
+            fallback => fallback,
+        };
         let wrapper = build_dispatch_wrapper_function(
             entry_source,
             effect,
@@ -580,8 +652,7 @@ fn synthesize_dispatch_wrappers(
             op,
             plan,
             is_resource,
-            is_open_import,
-            guest_callback.is_some(),
+            fallback,
             &type_table,
         );
         // The binding lifts a `list<T>` as the `List<T>` it crosses as.
@@ -610,8 +681,7 @@ fn build_dispatch_wrapper_function(
     op: &TirEffectOp,
     plan: &DispatchPlan,
     is_resource: bool,
-    is_open_boundary_effect: bool,
-    answers_guest_import: bool,
+    fallback: Unhandled,
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirFunction {
     let effect_module = effect.module();
@@ -722,132 +792,75 @@ fn build_dispatch_wrapper_function(
     };
     let then_block = TirBlock::new(returned(dispatched), span);
 
-    // Else-branch: fallback. Synthesised before `cm_binding::generate_adapters`
-    // runs, so it emits the same pre-adapter shape user code would — an
-    // effect-like `Call` for effects, a `cm_name`-tagged one for resources —
-    // and cm_binding rewrites both uniformly.
-    let mut else_stmts: Vec<TirStmt> = Vec::new();
-    if op.cm_name.is_none() && !is_open_boundary_effect && op.has_default {
-        // The declaration gave the operation a body: that is what "no handler
-        // installed" does, where nothing else answers for the operation. Being
-        // open at the CM boundary is a property of the world rather than of the
-        // declaration, so this ordering is what keeps a local default from
-        // shadowing the consumer's implementation.
-        assert!(
-            type_args.is_empty(),
-            "a default implementation is one monomorphic function, so only a \
-             non-generic declaration can carry one: `{base_name}::{op_name}`"
-        );
-        let default_call = TirExpr::new(
-            TirExprKind::Call {
-                func: Box::new(FunctionRef {
-                    module_source: effect_module.clone(),
-                    name: effect_default_impl_name(base_name, op_name),
-                    template: None,
-                    monomorph_info: None,
-                    method_info: None,
-                }),
-                type_args: vec![],
-                args: CallArgs::free(
-                    arg_exprs
-                        .iter()
-                        .cloned()
-                        .map(|e| CallArg::new(e, false))
-                        .collect(),
-                ),
-            },
-            return_type,
-            span,
-        );
-        else_stmts.extend(returned(default_call));
-    } else if is_resource
-        && let Some(cm_name) = op.cm_name.as_deref().or_else(|| {
-            // The release of a resource no host implements binds no import, but
-            // `cm_binding` ends it with the guest value it holds.
-            let types = type_table.borrow();
-            (types.is_hostless_resource(effect.def())
-                && (types.resource_release(effect.def()))
-                    .is_some_and(|release| release.operation == op.def))
-            .then_some(RESOURCE_DROP)
-        })
-    {
-        let placeholder_call = build_resource_fallback_call(
-            cm_name,
-            effect,
-            type_args,
-            op,
-            &arg_exprs,
-            &type_table.borrow(),
-            return_type,
-            span,
-        );
-        else_stmts.push(TirStmt::new(
-            TirStmtKind::Return {
-                value: Some(placeholder_call),
-            },
-            span,
-        ));
-    } else if (op.cm_name.is_some() && !answers_guest_import) || is_open_boundary_effect {
-        // A cm-tagged (WASI) op or an open guest effect: emit the effect Call
-        // form so cm_binding lowers it to the CM import. The no-handler case of
-        // an open effect is "call the consumer's implementation", not a trap.
-        // A dependency's guest effect the program leaves closed has no import
-        // to fall back to: the dependency's own import is wired here.
-        let effect_call = TirExpr::new(
-            TirExprKind::Call {
-                func: Box::new(FunctionRef {
-                    module_source: ModuleSource::effect(effect),
-                    name: op_name.clone(),
-                    template: Some(TemplateId::Operation { def: op.def }),
-                    monomorph_info: None,
-                    method_info: None,
-                }),
-                type_args: vec![],
-                args: CallArgs::free(
-                    arg_exprs
-                        .iter()
-                        .cloned()
-                        .map(|e| CallArg::new(e, false))
-                        .collect(),
-                ),
-            },
-            return_type,
-            span,
-        );
-        else_stmts.push(TirStmt::new(
-            TirStmtKind::Return {
-                value: Some(effect_call),
-            },
-            span,
-        ));
-    } else {
-        // Nothing answers with no handler installed: an operation of a user
-        // interface without a default, of a resource no host implements, or
-        // of a dependency's guest effect no export leaves open. It traps.
-        let string_type_id = {
-            let tt = type_table.borrow();
-            let def = tt.require_compiler_item_def(CompilerItem::String);
-            tt.find_struct_type(StructDef::Decl(def))
-                .unwrap_or_else(|| {
-                    panic!(
-                        "core:prelude/string.wado String type missing from \
-                         the package type table at effect-dispatch synthesis"
-                    )
-                })
-        };
-        let message = TirExpr::new(
-            TirExprKind::StringLiteral(format!(
-                "no handler installed for `{}::{op_name}`",
-                instance_name(base_name, type_args, &type_table.borrow())
+    // Else-branch: what the call does unhandled.
+    let free_args = || {
+        let args = arg_exprs.iter().cloned();
+        CallArgs::free(args.map(|e| CallArg::new(e, false)).collect())
+    };
+    let else_stmts = match fallback {
+        Unhandled::Default => {
+            assert!(
+                type_args.is_empty(),
+                "a default implementation is one monomorphic function, so only a \
+                 non-generic declaration can carry one: `{base_name}::{op_name}`"
+            );
+            returned(call_of(
+                default_implementation(effect_module, base_name, op_name),
+                free_args(),
+                return_type,
+                span,
+            ))
+        }
+        // The unbound shape user code writes, for `cm_binding` to rewrite: a
+        // `cm_name`-tagged call for a resource, an effect's for the rest.
+        Unhandled::Bound => {
+            let cm_name = op.cm_name.as_deref().or_else(|| {
+                is_hostless_release(op, effect, &type_table.borrow()).then_some(RESOURCE_DROP)
+            });
+            let call = if is_resource && let Some(cm_name) = cm_name {
+                build_resource_fallback_call(
+                    cm_name,
+                    effect,
+                    type_args,
+                    op,
+                    &arg_exprs,
+                    &type_table.borrow(),
+                    return_type,
+                    span,
+                )
+            } else {
+                TirExpr::new(
+                    TirExprKind::Call {
+                        func: Box::new(FunctionRef {
+                            module_source: ModuleSource::effect(effect),
+                            name: op_name.clone(),
+                            template: Some(TemplateId::Operation { def: op.def }),
+                            monomorph_info: None,
+                            method_info: None,
+                        }),
+                        type_args: vec![],
+                        args: free_args(),
+                    },
+                    return_type,
+                    span,
+                )
+            };
+            vec![TirStmt::new(
+                TirStmtKind::Return { value: Some(call) },
+                span,
+            )]
+        }
+        Unhandled::Trap => vec![TirStmt::new(
+            TirStmtKind::Expr(no_handler_panic(
+                base_name,
+                type_args,
+                op_name,
+                &type_table.borrow(),
+                span,
             )),
-            string_type_id,
             span,
-        );
-        else_stmts.push(TirStmt::new(
-            TirStmtKind::Expr(panic_call(message, &type_table.borrow(), span)),
-            span,
-        ));
-    }
+        )],
+    };
     let else_block = TirBlock::new(else_stmts, span);
 
     // if let Some(d) = ctx.E { ... } else { fallback }.
@@ -968,7 +981,7 @@ fn with_context(
 }
 
 /// Build the wrapper-fallback placeholder for a resource operation: the same
-/// pre-cm_binding shape user code emits — a method call for instance ops, `Call`
+/// unbound shape user code emits — a method call for instance ops, `Call`
 /// for static ones — with `method_info` carrying the original `cm_name`, which
 /// is what lets `rewrite_cm_resource_methods` route it afterwards.
 fn build_resource_fallback_call(
@@ -1058,7 +1071,7 @@ struct DispatchEnv<'a> {
     impl_index: &'a IndexMap<HandlerImplKey, HandlerImplInfo>,
     type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: ModuleSource,
-    call_sites: &'a CmCallSites<'a>,
+    call_sites: &'a CmCallSites,
 }
 
 /// Mutable context threaded through the dispatch-aware lowering walker, holding
@@ -1116,7 +1129,7 @@ fn lower_with_handler_dispatch_in_modules(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
     impl_index: &IndexMap<HandlerImplKey, HandlerImplInfo>,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
 ) {
     let entry_source = project.entry_module_source.clone();
     for module in project.tir_modules.values_mut() {
@@ -1994,7 +2007,7 @@ fn wrap_async_result(
     op: &TirEffectOp,
     method_call: TirExpr,
     method_ret: TypeId,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
     span: token::Span,
 ) -> TirExpr {
     // The elaborator rejects a handler impl for a user-defined async effect.
@@ -2138,7 +2151,7 @@ fn build_handler_op_closure(
     handler_type: TypeId,
     h_local_index: u32,
     h_name: &str,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirExpr {
     let span = synth_span();
@@ -2318,28 +2331,14 @@ fn build_default_closure(
 ) -> TirExpr {
     let span = synth_span();
     let args = forwarded_args(op, span);
-    let body = TirExpr::new(
-        TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: plan.decl_module.clone(),
-                name: effect_default_impl_name(interface_name, &op.name),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
-            type_args: Vec::new(),
-            args: CallArgs::free(args),
-        },
-        op.return_type,
-        span,
-    );
+    let default = default_implementation(&plan.decl_module, interface_name, &op.name);
+    let body = call_of(default, CallArgs::free(args), op.return_type, span);
     op_stub_closure(op, body, type_table)
 }
 
 /// Build the stub for an operation a `..forward` block leaves out: call the
 /// operation's own dispatch wrapper, whose slot by then is `outer`, so the call
-/// lands on the next handler out. Named directly rather than emitted
-/// as `E::op(...)` because call-site rewriting has already run.
+/// lands on the next handler out.
 fn build_forward_closure(
     op: &TirEffectOp,
     plan: &DispatchPlan,
@@ -2348,43 +2347,72 @@ fn build_forward_closure(
 ) -> TirExpr {
     let span = synth_span();
     let args = forwarded_args(op, span);
-    let wrapper_name = plan.dispatch_of(op).wrapper_name.clone();
-    let body = wrapper_call(wrapper_name, args, op.return_type, span, entry_source);
+    let wrapper = FunctionId::new(
+        entry_source.clone(),
+        plan.dispatch_of(op).wrapper_name.clone(),
+    );
+    let body = call_of(wrapper, CallArgs::free(args), op.return_type, span);
     op_stub_closure(op, body, type_table)
 }
 
-/// Route each call of an operation a handler is installed for through its
-/// dispatch wrapper. Runs before `cm_binding`, which points the calls left at
-/// their import's adapter. Keeps the wrappers for [`rewrite_instantiated_calls`].
-fn rewrite_call_sites_to_wrappers(
-    project: &mut Package,
-    plans: &IndexMap<InstantiationKey, DispatchPlan>,
-) {
-    project.dispatch_wrappers = index_wrappers(plans);
-    for module in project.tir_modules.values() {
-        let ctx = RewriteCtx {
-            wrappers: &project.dispatch_wrappers,
-            type_table: module.type_table.clone(),
-            entry_source: &project.entry_module_source,
-        };
-        rewrite_calls_in_functions(&module.functions, &ctx);
-    }
-}
-
-/// Route the calls monomorphization brought in the functions from `from` on:
-/// one whose type arguments a generic body left open, and a drop that drop
-/// elaboration inserted. Runs before the CM binding of the async and resource
-/// primitives.
-pub fn rewrite_instantiated_calls(flat: &FlatPackage, from: usize) {
-    if flat.dispatch_wrappers.is_empty() {
+/// Route each call of an operation where [`OperationRoutes`] says it goes, in
+/// the functions of `flat` from `from` on, the ones ahead of it routed already.
+/// The CM binding takes the calls left, so this runs before it.
+pub fn route_operation_calls(flat: &FlatPackage, from: usize) {
+    let routes = &flat.operation_routes;
+    if routes.wrappers.is_empty() && routes.unhandled.is_empty() {
         return;
     }
     let ctx = RewriteCtx {
-        wrappers: &flat.dispatch_wrappers,
-        type_table: flat.type_table.clone(),
+        routes,
+        type_table: &flat.type_table,
         entry_source: &flat.entry_module_source,
     };
     rewrite_calls_in_functions(&flat.functions[from..], &ctx);
+}
+
+/// Where a call may go that nothing has routed or bound yet.
+pub(crate) struct UnboundRoutes {
+    /// The functions [`route_operation_calls`] may route it to.
+    pub functions: Vec<FunctionId>,
+    /// Whether the CM binding may take it.
+    pub may_bind: bool,
+}
+
+/// [`UnboundRoutes`] of the call `expr`. One whose type arguments a template
+/// leaves open may go wherever some instance takes it.
+pub(crate) fn unbound_routes(expr: &TirExpr, flat: &FlatPackage) -> UnboundRoutes {
+    let routed = |functions| UnboundRoutes {
+        functions,
+        may_bind: false,
+    };
+    let bound = UnboundRoutes {
+        functions: Vec::new(),
+        may_bind: true,
+    };
+    let Some(called) = CalledOperation::of(expr, &flat.type_table) else {
+        return bound;
+    };
+    let routes = &flat.operation_routes;
+    let wrapper = |name: &String| FunctionId::from_module_source(&flat.entry_module_source, name);
+    let types = flat.type_table.borrow();
+    if called.type_args.iter().all(|&arg| types.is_concrete(arg)) {
+        return match routes.of(&called) {
+            Some(Route::Wrapper(name)) => routed(vec![wrapper(name)]),
+            Some(Route::Unhandled(UnhandledCall::Default(default))) => {
+                routed(vec![default.clone()])
+            }
+            Some(Route::Unhandled(UnhandledCall::Trap { .. })) => routed(Vec::new()),
+            None => bound,
+        };
+    }
+    let wrappers = routes.wrappers.get(&called.operation);
+    UnboundRoutes {
+        functions: (wrappers.into_iter().flatten())
+            .map(|(_, name)| wrapper(name))
+            .collect(),
+        may_bind: !routes.unhandled.contains_key(&called.operation),
+    }
 }
 
 /// Calls inside `$effect_dispatch__*`, and in what
@@ -2408,48 +2436,45 @@ fn rewrite_calls_in_functions(
     }
 }
 
-/// `operation → [(type_args, wrapper_name)]`, one wrapper per instantiation of
-/// the interface or resource declaring the operation.
-pub type WrapperIndex = IndexMap<DefId, Vec<(Vec<TypeId>, String)>>;
-
-fn index_wrappers(plans: &IndexMap<InstantiationKey, DispatchPlan>) -> WrapperIndex {
-    let mut index = WrapperIndex::default();
-    for (key, plan) in plans {
-        for op in &plan.operations {
-            let wrapper = plan.dispatch_of(op).wrapper_name.clone();
-            (index.entry(op.def).or_default()).push((key.type_args.clone(), wrapper));
-        }
-    }
-    index
-}
-
-/// Read-only context threaded through the call-site rewriter. Bundles
-/// the lookup maps and the type table so the recursive walker stays
-/// concise. `type_table` is held as the `Rc<RefCell<>>` Form so the
-/// rewriter can both query existing types (`get`) and intern fresh
-/// `Ref(<receiver-type>)` ids when wrapping a value receiver to match
-/// the wrapper's `&Self` first parameter.
+/// What the call-site rewriter reads at every node.
 struct RewriteCtx<'a> {
-    wrappers: &'a WrapperIndex,
-    type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
+    routes: &'a OperationRoutes,
+    type_table: &'a std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: &'a ModuleSource,
 }
 
-/// Pick the wrapper name for the call `func` of an operation: an interface's,
-/// or a resource's method. Returns `None` if no instantiation matches (the call
-/// falls through to `cm_binding`'s normal rewriting).
-fn pick_wrapper(
-    func: &FunctionRef,
-    call_type_args: &[TypeId],
-    ctx: &RewriteCtx<'_>,
-) -> Option<String> {
-    let template = func.template.as_ref()?;
-    let operation = template.operation().or_else(|| template.def())?;
-    ctx.wrappers
-        .get(&operation)?
-        .iter()
-        .find(|(args, _)| args == call_type_args)
-        .map(|(_, name)| name.clone())
+/// The operation a call names, an interface's or a resource's method, at the
+/// type arguments of its resource.
+struct CalledOperation {
+    operation: DefId,
+    type_args: Vec<TypeId>,
+}
+
+impl CalledOperation {
+    fn of(expr: &TirExpr, type_table: &std::cell::RefCell<TypeTable>) -> Option<Self> {
+        let TirExprKind::Call { func, args, .. } = &expr.kind else {
+            return None;
+        };
+        let template = func.template.as_ref()?;
+        let operation = template.operation().or_else(|| template.def())?;
+        let type_args = match args.receiver() {
+            None => static_call_type_args(func),
+            // `extends` can declare the method above the receiver's resource,
+            // never on a generic one, so the receiver's type args are its.
+            Some(receiver) => resource_type_args(receiver.expr.type_id, &type_table.borrow())?,
+        };
+        Some(Self {
+            operation,
+            type_args,
+        })
+    }
+}
+
+/// Where a call of an operation goes, but for the CM binding.
+enum Route<'a> {
+    /// To the dispatch wrapper of this name.
+    Wrapper(&'a String),
+    Unhandled(&'a UnhandledCall),
 }
 
 /// The type args of a resource type behind any `Ref`/`MutRef`, if the type is
@@ -2520,66 +2545,68 @@ fn rewrite_calls_in_expr(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
     // Recurse into children first.
     rewrite_call_children(expr, ctx);
 
-    // Then check if THIS expression is a call worth rewriting. The two
-    // pre-cm_binding shapes the rewriter routes are: user-effect calls
-    // (`Effect::op(...)`) and resource method calls.
-    let new_call: Option<TirExpr> = match &expr.kind {
-        TirExprKind::Call { func, args, .. } if args.receiver().is_none() => {
-            let return_type = expr.type_id;
-            pick_wrapper(func, &static_call_type_args(func), ctx).map(|wrapper| {
-                wrapper_call(
-                    wrapper,
-                    args.to_vec(),
-                    return_type,
-                    expr.span,
-                    ctx.entry_source,
-                )
-            })
-        }
-        TirExprKind::Call { func, args, .. } if let (Some(receiver), args) = args.split() => {
-            let receiver = &receiver.expr;
-            // `extends` can declare the method above the receiver's resource,
-            // never on a generic one, so the receiver's type args are its.
-            let type_args = resource_type_args(receiver.type_id, &ctx.type_table.borrow());
-            type_args
-                .and_then(|type_args| pick_wrapper(func, &type_args, ctx))
-                .map(|wrapper| {
-                    // The receiver keeps its shape: `&r` for a `&self` operation,
-                    // and `r` itself for one taking `self`, whose wrapper takes
-                    // the end by value (WEP: Affine Types).
-                    let mut all_args: Vec<CallArg> = Vec::with_capacity(args.len() + 1);
-                    all_args.push(CallArg::new(receiver.clone(), false));
-                    all_args.extend(args.iter().cloned());
-                    wrapper_call(wrapper, all_args, expr.type_id, expr.span, ctx.entry_source)
-                })
-        }
-        _ => None,
+    let Some(called) = CalledOperation::of(expr, ctx.type_table) else {
+        return;
     };
-
-    if let Some(new) = new_call {
-        expr.rewrite(new);
-    }
+    let Some(route) = ctx.routes.of(&called) else {
+        return;
+    };
+    let TirExprKind::Call { args, .. } = &expr.kind else {
+        unreachable!("only a call calls an operation");
+    };
+    let args = match args.split() {
+        (None, args) => args.to_vec(),
+        // The receiver keeps its shape: `&r` for a `&self` operation, and `r`
+        // itself for one taking `self`, whose wrapper takes the end by value
+        // (WEP: Affine Types).
+        (Some(receiver), args) => iter::once(CallArg::new(receiver.expr.clone(), false))
+            .chain(args.iter().cloned())
+            .collect(),
+    };
+    let (type_id, span) = (expr.type_id, expr.span);
+    let call = match route {
+        Route::Wrapper(name) => {
+            let wrapper = FunctionId::from_module_source(ctx.entry_source, name);
+            call_of(wrapper, CallArgs::free(args), type_id, span)
+        }
+        Route::Unhandled(UnhandledCall::Default(default)) => {
+            call_of(default.clone(), CallArgs::free(args), type_id, span)
+        }
+        Route::Unhandled(UnhandledCall::Trap { owner, operation }) => {
+            let types = ctx.type_table.borrow();
+            let panic = no_handler_panic(owner, &called.type_args, operation, &types, span);
+            let stmts = (args.into_iter().map(|arg| arg.expr))
+                .chain([panic, unreachable_call(type_id, span)])
+                .map(|expr| TirStmt::new(TirStmtKind::Expr(expr), span))
+                .collect();
+            TirExpr::new(
+                TirExprKind::Block(TirBlock::new(stmts, span)),
+                type_id,
+                span,
+            )
+        }
+    };
+    expr.rewrite(call);
 }
 
-/// Build a `Call` to the dispatch wrapper in the entry module.
-fn wrapper_call(
-    wrapper_name: String,
-    args: Vec<CallArg>,
+/// A call of the plain function `callee`.
+fn call_of(
+    callee: FunctionId,
+    args: CallArgs<CallArg>,
     return_type: TypeId,
     span: Span,
-    entry_source: &ModuleSource,
 ) -> TirExpr {
     TirExpr::new(
         TirExprKind::Call {
             func: Box::new(FunctionRef {
-                module_source: entry_source.clone(),
-                name: wrapper_name,
+                module_source: callee.module_source,
+                name: callee.name,
                 template: None,
                 monomorph_info: None,
                 method_info: None,
             }),
             type_args: Vec::new(),
-            args: CallArgs::free(args),
+            args,
         },
         return_type,
         span,
@@ -2721,26 +2748,15 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
     }
 }
 
-/// Synthesise the dispatch infrastructure, rewrite call sites to route through
-/// it, and desugar `WithHandler` into it, before `cm_binding::generate_adapters`.
-/// That ordering catches resource calls at their pre-adapter `cm_name`-tagged
-/// shape and lets the wrapper fallbacks emit that same shape.
-pub(super) fn synthesize_pre_cm_binding(
+/// Synthesise the dispatch infrastructure and desugar `WithHandler` into it.
+/// [`route_operation_calls`] points the calls at it once monomorphized.
+pub(super) fn synthesize_dispatch(
     mut project: Package,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
 ) -> Result<Package, String> {
     let effect_index = build_effect_index(&project);
     let impl_index = build_handler_impl_index(&project, &effect_index);
-    let mut active_effects = identify_active_effects(&project, &impl_index);
-    active_effects.extend(identify_uncovered_effects(
-        &project,
-        &effect_index,
-        &active_effects,
-    ));
-
-    if active_effects.is_empty() {
-        return Ok(project);
-    }
+    let active_effects = identify_active_effects(&project, &impl_index);
 
     // Effects an exported function declares `with E` are open at the boundary
     // (the union of exports' required effects); one handled by every export is
@@ -2748,6 +2764,18 @@ pub(super) fn synthesize_pre_cm_binding(
     // the CM import instead of trapping — so a default-installing export and a
     // sibling that leaves the effect open can coexist.
     let open_effects = open_boundary_effects(&project);
+    let type_table = project.tir_modules[&project.entry_module_source]
+        .type_table
+        .clone();
+    project.operation_routes = OperationRoutes::of_unhandled(
+        &effect_index,
+        &open_effects,
+        &project.cm_interface_registry,
+        &type_table.borrow(),
+    );
+    if active_effects.is_empty() {
+        return Ok(project);
+    }
 
     let plans = synthesize_dispatch_infrastructure(
         &mut project,
@@ -2755,7 +2783,7 @@ pub(super) fn synthesize_pre_cm_binding(
         &active_effects,
         &open_effects,
     );
-    rewrite_call_sites_to_wrappers(&mut project, &plans);
+    project.operation_routes.add_wrappers(&plans);
     lower_with_handler_dispatch_in_modules(&mut project, &plans, &impl_index, call_sites);
     Ok(project)
 }

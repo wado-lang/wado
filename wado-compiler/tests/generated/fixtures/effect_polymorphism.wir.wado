@@ -105,9 +105,9 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(48)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(49)
 
-type "functype//wasi:cli/stderr.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(50)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(50)
 
-type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(51)
+type "functype//wasi:cli/stderr.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(51)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -279,12 +279,12 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "wasi:cli/stderr.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
-    return , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
-}
-
 fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "wasi:cli/stderr.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
+    return , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
 }
 
 fn "core:cli/println$specialized0"($mv$message$repr, $mv$message$used) with Stdout {

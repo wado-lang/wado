@@ -230,13 +230,13 @@ type "functype//core:rt/unreachable" = fn();  // TypeId(64)
 
 type "functype//core:rt/cm_wait_event" = fn(i32, i32) -> ref "core:prelude/async.wado//ReadyEvent";  // TypeId(65)
 
-type "functype//wasi:tls/client.wado/$cm_release_args__wasi:tls/client@0.3.0-draft#[static]connector.connect" = fn(i32);  // TypeId(66)
+type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(66)
 
-type "functype//wasi:tls/client.wado/$cm_lift__wasi:tls/client@0.3.0-draft#[static]connector.connect" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:tls/types.wado/Error>";  // TypeId(67)
+type "functype//wasi:tls/client.wado/$cm_release_args__wasi:tls/client@0.3.0-draft#[static]connector.connect" = fn(i32);  // TypeId(67)
 
-type "functype//wasi:tls/types.wado/$cm_binding__wasi:tls/types@0.3.0-draft#[method]error.to-debug-string" = fn(ref null "core:prelude//$Resource") -> ref "core:prelude/string.wado//String";  // TypeId(68)
+type "functype//wasi:tls/client.wado/$cm_lift__wasi:tls/client@0.3.0-draft#[static]connector.connect" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:tls/types.wado/Error>";  // TypeId(68)
 
-type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(69)
+type "functype//wasi:tls/types.wado/$cm_binding__wasi:tls/types@0.3.0-draft#[method]error.to-debug-string" = fn(ref null "core:prelude//$Resource") -> ref "core:prelude/string.wado//String";  // TypeId(69)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::remove$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(70)
 
@@ -308,13 +308,13 @@ type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(103)
 
 type "functype//wasi/subtask-cancel" = fn(i32) -> u32;  // TypeId(104)
 
-type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(105)
+type "functype//wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector" = fn() -> i32;  // TypeId(105)
 
-type "functype//wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector" = fn() -> i32;  // TypeId(106)
+type "functype//wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send" = fn(i32, i32) -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]";  // TypeId(106)
 
-type "functype//wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send" = fn(i32, i32) -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]";  // TypeId(107)
+type "functype//wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.receive" = fn(i32, i32) -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]";  // TypeId(107)
 
-type "functype//wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.receive" = fn(i32, i32) -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]";  // TypeId(108)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(108)
 
 type "functype//wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[static]connector.connect$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>";  // TypeId(109)
 
@@ -902,8 +902,10 @@ fn "core:rt/cm_wait_event"(code, out_ptr) {
     });
 }
 
-fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
+    let f_1: ref "core:prelude/format.wado//Formatter";
+    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
+    return f_1.buf;
 }
 
 fn "wasi:tls/client.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector"() with Connector {
@@ -970,10 +972,8 @@ fn "wasi:tls/types.wado/$cm_binding__wasi:tls/types@0.3.0-draft#[method]error.to
     return $lifted_string;
 }
 
-fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
-    let f_1: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f_1.buf;
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::remove$contract_report0"(index, $v_1, $site) {

@@ -34,11 +34,11 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#label" = fn(i32, i32);  // TypeId(7)
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#settle" = fn(i32, i32);  // TypeId(8)
 
-type "functype//./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label" = fn(ref "tuple//[core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>, u32]");  // TypeId(9)
+type "functype//./cm_tuple_and_result_of_borrow_param.wado/$cm_export__run" = fn();  // TypeId(9)
 
-type "functype//./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle" = fn(ref "core:prelude/option.wado//Result<core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>,u32>");  // TypeId(10)
+type "functype//./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label" = fn(ref "tuple//[core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>, u32]");  // TypeId(10)
 
-type "functype//./cm_tuple_and_result_of_borrow_param.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle" = fn(ref "core:prelude/option.wado//Result<core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>,u32>");  // TypeId(11)
 
 type "functype//wasi/resource-drop:./cm_tuple_and_result_of_borrow_param.wado#Item" = fn(i32);  // TypeId(12)
 
@@ -55,6 +55,17 @@ import fn wasi/resource-drop:./cm_tuple_and_result_of_borrow_param.wado#Item fro
 import fn wasi/task-return from "wasi/task-return";
 
 global global:./cm_tuple_and_result_of_borrow_param.wado::$const_obj_0: ref "core:prelude/option.wado//Result<core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>,u32>" = struct.new "core:prelude/option.wado//Result<core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>,u32>::Err" { discriminant: 1, payload_0: 1 };
+
+fn "./cm_tuple_and_result_of_borrow_param.wado/$cm_export__run"() {
+    let a: i32;
+    "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(struct.new "tuple//[core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>, u32]" { 0: struct.new "core:prelude/async.wado//Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>" { handle: local.tee a("./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"()) }, 1: 7 });
+    "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>,u32>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude/async.wado//Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>" { handle: a } });
+    "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:./cm_tuple_and_result_of_borrow_param.wado::$const_obj_0);
+    if (a == 0) == 0 {
+        "wasi/resource-drop:./cm_tuple_and_result_of_borrow_param.wado#Item"(a);
+    }
+    "wasi/task-return"(0);
+}
 
 fn "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
     return "wasi/$wasi:demo/gfx@0.1.0#get-item"();
@@ -74,17 +85,6 @@ fn "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#
         $outcome_p_0 = ref.cast "core:prelude/option.wado//Result<core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>,u32>::Err"(outcome).payload_0;
     }
     "wasi/$wasi:demo/gfx@0.1.0#settle"($outcome_disc, $outcome_p_0);
-}
-
-fn "./cm_tuple_and_result_of_borrow_param.wado/$cm_export__run"() {
-    let a: i32;
-    "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(struct.new "tuple//[core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>, u32]" { 0: struct.new "core:prelude/async.wado//Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>" { handle: local.tee a("./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"()) }, 1: 7 });
-    "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<core:prelude/async.wado/Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>,u32>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude/async.wado//Borrow<./cm_tuple_and_result_of_borrow_param.wado/Item>" { handle: a } });
-    "./cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:./cm_tuple_and_result_of_borrow_param.wado::$const_obj_0);
-    if (a == 0) == 0 {
-        "wasi/resource-drop:./cm_tuple_and_result_of_borrow_param.wado#Item"(a);
-    }
-    "wasi/task-return"(0);
 }
 
 export fn "./cm_tuple_and_result_of_borrow_param.wado/$cm_export__run" as "run"

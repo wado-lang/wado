@@ -35,7 +35,7 @@ type "functype//core:rt/unreachable" = fn();  // TypeId(13)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(14)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$specialized0$sroa[data.repr]" = fn(i32, ref Array<u8>) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(15)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]" = fn(i32, ref Array<u8>);  // TypeId(15)
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(16)
 
@@ -69,18 +69,15 @@ global global:./spec_effects_default_impl.wado::$const_obj_1: ref "core:prelude/
 
 fn "./spec_effects_default_impl.wado/$cm_export__$test_0_a_default_answers_with_no_handler_installed"() {
     let $sroa_$pattern_temp_0_0_17: i32;
-    let $sroa_$pattern_temp_0_1_18: i32;
+    let tx: i32;
     let line: ref Array<u8>;
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_17 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_18 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $inline__effect_dispatch____spec_effects_default_impl_wado_Log__emit_2: block {
-        $sroa_$pattern_temp_0_0_17 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_17);
-        drop("core:rt/cm_stream_write_raw_all_u8$specialized0$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_18, builtin::array_copy<u8>(local.tee line(builtin::array_new<u8>(19)), 0, global:./spec_effects_default_impl.wado::$const_obj_0, 0, 18); builtin::array_set<u8>(line, 18, 10); line));
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_18);
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_17);
-        break $inline__effect_dispatch____spec_effects_default_impl_wado_Log__emit_2;
-    };
+    tx = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_17 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_17);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"(tx, builtin::array_copy<u8>(local.tee line(builtin::array_new<u8>(19)), 0, global:./spec_effects_default_impl.wado::$const_obj_0, 0, 18); builtin::array_set<u8>(line, 18, 10); line);
+    "wasi/stream-drop-writable"(tx);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_17);
     "wasi/task-return"(0);
 }
 
@@ -198,7 +195,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$dat
     };
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8$specialized0$specialized0$sroa[data.repr]"(handle, data) with WaitableSet {
+fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"(handle, data) with WaitableSet {
     let count_19: i32;
     let record: i32;
     let taken: i32;
@@ -221,7 +218,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$specialized0$sroa[data.repr]
             }
             break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
-        if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+        if (((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
         } else if count_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
             1;
@@ -230,9 +227,9 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$specialized0$sroa[data.repr]
         } else {
             "core:rt/unreachable"();
             unreachable;
-        })) != 0) | (record <= 0)) | (local.tee taken(taken + record) >= 19) {
+        }) != 0) | (record <= 0)) | (local.tee taken(taken + record) >= 19) {
             drop("mem/realloc"(ptr_13, 19, 1, 0));
-            return count_19;
+            return;
         }
         continue l15;
     };

@@ -56,9 +56,9 @@ type "functype//wasi/$example:dom/global#root" = fn() -> ref extern;  // TypeId(
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(15)
 
-type "functype//./extern_handle_host_object.wado/$cm_binding__example:dom/global#root" = fn() -> ref extern;  // TypeId(16)
+type "functype//./extern_handle_host_object.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//./extern_handle_host_object.wado/$cm_export__run" = fn();  // TypeId(17)
+type "functype//./extern_handle_host_object.wado/$cm_binding__example:dom/global#root" = fn() -> ref extern;  // TypeId(17)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(18)
 
@@ -174,10 +174,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:builtin::$shared$core:prelude/traits.wado//Backed<./extern_handle_host_object.wado/Tag>$0: ref "core:prelude/traits.wado//Backed<./extern_handle_host_object.wado/Tag>" = struct.new "core:prelude/traits.wado//Backed<./extern_handle_host_object.wado/Tag>" { value: ref.as_non_null(struct.new "./extern_handle_host_object.wado//Tag" {}) };
 
-fn "./extern_handle_host_object.wado/$cm_binding__example:dom/global#root"() with Dom {
-    return "wasi/$example:dom/global#root"();
-}
-
 fn "./extern_handle_host_object.wado/$cm_export__run"() {
     let $v_0: ref extern;
     let $v_4: ref extern;
@@ -252,6 +248,10 @@ builtin::black_box(element): "), used: 30 }), "core:rt/core:rt/inspect_slot_valu
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./extern_handle_host_object.wado/$cm_binding__example:dom/global#root"() with Dom {
+    return "wasi/$example:dom/global#root"();
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

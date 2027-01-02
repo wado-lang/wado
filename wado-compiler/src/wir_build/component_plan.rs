@@ -27,8 +27,10 @@ pub struct ComponentPlan {
     pub world_exports: Vec<WorldExportPlan>,
     /// Test functions to export.
     pub test_exports: Vec<TestExportPlan>,
-    /// The entry module's functions a host of the web imports calls: core
-    /// exports under their own names, which the component does not lift.
+    /// The entry module's functions a host of the web imports calls, to call a
+    /// closure back or to reach an extern handle's slot: core exports under
+    /// their own names, which the component does not lift. Populated by
+    /// `synthesis::cm_binding` as it binds the imports.
     pub host_core_exports: Vec<String>,
     /// Lifts a dependency's guest-effect import is wired to, rather than
     /// exports of the component.
@@ -198,7 +200,6 @@ pub fn build_component_plan(
     post_return_binding_names: &IndexMap<String, String>,
     cm_interface_registry: &CmInterfaceRegistry,
     is_lib_world: bool,
-    host_core_exports: &[String],
     guest_callbacks: &[GuestCallback],
 ) -> ComponentPlan {
     let world_exports = exports
@@ -245,7 +246,7 @@ pub fn build_component_plan(
     ComponentPlan {
         world_exports,
         test_exports,
-        host_core_exports: host_core_exports.to_vec(),
+        host_core_exports: Vec::new(),
         guest_callbacks,
     }
 }

@@ -55,29 +55,29 @@ type "functype//./cm_component_import_args_freed.wado/run" = fn();  // TypeId(18
 
 type "functype//./cm_component_import_args_freed.wado/$cm_export__run" = fn();  // TypeId(19)
 
-type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum" = fn(ref null "core:linear//ListView<u8>") -> u32;  // TypeId(20)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(20)
 
-type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#length" = fn(ref "core:prelude/string.wado//String") -> u32;  // TypeId(21)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(21)
 
-type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum-blob" = fn(ref "tuple//[core:prelude/list.wado/List<u8>, u32]") -> u32;  // TypeId(22)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(22)
 
-type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#wide" = fn(i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, ref null "core:linear//ListView<u8>") -> u32;  // TypeId(23)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(23)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(24)
+type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(24)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(25)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(25)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(26)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(26)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(27)
+type "functype//core:rt/unreachable" = fn();  // TypeId(27)
 
-type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(28)
+type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum" = fn(ref null "core:linear//ListView<u8>") -> u32;  // TypeId(28)
 
-type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(29)
+type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#length" = fn(ref "core:prelude/string.wado//String") -> u32;  // TypeId(29)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(30)
+type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum-blob" = fn(ref "tuple//[core:prelude/list.wado/List<u8>, u32]") -> u32;  // TypeId(30)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(31)
+type "functype//./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#wide" = fn(i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, ref null "core:linear//ListView<u8>") -> u32;  // TypeId(31)
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(32)
 
@@ -248,89 +248,6 @@ fn "./cm_component_import_args_freed.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum"(data) with Lists {
-    return "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum"(data.ptr, data.len);
-}
-
-fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#length"(text) with Lists {
-    let ptr_9: i32;
-    let self_10: i32;
-    let $raw_result: u32;
-    let $text_packed: i64;
-    ptr_9 = "mem/realloc"(0, 0, 1, local.tee self_10(text.used));
-    "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(text.repr, ptr_9, self_10);
-    $raw_result = "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#length"(local.tee self_10(builtin::i32_wrap_i64(local.tee $text_packed(builtin::i64_extend_i32_u(ptr_9) | (builtin::i64_extend_i32_s(self_10) << 32_i64)))), local.tee ptr_9(builtin::i32_wrap_i64($text_packed >> 32_i64)));
-    if ptr_9 > 0 {
-        drop("mem/realloc"(self_10, ptr_9, 1, 0));
-    }
-    return $raw_result;
-}
-
-fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum-blob"(blob) with Lists {
-    let $list_i: i32;
-    let $list_base: i32;
-    let self_18: i32;
-    let $licm_repr_28: ref Array<u8>;
-    let $list_val: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely(local.tee self_18(local.tee $list_val(blob.0).used) < 0) {
-        cold_path;
-        "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
-        unreachable;
-    }
-    $list_base = "mem/realloc"(0, 0, 1, self_18);
-    $list_i = 0;
-    $licm_repr_28 = $list_val.repr;
-    b17: block {
-        l18: loop {
-            break_if b17 (builtin::i64_extend_i32_s($list_i) + 3_i64) >= builtin::i64_extend_i32_s(self_18);
-            builtin::store_u8($list_base + $list_i, builtin::array_get_value<u8>($licm_repr_28, $list_i));
-            builtin::store_u8($list_base + local.tee $list_i($list_i + 1), builtin::array_get_value<u8>($licm_repr_28, $list_i));
-            builtin::store_u8($list_base + local.tee $list_i($list_i + 1), builtin::array_get_value<u8>($licm_repr_28, $list_i));
-            builtin::store_u8($list_base + local.tee $list_i($list_i + 1), builtin::array_get_value<u8>($licm_repr_28, $list_i));
-            $list_i = $list_i + 1;
-            continue l18;
-        };
-    };
-    b19: block {
-        l20: loop {
-            break_if b19 $list_i >= self_18;
-            builtin::store_u8($list_base + $list_i, builtin::array_get_value<u8>($licm_repr_28, $list_i));
-            $list_i = $list_i + 1;
-            continue l20;
-        };
-    };
-    $list_i = "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum-blob"($list_base, self_18, blob.1);
-    if self_18 > 0 {
-        drop("mem/realloc"($list_base, self_18, 1, 0));
-    }
-    return $list_i;
-}
-
-fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#wide"(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, data) with Lists {
-    let $params_buf: i32;
-    builtin::store_i32(local.tee $params_buf("mem/realloc"(0, 0, 4, 72)), a);
-    builtin::store_i32($params_buf + 4, b);
-    builtin::store_i32($params_buf + 8, c);
-    builtin::store_i32($params_buf + 12, d);
-    builtin::store_i32($params_buf + 16, e);
-    builtin::store_i32($params_buf + 20, f);
-    builtin::store_i32($params_buf + 24, g);
-    builtin::store_i32($params_buf + 28, h);
-    builtin::store_i32($params_buf + 32, i);
-    builtin::store_i32($params_buf + 36, j);
-    builtin::store_i32($params_buf + 40, k);
-    builtin::store_i32($params_buf + 44, l);
-    builtin::store_i32($params_buf + 48, m);
-    builtin::store_i32($params_buf + 52, n);
-    builtin::store_i32($params_buf + 56, o);
-    builtin::store_i32($params_buf + 60, p);
-    builtin::store_i32($params_buf + 64, data.ptr);
-    builtin::store_i32($params_buf + 68, data.len);
-    a = "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#wide"($params_buf);
-    drop("mem/realloc"($params_buf, 72, 4, 0));
-    return a;
-}
-
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
     let a_4: i64;
     return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
@@ -341,15 +258,15 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-    b22: block {
-        l23: loop {
-            break_if b22 (digit_count - offset) < 2;
+    b15: block {
+        l16: loop {
+            break_if b15 (digit_count - offset) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l23;
+            continue l16;
         };
     };
     if digit_count > offset {
@@ -423,35 +340,35 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b44: block {
-        l45: loop {
-            break_if b44 i > $licm_arith_9;
+    b37: block {
+        l38: loop {
+            break_if b37 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
-            continue l45;
+            continue l38;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
-    b47: block {
-        l48: loop {
-            break_if b47 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b40: block {
+        l41: loop {
+            break_if b40 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l48;
+            continue l41;
         };
     };
-    b49: block {
-        l50: loop {
-            break_if b49 i >= len;
+    b42: block {
+        l43: loop {
+            break_if b42 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l50;
+            continue l43;
         };
     };
 }
@@ -484,6 +401,89 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum"(data) with Lists {
+    return "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum"(data.ptr, data.len);
+}
+
+fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#length"(text) with Lists {
+    let ptr_9: i32;
+    let self_10: i32;
+    let $raw_result: u32;
+    let $text_packed: i64;
+    ptr_9 = "mem/realloc"(0, 0, 1, local.tee self_10(text.used));
+    "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(text.repr, ptr_9, self_10);
+    $raw_result = "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#length"(local.tee self_10(builtin::i32_wrap_i64(local.tee $text_packed(builtin::i64_extend_i32_u(ptr_9) | (builtin::i64_extend_i32_s(self_10) << 32_i64)))), local.tee ptr_9(builtin::i32_wrap_i64($text_packed >> 32_i64)));
+    if ptr_9 > 0 {
+        drop("mem/realloc"(self_10, ptr_9, 1, 0));
+    }
+    return $raw_result;
+}
+
+fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum-blob"(blob) with Lists {
+    let $list_i: i32;
+    let $list_base: i32;
+    let self_18: i32;
+    let $licm_repr_28: ref Array<u8>;
+    let $list_val: ref "core:prelude/list.wado//List<u8>";
+    if @unlikely(local.tee self_18(local.tee $list_val(blob.0).used) < 0) {
+        cold_path;
+        "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
+        unreachable;
+    }
+    $list_base = "mem/realloc"(0, 0, 1, self_18);
+    $list_i = 0;
+    $licm_repr_28 = $list_val.repr;
+    b46: block {
+        l47: loop {
+            break_if b46 (builtin::i64_extend_i32_s($list_i) + 3_i64) >= builtin::i64_extend_i32_s(self_18);
+            builtin::store_u8($list_base + $list_i, builtin::array_get_value<u8>($licm_repr_28, $list_i));
+            builtin::store_u8($list_base + local.tee $list_i($list_i + 1), builtin::array_get_value<u8>($licm_repr_28, $list_i));
+            builtin::store_u8($list_base + local.tee $list_i($list_i + 1), builtin::array_get_value<u8>($licm_repr_28, $list_i));
+            builtin::store_u8($list_base + local.tee $list_i($list_i + 1), builtin::array_get_value<u8>($licm_repr_28, $list_i));
+            $list_i = $list_i + 1;
+            continue l47;
+        };
+    };
+    b48: block {
+        l49: loop {
+            break_if b48 $list_i >= self_18;
+            builtin::store_u8($list_base + $list_i, builtin::array_get_value<u8>($licm_repr_28, $list_i));
+            $list_i = $list_i + 1;
+            continue l49;
+        };
+    };
+    $list_i = "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#sum-blob"($list_base, self_18, blob.1);
+    if self_18 > 0 {
+        drop("mem/realloc"($list_base, self_18, 1, 0));
+    }
+    return $list_i;
+}
+
+fn "./sub/wasm_import_cm_list_sum.wat/$cm_binding__wado:test-dependency67670f1cb39b3431/lists@0.1.0#wide"(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, data) with Lists {
+    let $params_buf: i32;
+    builtin::store_i32(local.tee $params_buf("mem/realloc"(0, 0, 4, 72)), a);
+    builtin::store_i32($params_buf + 4, b);
+    builtin::store_i32($params_buf + 8, c);
+    builtin::store_i32($params_buf + 12, d);
+    builtin::store_i32($params_buf + 16, e);
+    builtin::store_i32($params_buf + 20, f);
+    builtin::store_i32($params_buf + 24, g);
+    builtin::store_i32($params_buf + 28, h);
+    builtin::store_i32($params_buf + 32, i);
+    builtin::store_i32($params_buf + 36, j);
+    builtin::store_i32($params_buf + 40, k);
+    builtin::store_i32($params_buf + 44, l);
+    builtin::store_i32($params_buf + 48, m);
+    builtin::store_i32($params_buf + 52, n);
+    builtin::store_i32($params_buf + 56, o);
+    builtin::store_i32($params_buf + 60, p);
+    builtin::store_i32($params_buf + 64, data.ptr);
+    builtin::store_i32($params_buf + 68, data.len);
+    a = "wasi/$wado:test-dependency67670f1cb39b3431/lists@0.1.0#wide"($params_buf);
+    drop("mem/realloc"($params_buf, 72, 4, 0));
+    return a;
 }
 
 fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {

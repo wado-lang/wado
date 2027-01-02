@@ -1,10 +1,10 @@
 //! TIR synthesis: the functions user code cannot express — auto-derived `Eq` /
 //! `Ord` for enums, `Inspect` / `Display` fallback impls, a template shape's
-//! per-hole formatting bridge, and Component Model import / export adapters.
+//! per-hole formatting bridge, and Component Model bindings.
 //! What emits a trait call runs pre-monomorphize, so the call resolves to a
 //! concrete implementation there. What needs concrete types runs after it: a
 //! type's reflect bridges, a worker's entries, the drops of affine values, and
-//! the Component Model's async and resource primitives.
+//! the binding of what the program calls of the Component Model.
 
 pub mod affine_drop;
 pub mod cm_binding;
@@ -19,8 +19,6 @@ pub mod template;
 pub mod traits;
 pub mod widen;
 pub mod worker_entries;
-
-use std::sync::Arc;
 
 use crate::compiler_host::Code;
 use crate::module_source::ModuleSource;
@@ -86,7 +84,7 @@ fn synthesize_reflect_metadata(project: &mut Package) {
 ///    the auto-derived bodies dispatch through
 /// 2. Traits — generates `Eq`/`Ord` for enums, `Inspect`/`Display` for all types
 /// 3. Template shapes — each shape's `$hole_fmt` bridge into the format traits
-/// 4. CM bindings — generates Component Model boundary adapters
+/// 4. CM bindings — binds the exports across the Component Model boundary
 pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     let mut project = project;
 
@@ -115,18 +113,13 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
         list_view::expand_list_views(module, &tt, &trait_env);
     }
 
-    // Effect-dispatch wrapper synthesis and call-site rewriting run before
-    // cm_binding, so a user resource call is intercepted at its pre-cm_binding
-    // `cm_name`-tagged shape and routed to the dispatch wrapper, whose fallback
-    // emits that same shape for cm_binding to rewrite uniformly.
-    let registry = Arc::clone(&project.cm_interface_registry);
-    let call_sites = CmCallSites::new(&registry, &project);
-    let mut project = effect_dispatch::synthesize_pre_cm_binding(project, &call_sites)
-        .map_err(SynthesisError::from)?;
+    let call_sites = CmCallSites::new(&project);
+    let mut project =
+        effect_dispatch::synthesize_dispatch(project, &call_sites).map_err(SynthesisError::from)?;
+    project.cm_call_sites = call_sites;
 
-    // Before CM bindings, which export `respond`.
+    // Before the export adapters, which export `respond`.
     worker_entries::synthesize_worker_export(&mut project);
 
-    let project = cm_binding::generate_adapters(project, &call_sites)?;
-    Ok(project)
+    cm_binding::generate_export_adapters(project)
 }

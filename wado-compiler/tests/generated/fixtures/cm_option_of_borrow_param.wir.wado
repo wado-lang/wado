@@ -12,9 +12,9 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-item" = fn() -> i32;  // TypeId(2)
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#use-item" = fn(i32, i32);  // TypeId(3)
 
-type "functype//./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item" = fn(ref null "core:prelude/async.wado//Borrow<./cm_option_of_borrow_param.wado/Item>");  // TypeId(4)
+type "functype//./cm_option_of_borrow_param.wado/$cm_export__run" = fn();  // TypeId(4)
 
-type "functype//./cm_option_of_borrow_param.wado/$cm_export__run" = fn();  // TypeId(5)
+type "functype//./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item" = fn(ref null "core:prelude/async.wado//Borrow<./cm_option_of_borrow_param.wado/Item>");  // TypeId(5)
 
 type "functype//wasi/resource-drop:./cm_option_of_borrow_param.wado#Item" = fn(i32);  // TypeId(6)
 
@@ -28,6 +28,16 @@ import fn wasi/$wasi:demo/gfx@0.1.0#use-item from "wasi/$wasi:demo/gfx@0.1.0#use
 import memory (1) from "mem/memory";
 import fn wasi/resource-drop:./cm_option_of_borrow_param.wado#Item from "wasi/resource-drop:./cm_option_of_borrow_param.wado#Item";
 import fn wasi/task-return from "wasi/task-return";
+
+fn "./cm_option_of_borrow_param.wado/$cm_export__run"() {
+    let a: i32;
+    "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(struct.new "core:prelude/async.wado//Borrow<./cm_option_of_borrow_param.wado/Item>" { handle: local.tee a("./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"()) });
+    "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(ref.null none);
+    if (a == 0) == 0 {
+        "wasi/resource-drop:./cm_option_of_borrow_param.wado#Item"(a);
+    }
+    "wasi/task-return"(0);
+}
 
 fn "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
     return "wasi/$wasi:demo/gfx@0.1.0#get-item"();
@@ -43,16 +53,6 @@ fn "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(
     } else {
     }
     "wasi/$wasi:demo/gfx@0.1.0#use-item"($item_disc, $item_inner_0);
-}
-
-fn "./cm_option_of_borrow_param.wado/$cm_export__run"() {
-    let a: i32;
-    "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(struct.new "core:prelude/async.wado//Borrow<./cm_option_of_borrow_param.wado/Item>" { handle: local.tee a("./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"()) });
-    "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(ref.null none);
-    if (a == 0) == 0 {
-        "wasi/resource-drop:./cm_option_of_borrow_param.wado#Item"(a);
-    }
-    "wasi/task-return"(0);
 }
 
 export fn "./cm_option_of_borrow_param.wado/$cm_export__run" as "run"
