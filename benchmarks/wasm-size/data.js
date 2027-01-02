@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798864497193,
+  "lastUpdate": 1798865635479,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110321,6 +110321,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/036d00dee101464d4f5be69d641fefd7073c42e5"
         },
         "date": 1798864496406,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "402909b808ead7c9c19c21c6981d5610d392c1fa",
+          "message": "Merge pull request #3493 from wado-lang/gfx/eager-euler-hsl3j1\n\nfeat: release wado for Linux as static musl binaries, which run on any distribution",
+          "timestamp": "2027-01-02T03:17:32Z",
+          "tree_id": "b8c43295d49cbb1928061b0227d072be748e6465",
+          "url": "https://github.com/wado-lang/wado/commit/402909b808ead7c9c19c21c6981d5610d392c1fa"
+        },
+        "date": 1798865634612,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
