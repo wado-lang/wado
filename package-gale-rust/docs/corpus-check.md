@@ -25,5 +25,5 @@ Every `.rs` this repository tracks parses clean, so any `ng` line is a
 regression. Each failing file reports exactly one diagnostic — it dies once and
 recovery carries the rest — so the count is files, not errors.
 
-The inline-path detector that `mise run check-rust-paths` runs needs the same
-clean corpus, since a file it cannot parse is reported rather than counted.
+`mise run check-rust-rules` needs the same clean corpus, since a file it cannot
+parse is reported rather than counted.

@@ -64,7 +64,7 @@ mise run clippy-fix
 mise run update-golden-format-fixtures
 mise run doc-stdlib
 mise run update-docs-index
-mise run update-rust-paths-baseline
+mise run update-rust-rules-baselines
 mise run update-wadopoet-vocabulary
 mise run format
 mise run test
@@ -95,7 +95,7 @@ run = """
 set -xe -o pipefail
 mise run check-deps
 mise run check-unit-graph
-mise run check-rust-paths
+mise run check-rust-rules
 mise run check-spec-examples
 mise run check-gale-runtime
 mise run check-wadopoet-vocabulary
@@ -128,13 +128,14 @@ run = "tools/dev-bin.sh wado-dev-tools highlight-vocab"
 # would be confined to the current directory, which a worktree's git directory
 # is not. Each run lists it under target/, where `wado run` can read it, in a
 # file `mktemp` names, so two runs in one worktree never read each other's.
-[tasks.check-rust-paths]
-description = "Fail if a Rust file gained a `crate::` / `super::` path outside a module-level `use` item"
+# One parse of each file answers for every rule.
+[tasks.check-rust-rules]
+description = "Fail if a Rust file breaks a rule in package-gale-rust/src/rules.wado past its baseline"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p target
-dir="$(mktemp -d target/rust-paths.XXXXXX)"
+dir="$(mktemp -d target/rust-rules.XXXXXX)"
 trap 'rm -rf "${dir}"' EXIT
 git ls-files '*.rs' > "${dir}/all"
 # A `wado run` parses on one core, so the corpus goes to one run per core,
@@ -150,10 +151,11 @@ while IFS= read -r path; do
     i=$((i + 1))
 done < "${dir}/all"
 wado="$(tools/dev-bin.sh --path wado)"
-tool=package-gale-rust/tools/inline_paths.wado
-# Compiles the tool into the build cache once, rather than once per shard.
+tool=package-gale-rust/tools/rust_rules.wado
+# Compiles the tool into the build cache once, rather than once per shard. It
+# lists rather than checks, so a break is left for the shards to report.
 head -n 1 "${dir}/all" > "${dir}/warm"
-"${wado}" run "${tool}" -- --check --paths-from "${dir}/warm" > /dev/null
+"${wado}" run "${tool}" -- --paths-from "${dir}/warm" > /dev/null
 pids=()
 for shard in "${dir}"/shard-*; do
     "${wado}" run "${tool}" -- --check --paths-from "${shard}" > "${shard}.log" 2>&1 &
@@ -167,9 +169,9 @@ cat "${dir}"/shard-*.log
 exit "${status}"
 """
 
-[tasks.list-rust-paths]
-description = "List the inline `crate::` / `super::` paths the named Rust files carry"
-run = "tools/dev-bin.sh wado run package-gale-rust/tools/inline_paths.wado --"
+[tasks.list-rust-violations]
+description = "List what check-rust-rules counts in the named Rust files"
+run = "tools/dev-bin.sh wado run package-gale-rust/tools/rust_rules.wado --"
 
 [tasks.check-spec-examples]
 description = "Fail if a `wado` block in the specification does not quote an e2e fixture or a source file"
@@ -224,16 +226,16 @@ mise run update-wadopoet-vocabulary
 git diff --exit-code -- package-wadopoet/src/vocabulary.wado
 """
 
-[tasks.update-rust-paths-baseline]
-description = "Record the inline paths each Rust file still carries, ratcheting the baseline down"
+[tasks.update-rust-rules-baselines]
+description = "Record what check-rust-rules still counts in each Rust file, ratcheting the baselines down"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p target
-list="$(mktemp target/rust-paths.XXXXXX)"
+list="$(mktemp target/rust-rules.XXXXXX)"
 trap 'rm -f "${list}"' EXIT
 git ls-files '*.rs' > "${list}"
-tools/dev-bin.sh wado run package-gale-rust/tools/inline_paths.wado -- --update --paths-from "${list}"
+tools/dev-bin.sh wado run package-gale-rust/tools/rust_rules.wado -- --update --paths-from "${list}"
 """
 
 [tasks.check-deps]

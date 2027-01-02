@@ -2,18 +2,10 @@
 //! the top of a module, read off the grammar rather than off bytes.
 
 use rust from "./grammar.wado";
-use { parse_rust } from "./lib.wado";
 
-/// One path written outside a module-level `use`, at a 1-based line and column.
-internal struct InlinePath {
-    internal line: i32,
-    internal column: i32,
-    internal text: String,
-}
-
-/// The character offset of every `crate` / `super` that opens a path outside a
+/// The byte offset of every `crate` / `super` that opens a path outside a
 /// module-level `use`, paired with the text a report quotes for it.
-fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
+internal fn inline_paths(result: &rust::ParseResult) -> List<[i32, String]> {
     let toks = result.tokens;
     let mut out: List<[i32, String]> = [];
     let mut depth = 0;
@@ -56,40 +48,4 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
         },
     });
     return out;
-}
-
-/// Each root's line and column, the column counted in chars. The roots are byte
-/// offsets into `src`.
-fn locate(src: &StrSlice, roots: &List<[i32, String]>) -> List<InlinePath> {
-    let mut out: List<InlinePath> = List::with_capacity(roots.len());
-    let mut line = 1;
-    let mut column = 1;
-    let mut i = 0;
-    for let mut k = 0; k < roots.len(); k += 1 {
-        let at = roots[k].0;
-        assert at >= i, "path roots must arrive in source order";
-        while i < at {
-            let b = src.byte_at(i);
-            if b == b'\n' {
-                line += 1;
-                column = 1;
-            } else if src.is_char_boundary(i) {
-                column += 1;
-            }
-            i += 1;
-        }
-        out.push(InlinePath { line, column, text: roots[k].1 });
-    }
-    return out;
-}
-
-/// Every inline path in `source`, or why it could not be parsed: recovery drops
-/// tokens, so a count taken from a broken tree would license what it missed.
-internal fn find_inline_paths<S: AsStrSlice>(source: S) -> Result<List<InlinePath>, String> {
-    let result = parse_rust(source);
-    if result.diagnostics.len() > 0 {
-        let first = result.diagnostics[0];
-        return Result::Err(`${first.message} at ${first.rule_path()}`);
-    }
-    return Result::Ok(locate(&result.tokens.src, &path_roots(&result)));
 }

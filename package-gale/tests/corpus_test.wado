@@ -80,11 +80,12 @@ fn baseline_with<S: AsStrSlice>(case: S, text: String) -> String with Preopens {
     return path;
 }
 
-/// `ratchet`'s exit status on `counts`, and what it printed.
+/// `ratchet`'s exit status on `counts`, taken over `a.rs` and `new.rs`, and what
+/// it printed.
 fn ratchet_run(baseline: &String, counts: HashMap<String, i32>, update: bool) -> [i32, Console] with (Preopens, Log) {
     let mut console = Console {};
     let status = with &mut console do {
-        ratchet(baseline, &counts, update, NOUN, REMEDY);
+        ratchet(baseline, &["a.rs", "new.rs"], &counts, update, NOUN, REMEDY);
     };
     console.end_writes();
     return [status, move console];
@@ -98,11 +99,22 @@ test "counts that match the baseline pass" {
     assert console.stderr() == "";
 }
 
-test "counts below the baseline pass and ask for an update" {
-    let baseline = baseline_with("ratchet-shrunk", "{\"a.rs\": 2, \"b.rs\": 1}");
+test "a measured file below its row fails, and so does a row whose file is gone" {
+    let baseline = baseline_with("ratchet-shrunk", "{\"a.rs\": 2, \"gone.rs\": 1}");
     let [status, console] = ratchet_run(&baseline, { "a.rs": 1 }, false);
+    assert status == 1;
+    assert console.stdout() == "";
+    assert console.stderr() == `error: ${baseline} allows more inline paths than are left:\n  a.rs: 2 -> 1\n  gone.rs: 1 -> 0\n\nRecord the lower counts with --update.\n`;
+}
+
+test "a file the run did not measure is not judged" {
+    let unmeasured = `${scratch(SUITE, "ratchet-unmeasured")}/b.rs`;
+    let text: String = "";
+    fs::write(unmeasured, &text).unwrap();
+    let baseline = baseline_with("ratchet-partial", `{"a.rs": 2, "${unmeasured}": 1}`);
+    let [status, console] = ratchet_run(&baseline, { "a.rs": 2 }, false);
     assert status == 0;
-    assert console.stdout() == "ok: no file gained inline paths (1 left, 2 fewer than the baseline — run --update)\n";
+    assert console.stdout() == "ok: no file gained inline paths (2 left)\n";
 }
 
 test "a file that grew fails, naming each file with its old and new count" {

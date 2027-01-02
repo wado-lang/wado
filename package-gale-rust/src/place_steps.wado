@@ -1,0 +1,166 @@
+//! Every pattern in the compiler's sources that takes a place apart by hand: it
+//! binds the base of a `FieldAccess`, and its `match` leaves some other kind of
+//! expression unnamed.
+//!
+//! `tir_place.rs` and `source_place.rs` own the step from a place to its base. A
+//! walk that matches the step itself knows some of the steps and not the
+//! others. A `match` that names every kind is no such walk: a kind added later
+//! fails to compile there.
+
+use rust from "./grammar.wado";
+use { PathPattern, Path } from "core:fs";
+
+global SOURCES: String = "wado-compiler/src/**/*.rs";
+global OWNERS: List<String> = ["wado-compiler/src/tir_place.rs", "wado-compiler/src/source_place.rs"];
+
+internal fn covers_place_steps(path: &String) -> bool {
+    let sources = PathPattern::parse(SOURCES).unwrap();
+    return sources.matches(&Path::parse(path).unwrap()) && !OWNERS.contains_str(path);
+}
+
+/// A `match` being walked.
+struct Match {
+    hits: List<[i32, String]>,
+    /// Whether the arm at hand takes whatever is left.
+    arm_takes_rest: bool = false,
+    /// Whether some arm does, so the kinds it leaves out go unnamed.
+    partial: bool = false,
+}
+
+/// The outermost pattern being walked.
+struct Pattern {
+    depth: i32,
+    /// Whether it is an arm's, rather than a `let`'s.
+    of_arm: bool,
+    tokens: i32 = 0,
+    /// Whether its last token is `_` or a name that binds.
+    takes_any: bool = false,
+}
+
+/// The offset of each pattern taking a `FieldAccess` apart by hand.
+internal fn place_steps(result: &rust::ParseResult) -> List<[i32, String]> {
+    let toks = result.tokens;
+    let mut out: List<[i32, String]> = [];
+    let mut open: List<rust::NodeKind> = [];
+    let mut walked: List<Match> = [];
+    let mut pattern: Option<Pattern> = null;
+    // A macro's tokens are no tree, so a `matches!` is the tokens before this.
+    let mut matches_macro_end = 0;
+    result.walk(&mut |event| match event {
+        Open([kind, _, _]) => {
+            let parent = open.last();
+            open.push(kind);
+            if kind == rust::NodeKind::matchExpression {
+                walked.push(Match { hits: [] });
+            } else if kind == rust::NodeKind::matchArmGuard {
+                walked[walked.len() - 1].arm_takes_rest = false;
+            } else if pattern == null && (kind == rust::NodeKind::pattern || kind == rust::NodeKind::patternNoTopAlt) {
+                pattern = Some(Pattern {
+                    depth: open.len(),
+                    of_arm: parent == Some(rust::NodeKind::matchArm),
+                });
+            }
+        },
+        _::Close => {
+            let kind = open[open.len() - 1];
+            if let Some(closing) = pattern && closing.depth == open.len() {
+                if closing.of_arm {
+                    walked[walked.len() - 1].arm_takes_rest = closing.tokens == 1 && closing.takes_any;
+                }
+                pattern = null;
+            }
+            if kind == rust::NodeKind::matchArm && walked[walked.len() - 1].arm_takes_rest {
+                walked[walked.len() - 1].partial = true;
+            } else if kind == rust::NodeKind::matchExpression && let Some(closed) = walked.pop() && closed.partial {
+                out.extend(&closed.hits);
+            }
+            open.pop();
+        },
+        Token([tok, kind, start, _]) => {
+            if let Some(at) = &mut pattern {
+                at.tokens += 1;
+                at.takes_any = kind == rust::TokenKind::UNDERSCORE || binds(&toks, tok);
+            }
+            if opens_matches_macro(&toks, tok) {
+                matches_macro_end = group_end(&toks, tok + 2);
+            }
+            if (pattern != null || tok < matches_macro_end) && takes_base(&toks, tok) {
+                let hit = [start, `${toks.token_text(tok)}::FieldAccess`];
+                if let Some(at) = pattern && at.of_arm {
+                    walked[walked.len() - 1].hits.push(hit);
+                } else {
+                    out.push(hit);
+                }
+            }
+        },
+    });
+    out.sort_by(&|a, b| a.0.cmp(&b.0));
+    return out;
+}
+
+fn is_name(toks: &rust::TokenStream, tok: i32, name: String) -> bool {
+    return is_kind(&toks, tok, rust::TokenKind::NON_KEYWORD_IDENTIFIER) && toks.token_text(tok) == name;
+}
+
+fn is_kind(toks: &rust::TokenStream, tok: i32, kind: rust::TokenKind) -> bool {
+    return tok < toks.len() && toks.kind_at(tok) == kind;
+}
+
+/// Whether `tok`, alone in a pattern, is a name that binds: a constant's is
+/// written in capitals.
+fn binds(toks: &rust::TokenStream, tok: i32) -> bool {
+    return is_kind(&toks, tok, rust::TokenKind::NON_KEYWORD_IDENTIFIER)
+        && !toks.token_text(tok).as_str_slice().chars().next().unwrap().is_ascii_uppercase();
+}
+
+fn opens_matches_macro(toks: &rust::TokenStream, tok: i32) -> bool {
+    return is_kind(&toks, tok + 1, rust::TokenKind::NOT)
+        && is_kind(&toks, tok + 2, rust::TokenKind::LPAREN)
+        && is_name(&toks, tok, "matches");
+}
+
+/// Whether `tok` opens `TirExprKind::FieldAccess { … }` or `Expr::FieldAccess(…)`
+/// with the base bound inside.
+fn takes_base(toks: &rust::TokenStream, tok: i32) -> bool {
+    if !is_kind(&toks, tok + 1, rust::TokenKind::PATHSEP)
+        || !is_name(&toks, tok + 2, "FieldAccess")
+        || !is_name(&toks, tok, "TirExprKind") && !is_name(&toks, tok, "Expr") {
+        return false;
+    }
+    let group = tok + 3;
+    if is_kind(&toks, group, rust::TokenKind::LPAREN) {
+        return !is_kind(&toks, group + 1, rust::TokenKind::UNDERSCORE)
+            && !is_kind(&toks, group + 1, rust::TokenKind::DOTDOT);
+    }
+    if !is_kind(&toks, group, rust::TokenKind::LCURLYBRACE) {
+        return false;
+    }
+    for let at of group + 1..<group_end(&toks, group) {
+        if is_name(&toks, at, "expr") && !is_kind(&toks, at - 1, rust::TokenKind::COLON) {
+            return !is_kind(&toks, at + 1, rust::TokenKind::COLON)
+                || !is_kind(&toks, at + 2, rust::TokenKind::UNDERSCORE);
+        }
+    }
+    return false;
+}
+
+/// The token past the bracket closing the one at `open`.
+fn group_end(toks: &rust::TokenStream, open: i32) -> i32 {
+    let mut depth = 0;
+    for let at of open..<toks.len() {
+        let kind = toks.kind_at(at);
+        if kind == rust::TokenKind::LPAREN
+            || kind == rust::TokenKind::LCURLYBRACE
+            || kind == rust::TokenKind::LSQUAREBRACKET {
+            depth += 1;
+        } else if kind == rust::TokenKind::RPAREN
+            || kind == rust::TokenKind::RCURLYBRACE
+            || kind == rust::TokenKind::RSQUAREBRACKET {
+            depth -= 1;
+            if depth == 0 {
+                return at + 1;
+            }
+        }
+    }
+    panic("a file that parses closes every bracket");
+}

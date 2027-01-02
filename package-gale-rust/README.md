@@ -28,8 +28,9 @@ package re-exports name the node and token kinds.
 
 - `tools/corpus_check.wado` parses a list of Rust files and reports the ones
   that fail.
-- `tools/inline_paths.wado` lists the `crate::` and `super::` paths a file
-  writes outside a module-level `use`; `mise run check-rust-paths` runs it.
+- `tools/rust_rules.wado` lists where a file breaks the repository's own rules
+  for Rust, or holds the counts to a baseline per rule; `mise run check-rust-rules`
+  runs it. `src/rules.wado` holds the rules.
 - `benchmark/parse.wado` times the parser on `benchmark/input.rs`.
 - `benchmark/nesting.wado` times the same statements nested in blocks to each
   depth, per kilobyte.

@@ -1,4 +1,9 @@
-use { find_inline_paths } from "../src/inline_paths.wado";
+use { parse_whole, violations, Violation } from "../src/rules.wado";
+use { inline_paths } from "../src/inline_paths.wado";
+
+fn find_inline_paths(source: String) -> Result<List<Violation>, String> {
+    return Result::Ok(violations(&parse_whole(source)?, inline_paths));
+}
 
 test "a path outside a use item is reported with its position" {
     let hits = find_inline_paths("fn f() -> super::T { crate::g() }\n").unwrap();

@@ -1,0 +1,89 @@
+//! The rules this repository's Rust files are held to, and where one parse of a
+//! file breaks them.
+
+use rust from "./grammar.wado";
+use { parse_rust } from "./lib.wado";
+use { inline_paths } from "./inline_paths.wado";
+use { place_steps, covers_place_steps } from "./place_steps.wado";
+
+internal struct Rule {
+    /// What a break of the rule is called, in the plural.
+    internal noun: String,
+    /// How many breaks each file still holds.
+    internal baseline: String,
+    internal remedy: String,
+    /// Whether the rule holds in the file at a path from the repository root.
+    internal covers: fn(&String) -> bool,
+    /// The byte offset of each break, in source order, and the text a report
+    /// quotes for it.
+    internal find: fn(&rust::ParseResult) -> List<[i32, String]>,
+}
+
+internal fn rules() -> List<Rule> {
+    return [
+        Rule {
+            noun: "inline `crate::` / `super::` paths",
+            baseline: "tools/rust-inline-paths.json",
+            remedy: "Import them with a `use` at the top of the module.",
+            covers: |_path| true,
+            find: inline_paths,
+        },
+        Rule {
+            noun: "places taken apart by hand",
+            baseline: "tools/rust-place-steps.json",
+            remedy: "Take the base from `tir_place::step` or `source_place::step`, and read a field's index off the node beside it.",
+            covers: covers_place_steps,
+            find: place_steps,
+        },
+    ];
+}
+
+/// One break of a rule, at a 1-based line and column.
+internal struct Violation {
+    internal line: i32,
+    internal column: i32,
+    internal text: String,
+}
+
+/// The tree of `source`, or why it could not be parsed: recovery drops tokens,
+/// so a count taken from a broken tree would license what it missed.
+internal fn parse_whole<S: AsStrSlice>(source: S) -> Result<rust::ParseResult, String> {
+    let result = parse_rust(source);
+    if result.diagnostics.len() > 0 {
+        let first = result.diagnostics[0];
+        return Result::Err(`${first.message} at ${first.rule_path()}`);
+    }
+    return Result::Ok(result);
+}
+
+/// What `find`, a rule's, reports of `result`.
+internal fn violations(
+    result: &rust::ParseResult,
+    find: fn(&rust::ParseResult) -> List<[i32, String]>,
+) -> List<Violation> {
+    return locate(&result.tokens.src, &find(&result));
+}
+
+/// Each hit's line and column, the column counted in chars.
+fn locate(src: &StrSlice, hits: &List<[i32, String]>) -> List<Violation> {
+    let mut out: List<Violation> = List::with_capacity(hits.len());
+    let mut line = 1;
+    let mut column = 1;
+    let mut i = 0;
+    for let mut k = 0; k < hits.len(); k += 1 {
+        let at = hits[k].0;
+        assert at >= i, "hits must arrive in source order";
+        while i < at {
+            let b = src.byte_at(i);
+            if b == b'\n' {
+                line += 1;
+                column = 1;
+            } else if src.is_char_boundary(i) {
+                column += 1;
+            }
+            i += 1;
+        }
+        out.push(Violation { line, column, text: hits[k].1 });
+    }
+    return out;
+}

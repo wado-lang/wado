@@ -5,7 +5,7 @@
 use { println, eprintln, Stdout, Stderr } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
-use { HashMap } from "core:collections";
+use { HashMap, HashSet } from "core:collections";
 use { from_string, to_string_pretty } from "core:json";
 use { line_starts, line_at } from "./runtime/lex.wado";
 
@@ -164,13 +164,47 @@ fn grown(counts: &HashMap<String, i32>, baseline: &HashMap<String, i32>) -> List
     return out;
 }
 
+/// Every row of `baseline` allowing more than its file holds, as
+/// `[file, was, now]`: one of `measured`, or a file that is gone.
+fn slack(
+    counts: &HashMap<String, i32>,
+    baseline: &HashMap<String, i32>,
+    measured: &List<String>,
+) -> List<[String, i32, i32]> with Preopens {
+    let mut files = HashSet::<String>::with_capacity(measured.len());
+    for let path of &measured {
+        files.insert(path);
+    }
+    let mut out: List<[String, i32, i32]> = [];
+    for let [path, was] of baseline.entries() {
+        let now = counts.get(path).unwrap_or(0);
+        if now < was && (files.contains(path) || !fs::exists(path)) {
+            out.push([path, was, now]);
+        }
+    }
+    return out;
+}
+
+fn report(heading: String, rows: &List<[String, i32, i32]>, remedy: String) with Stderr {
+    eprintln(`error: ${heading}:`);
+    for let row of &rows {
+        eprintln(`  ${row.0}: ${row.1} -> ${row.2}`);
+    }
+    eprintln("");
+    eprintln(remedy);
+}
+
 /// Holds `counts` (file path to how many `noun` it carries, omitting the files
 /// at zero) to the baseline at `baseline_path`, and with `update` records them
 /// there. Returns the exit status. A file that grew fails either way: recording
 /// it would license what the check is there to refuse, so the baseline only
-/// ever ratchets down. `remedy` tells the reader what to do about a growth.
+/// ever ratchets down. Without `update`, a file below its row fails too, since
+/// the slack would let it grow back. `measured` names every file counted, so a
+/// run over some of the files judges those alone. `remedy` tells the reader
+/// what to do about a growth.
 pub fn ratchet(
     baseline_path: String,
+    measured: &List<String>,
     counts: &HashMap<String, i32>,
     update: bool,
     noun: String,
@@ -181,12 +215,7 @@ pub fn ratchet(
     };
     let rows = grown(&counts, &baseline);
     if rows.len() > 0 {
-        eprintln(`error: ${noun} added:`);
-        for let row of &rows {
-            eprintln(`  ${row.0}: ${row.1} -> ${row.2}`);
-        }
-        eprintln("");
-        eprintln(remedy);
+        report(`${noun} added`, &rows, remedy);
         return 1;
     }
     let left = total(&counts);
@@ -197,8 +226,11 @@ pub fn ratchet(
         println(`baseline: ${left} ${noun} in ${counts.len()} files`);
         return 0;
     }
-    let shrunk = total(&baseline) - left;
-    let note = if shrunk > 0 { `, ${shrunk} fewer than the baseline — run --update` } else { "" };
-    println(`ok: no file gained ${noun} (${left} left${note})`);
+    let loose = slack(&counts, &baseline, &measured);
+    if loose.len() > 0 {
+        report(`${baseline_path} allows more ${noun} than are left`, &loose, "Record the lower counts with --update.");
+        return 1;
+    }
+    println(`ok: no file gained ${noun} (${left} left)`);
     return 0;
 }

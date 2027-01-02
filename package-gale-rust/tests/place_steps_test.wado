@@ -1,0 +1,69 @@
+use { parse_whole, violations } from "../src/rules.wado";
+use { place_steps, covers_place_steps } from "../src/place_steps.wado";
+
+/// The lines of `body`, the body of a function from line 2 on, that take a
+/// place apart by hand.
+fn lines(body: String) -> List<i32> {
+    let result = parse_whole(`fn f() {\n${body}\n}\n`).unwrap();
+    return violations(&result, place_steps).into_iter().map(|hit| hit.line).collect();
+}
+
+test "a match that takes a base and leaves the other kinds to a wildcard" {
+    assert lines("match &e.kind {\n  TirExprKind::FieldAccess { expr: inner, .. } => g(inner),\n  _ => h(),\n}") == [3];
+    assert lines("match e {\n  ast::Expr::FieldAccess(fa) => g(&fa.expr),\n  other => h(other),\n}") == [3];
+    assert lines(
+        "match e {\n  TirExprKind::Index { expr, .. }\n  | TirExprKind::FieldAccess { expr, .. } => g(expr),\n  _ => h(),\n}",
+    ) == [4];
+}
+
+test "a match that names every kind is no partial walk" {
+    assert lines("match e {\n  Expr::FieldAccess(fa) => g(fa),\n  Expr::Ident(_) => h(),\n}").is_empty();
+}
+
+test "a guarded wildcard leaves the match to name the rest" {
+    assert lines("match e {\n  Expr::FieldAccess(fa) => g(fa),\n  _ if cold => h(),\n  Expr::Ident(_) => h(),\n}").is_empty();
+}
+
+test "a pattern that binds no base passes" {
+    assert lines(
+        "match (step(e), &e.kind) {\n  (Some((Step::Field, base)), TirExprKind::FieldAccess { field_index, .. }) => g(base),\n  _ => h(),\n}",
+    ).is_empty();
+    assert lines(
+        "match e {\n  TirExprKind::FieldAccess { expr: _, field_index } => g(field_index),\n  Expr::FieldAccess(_) | Expr::FieldAccess(..) => g(),\n  _ => h(),\n}",
+    ).is_empty();
+}
+
+test "each form of let, and a guard's" {
+    assert lines("let TirExprKind::FieldAccess { expr, .. } = e else { return };") == [2];
+    assert lines("if let TirExprKind::FieldAccess { expr, .. } = e { g(expr) }") == [2];
+    assert lines("while let TirExprKind::FieldAccess { expr: base, .. } = &at.kind { at = base; }") == [2];
+    assert lines("if a && let Expr::FieldAccess(fa) = e { g(fa) }") == [2];
+    assert lines("match e {\n  A if let Expr::FieldAccess(fa) = b => g(fa),\n  B => h(),\n}") == [3];
+}
+
+test "a matches! that binds the base, inside another macro or not" {
+    assert lines("matches!(e, Expr::FieldAccess(fa) if g(fa));") == [2];
+    assert lines("assert!(matches!(e.kind, TirExprKind::FieldAccess { expr, .. } if g(expr)));") == [2];
+    assert lines("matches!(e.kind, TirExprKind::FieldAccess { .. });").is_empty();
+}
+
+test "building a node is no pattern" {
+    assert lines("match e {\n  A => TirExprKind::FieldAccess { expr: Box::new(a), field_index },\n  _ => h(),\n}").is_empty();
+}
+
+test "a match inside an arm answers for itself" {
+    let inner = "match b {\n    Expr::FieldAccess(x) => g(x),\n    _ => h(),\n  }";
+    assert lines(`match a {\n  Expr::FieldAccess(x) => ${inner},\n  Expr::Ident(_) => h(),\n}`) == [4];
+    assert lines(`match a {\n  Expr::FieldAccess(x) => ${inner},\n  _ => h(),\n}`) == [3, 4];
+}
+
+test "another enum's FieldAccess is another question" {
+    assert lines("match e {\n  ExprKind::FieldAccess { expr, .. } => g(expr),\n  _ => h(),\n}").is_empty();
+}
+
+test "the rule holds in the compiler's sources but the two that own the step" {
+    assert covers_place_steps(&"wado-compiler/src/lower/translate.rs");
+    assert !covers_place_steps(&"wado-compiler/src/tir_place.rs");
+    assert !covers_place_steps(&"wado-compiler/src/source_place.rs");
+    assert !covers_place_steps(&"wado-cli/src/main.rs");
+}

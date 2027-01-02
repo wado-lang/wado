@@ -1,0 +1,102 @@
+//! Lists, or holds to its baseline, what breaks each of the repository's rules
+//! in the Rust files named.
+
+use { rules, parse_whole, violations, Rule, Violation } from "../src/rules.wado";
+use { collect_paths, ratchet } from "wado-lang:gale";
+use { args, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { HashMap } from "core:collections";
+
+/// What breaks each of `held` in the file at `path`, rule by rule, or `None`,
+/// reported, where the file cannot be read or parsed.
+fn scan(path: &String, held: &List<Rule>) -> Option<List<List<Violation>>> with (Stderr, Preopens) {
+    let source = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln(`error: ${e}`);
+            return null;
+        },
+    };
+    let result = match parse_whole(source) {
+        Ok(result) => result,
+        Err(why) => {
+            eprintln(`error: ${path}: ${why}`);
+            return null;
+        },
+    };
+    let mut found: List<List<Violation>> = [];
+    for let rule of &held {
+        found.push(if (rule.covers)(&path) { violations(&result, rule.find) } else { [] });
+    }
+    return Some(found);
+}
+
+fn list_mode(paths: &List<String>) -> i32 with (Stdout, Stderr, Preopens) {
+    let rules = rules();
+    let mut totals = List::<i32>::filled(rules.len(), 0);
+    let mut status = 0;
+    for let path of &paths {
+        let Some(found) = scan(&path, &rules) else {
+            status = 1;
+            continue;
+        };
+        for let i of 0..<rules.len() {
+            for let hit of &found[i] {
+                println(`${path}:${hit.line}:${hit.column}: ${hit.text}`);
+            }
+            totals[i] += found[i].len();
+        }
+    }
+    for let i of 0..<rules.len() {
+        println(`${totals[i]} ${rules[i].noun}`);
+    }
+    return status;
+}
+
+fn ratchet_mode(paths: &List<String>, update: bool) -> i32 with (Stdout, Stderr, Preopens) {
+    let rules = rules();
+    // File path to the number of breaks it holds, omitting the clean ones. A
+    // baseline is serialized straight from this, so the walk is sorted.
+    let mut counts: List<HashMap<String, i32>> = [];
+    for let _rule of &rules {
+        counts.push(HashMap::<String, i32>::new());
+    }
+    let mut sorted = paths;
+    sorted.sort();
+    let mut failed = 0;
+    for let path of &sorted {
+        let Some(found) = scan(&path, &rules) else {
+            failed += 1;
+            continue;
+        };
+        for let i of 0..<rules.len() {
+            if !found[i].is_empty() {
+                counts[i][path] = found[i].len();
+            }
+        }
+    }
+    if failed > 0 {
+        eprintln(`error: ${failed} of ${paths.len()} files could not be measured`);
+        return 1;
+    }
+    let mut status = 0;
+    for let i of 0..<rules.len() {
+        let rule = rules[i];
+        let remedy = `${rule.remedy} Run \`mise run list-rust-violations <file>\` to list them.`;
+        status |= ratchet(rule.baseline, &paths, &counts[i], update, rule.noun, remedy);
+    }
+    return status;
+}
+
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
+    let argv = args();
+    let paths = collect_paths(&argv, [".rs"], ["--update", "--check"]);
+    let update = argv.into_iter().any(&|a| a == "--update");
+    let check = argv.into_iter().any(&|a| a == "--check");
+    let status = if update || check { ratchet_mode(&paths, update) } else { list_mode(&paths) };
+    if status != 0 {
+        exit(status as u8);
+    }
+}

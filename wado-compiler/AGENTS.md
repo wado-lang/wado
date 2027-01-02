@@ -37,6 +37,11 @@ The Wado compiler crate. The standard library under `lib/` has its own
 - Only `src/type_table.rs` reads `&` or `&mut` off a type. Ask its questions:
   `mise run check-reference-shape` refuses a `ResolvedType::Ref` or
   `ResolvedType::MutRef` written elsewhere past its baseline.
+- Only `src/tir_place.rs` and `src/source_place.rs` take a place apart. Walk one
+  with their `step`, and read a field's index off the node beside it:
+  `mise run check-rust-rules` refuses a partial `match` or a `let` that binds
+  the base of a `FieldAccess` elsewhere past its baseline,
+  `tools/rust-place-steps.json`. Raising a count there is the user's call.
 - Every name the compiler mints for itself starts with one `$`
   (`name::INTERNAL_PREFIX`), which no Wado identifier can spell.
 - What makes such a name unique is a serial that advances on read
