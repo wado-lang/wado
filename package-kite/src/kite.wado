@@ -117,11 +117,11 @@ fn search(given: &Search) -> Result<String, String> with ArXiv {
     let papers: List<Value> = feed.papers.iter_value().map(|p| value_of(&p, 5, given.abstracts, false)).collect();
     let count = fitting(&papers);
     let mut found: HashMap<String, Value> = {
-        total: Value::Int(feed.total as i64),
+        total: Value::from(feed.total as i64),
         papers: Value::List(papers.slice(0, count).to_list()),
     };
     if count < papers.len() {
-        found["next"] = Value::Int((start + count) as i64);
+        found["next"] = Value::from((start + count) as i64);
     }
     if feed.total <= FEW && asks_much(&given) && (feed.total == 0 || !names_few(&given)) {
         found["hint"] = Value::String(
@@ -275,7 +275,7 @@ fn value_of(paper: &Paper, max_authors: i32, has_abstract: bool, has_details: bo
         authors: strings(paper.authors.slice(0, shown).to_list()),
     };
     if shown < paper.authors.len() {
-        out["authorsOmitted"] = Value::Int((paper.authors.len() - shown) as i64);
+        out["authorsOmitted"] = Value::from((paper.authors.len() - shown) as i64);
     }
     out["submitted"] = Value::String(paper.submitted);
     if paper.updated != paper.submitted {
