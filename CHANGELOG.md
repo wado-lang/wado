@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.0.62](https://github.com/wado-lang/wado/compare/v0.0.61...v0.0.62) - 2027-01-02
+
+- fix(compiler): let handlers answer generic resource operations called from generic functions by @gfx in https://github.com/wado-lang/wado/pull/3502
+- refactor(compiler)!: name a default's holder by its owner and member, not by where it is written, and remove compress_bound by @gfx in https://github.com/wado-lang/wado/pull/3503
+- feat(kite): an MCP server for arXiv, so an AI client searches papers and reads them as Markdown by @gfx in https://github.com/wado-lang/wado/pull/3501
+- fix(inspect): print a closure as it is written, keeping its type arguments by @gfx in https://github.com/wado-lang/wado/pull/3504
+- feat(loam): run Qwen 3.5 0.8B's loop on the device, 13% faster on WebGPU by @gfx in https://github.com/wado-lang/wado/pull/3508
+- feat(skein): sign in with a Bluesky account, to read Bluesky as that account sees it by @gfx in https://github.com/wado-lang/wado/pull/3506
+- chore(run-webgpu): move to wgpu 31, halving the patches its fork carries by @gfx in https://github.com/wado-lang/wado/pull/3509
+- refactor(lean): prove encoded_data_bits with vcgen, stating the bits it returns by @gfx in https://github.com/wado-lang/wado/pull/3511
+- feat(core:http_client): follow redirects on request, so Kite reads what arXiv has moved by @gfx in https://github.com/wado-lang/wado/pull/3510
+- feat(compiler)!: make it an error to overwrite a Shared cell or global while it is lent, where the compiler is certain by @gfx in https://github.com/wado-lang/wado/pull/3512
+- feat(lean): translate DeflateStream and judge it against the spec decoder by @gfx in https://github.com/wado-lang/wado/pull/3515
+- feat(stdlib)!: read and write numbers exactly through `core:serde`, so a JSON document keeps every digit by @gfx in https://github.com/wado-lang/wado/pull/3514
+- perf(compiler): derive impls only for the types a program holds, cutting 7% of the instructions to compile a small file by @gfx in https://github.com/wado-lang/wado/pull/3513
+- fix(deflate): keep the bytes DeflateStream's matcher reads past its input written by @gfx in https://github.com/wado-lang/wado/pull/3516
+
 ## [v0.0.61](https://github.com/wado-lang/wado/compare/v0.0.60...v0.0.61) - 2027-01-02
 
 - feat(loam)!: run Gemma 4 E2B, its weights packed in 2, 4 and 8 bits by @gfx in https://github.com/wado-lang/wado/pull/3462
