@@ -125,6 +125,8 @@ The bytes written so far.
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
 
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
+
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
 ##### `fn serialize_char(&mut self, v: char) -> Result<(), SerializeError>`
@@ -211,6 +213,8 @@ The bytes written so far.
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
 
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
+
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
 ##### `fn serialize_char(&mut self, v: char) -> Result<(), SerializeError>`
@@ -260,6 +264,8 @@ _Fields are private._
 ##### `fn deserialize_f16(&mut self) -> Result<f16, DeserializeError>`
 
 ##### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
+
+##### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
 
 ##### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 

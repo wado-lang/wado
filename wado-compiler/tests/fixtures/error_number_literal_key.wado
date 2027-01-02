@@ -1,19 +1,14 @@
-// Nor is a `NumberLiteral` hashed or serialized.
+// A `NumberLiteral` is not hashed.
 
 use { HashSet } from "core:collections";
-use { to_string } from "core:json";
 
 export fn run() {
     let literal: NumberLiteral = 1;
     let mut seen = HashSet::<NumberLiteral>::new();
     seen.insert(literal);
-    to_string(&literal);
 }
 
 __DATA__
 {
-    "compile_error": "type 'NumberLiteral' does not implement trait 'Hash' required by bound on 'T'",
-    "compile_errors_contains": [
-        "type 'NumberLiteral' does not implement trait 'Serialize' required by bound on 'T'"
-    ]
+    "compile_error": "type 'NumberLiteral' does not implement trait 'Hash' required by bound on 'T'"
 }

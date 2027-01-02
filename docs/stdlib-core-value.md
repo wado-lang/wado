@@ -15,9 +15,12 @@ between a typed value and a `Value` directly, and `merge` overlays one
 
 Use it only where the program cannot know the shape of the data. Where it
 knows even a part, declare a struct with those fields and read that: the
-rest is skipped, a wrong type is an error naming the field, and an integer
-is read exactly, while JSON read into a `Value` rounds one past 2^53. To ask
-only which keys are there, read a `HashMap<String, IgnoredAny>`.
+rest is skipped, and a wrong type is an error naming the field. To ask only
+which keys are there, read a `HashMap<String, IgnoredAny>`.
+
+A number is held exactly, as a `NumberLiteral`: reading a document and writing
+it back changes none. Whoever reads the `Value` decides what type a number
+becomes, with `from_value` or `T::from_str`.
 
 It is a general dynamic value, so it deliberately contains no
 format-specific concepts (no CBOR `Tag`, no `Simple`): a single opaque
@@ -44,7 +47,7 @@ assert to_bytes::<Value>(&v) matches { Ok(bytes) && bytes.len() > 0 };
 Build a `Value` from any `Serialize` value — the serde `to_value` analog.
 
 Direct: it drives a `Value`-building `Serializer` with no intermediate
-encoding, so it preserves the data model (`Int` vs `UInt` vs `Float`,
+encoding, so it preserves the data model (byte strings, non-finite floats,
 object key order, variant shape) that a round-trip through a text format
 like JSON would flatten.
 
@@ -52,9 +55,9 @@ like JSON would flatten.
 
 Build a typed value from a `Value` — the serde `from_value` analog.
 
-It reads what `to_value` and every self-describing format produce: a whole
-`Float` reads as an integer, and a string as an integer or a byte string
-where `core:json` would write one that way. A `Value` carries no position,
+It reads a number as `core:json` does: a whole one as an integer however it is
+spelled, and a string holding exactly one number as that number. A string is
+read as a byte string where `core:json` would write one that way. A `Value` carries no position,
 so an error's offset is `-1`.
 
 ### `pub fn merge(base: Value, overlay: Value) -> Value`
@@ -86,6 +89,8 @@ _Fields are private._
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
@@ -177,6 +182,8 @@ _Fields are private._
 
 ##### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
 
+##### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
+
 ##### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 
 ##### `fn deserialize_char(&mut self) -> Result<char, DeserializeError>`
@@ -262,23 +269,16 @@ _Fields are private._
 
 A dynamically-typed, format-agnostic value.
 
-JSON only ever produces `Null` / `Bool` / `Float` / `String` / `List` /
-`Object` (it has no integer/float distinction and no byte strings); the
-remaining arms are produced by binary formats such as CBOR.
+JSON only ever produces `Null` / `Bool` / `Number` / `String` / `List` /
+`Object`; the remaining arms are produced by binary formats such as CBOR.
 
 #### `Null`
 
 #### `Bool(bool)`
 
-#### `Int(i64)`
+#### `Number(NumberLiteral)`
 
-#### `UInt(u64)`
-
-#### `Int128(i128)`
-
-#### `UInt128(u128)`
-
-#### `Float(f64)`
+#### `NonFinite(NonFinite)`
 
 #### `String(String)`
 
@@ -307,6 +307,10 @@ remaining arms are produced by binary formats such as CBOR.
 #### `impl From<bool> for Value`
 
 ##### `fn from(value: bool) -> Value`
+
+#### `impl From<NumberLiteral> for Value`
+
+##### `fn from(value: NumberLiteral) -> Value`
 
 #### `impl From<i32> for Value`
 
@@ -347,3 +351,17 @@ remaining arms are produced by binary formats such as CBOR.
 #### `impl Deserialize for Value`
 
 ##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Value, DeserializeError>`
+
+## Enums
+
+### `pub enum NonFinite`
+
+A float that is no number. JSON writes none.
+
+#### `Nan`
+
+#### `Infinity`
+
+#### `NegInfinity`
+
+#### `pub fn to_f64(&self) -> f64`

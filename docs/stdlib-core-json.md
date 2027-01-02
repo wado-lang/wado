@@ -216,6 +216,8 @@ The text written so far.
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
 
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
+
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
 ##### `fn serialize_char(&mut self, v: char) -> Result<(), SerializeError>`
@@ -306,6 +308,8 @@ what it began lowers it.
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
@@ -419,6 +423,8 @@ Skips the next JSON value without allocating.
 
 ##### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
 
+##### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
+
 ##### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 
 ##### `fn deserialize_char(&mut self) -> Result<char, DeserializeError>`
@@ -520,6 +526,11 @@ The text written so far.
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
+
+RFC 8785 §3.2.2.3 writes a number as the f64 nearest it prints, as its
+example writes `333333333.33333329` as `333333333.3333333`.
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
