@@ -23,4 +23,9 @@ disallowed-methods = [
     # guard), the caller carries an `expect` naming why.
     { path = "std::fs::canonicalize", reason = "fold the path as text with `absolute`" },
     { path = "std::path::Path::canonicalize", reason = "fold the path as text with `absolute`" },
+    # Each panics, or falls back to a client that does, where the system has no
+    # CA certificates.
+    { path = "reqwest::Client::new", reason = "build from `wado_host::tls_trust::reqwest_client`" },
+    { path = "reqwest::Client::builder", reason = "build from `wado_host::tls_trust::reqwest_client`" },
+    { path = "oci_client::Client::new", reason = "`try_from` a config trusting `wado_host::tls_trust::trusted_certs`" },
 ]

@@ -1,32 +1,32 @@
-use { KeyError, P256PrivateKey, P256PublicKey } from "../src/lib.wado";
+use { KeyError, P384PrivateKey, P384PublicKey } from "../src/lib.wado";
 use { from_hex } from "./hex.wado";
 
-// The key and the signatures of RFC 6979 A.2.5.
+// The key and the signatures of RFC 6979 A.2.6.
 
-global D: String = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721";
-global X: String = "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6";
-global Y: String = "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299";
-global SAMPLE: String = "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8";
-global TEST: String = "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083";
+global D: String = "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5";
+global X: String = "ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc13";
+global Y: String = "8015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720";
+global SAMPLE: String = "94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c81a648152e44acf96e36dd1e80fabe4699ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94fa329c145786e679e7b82c71a38628ac8";
+global TEST: String = "8203b63d3c853e8d77227fb377bcf7b7b772e97892a80f36ab775d509d7a5feb0542a7f0812998da8f1dd3ca3cf023dbddd0760448d42d8a43af45af836fce4de8be06b485e9b61b827c2f13173923e06a739f040649a667bf3b828246baa5a5";
 
-// The domain parameters of P-256 (SP 800-186 §3.2.1.3).
+// The domain parameters of P-384 (SP 800-186 §3.2.1.4).
 
-global P: String = "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff";
-global N: String = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
-global N_MINUS_1: String = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550";
-global GX: String = "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
-global GY: String = "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
-global MINUS_GY: String = "b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a";
+global P: String = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff";
+global N: String = "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973";
+global N_MINUS_1: String = "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52972";
+global GX: String = "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7";
+global GY: String = "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f";
+global MINUS_GY: String = "c9e821b569d9d390a26167406d6d23d6070be242d765eb831625ceec4a0f473ef59f4e30e2817e6285bce2846f15f1a0";
 
-global ZERO: String = "0000000000000000000000000000000000000000000000000000000000000000";
-global ONE: String = "0000000000000000000000000000000000000000000000000000000000000001";
+global ZERO: String = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+global ONE: String = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001";
 
-fn private_key(d: String) -> Result<P256PrivateKey, KeyError> {
-    return P256PrivateKey::from_bytes(&from_hex(d));
+fn private_key(d: String) -> Result<P384PrivateKey, KeyError> {
+    return P384PrivateKey::from_bytes(&from_hex(d));
 }
 
-fn public_key(x: String, y: String) -> Result<P256PublicKey, KeyError> {
-    return P256PublicKey::from_coordinates(&from_hex(x), &from_hex(y));
+fn public_key(x: String, y: String) -> Result<P384PublicKey, KeyError> {
+    return P384PublicKey::from_coordinates(&from_hex(x), &from_hex(y));
 }
 
 test "derives the public key of RFC 6979" {
@@ -46,8 +46,8 @@ test "writes the signatures of RFC 6979" {
 
 test "keeps the leading zeros of r and s" {
     let key = private_key(D).unwrap();
-    assert key.sign(&"281").to_hex() == "00b90dab5b04415f83c172342c846e03cbda843b2d074e4783a1c9761c7c71e12e6f4e00016c725df0c8ae84b36230aaceb69afa625442551852d8cdfad65467";
-    assert key.sign(&"192").to_hex() == "e9ad937bdbe95ea89251bc94492eb0c0c4294b535767e4b11461b5a3aa31927b0006c67bed7318cdc11cfdd1154d763f35298856c65f796c807efe7fbace64c2";
+    assert key.sign(&"541").to_hex() == "005a4be5194bcf38e36885c7a09648a5c48d09b77b40d2f0b83bd8267e199784be64e4037cbdbd5f430bd1b1d3e6177f50fc185f0d43980ee2e05a0de415be0cf9f99f7ef3592cae87fd02a08261c2806a4a561c350303dafbec7e8dc722d3d1";
+    assert key.sign(&"419").to_hex() == "04482202f7207664aefa959f14bb76d74aaa013a1b810bbe31408225ded6b1b2b1043adebfa4685f88f41ac66ceb4f1e00d3d343f3a1e8a1eebcb2a3761029501ee78211fe067a58a7c9cd47197d9aeb23899e2e2448da80bdb3245197a304eb";
 }
 
 test "verifies a signature over its own message alone" {
@@ -60,7 +60,7 @@ test "verifies a signature over its own message alone" {
 test "refuses a signature of another length" {
     let key = public_key(X, Y).unwrap();
     assert !key.verify(&"sample", &from_hex(""));
-    assert !key.verify(&"sample", &from_hex(SAMPLE).as_byte_slice().slice(0, 63));
+    assert !key.verify(&"sample", &from_hex(SAMPLE).as_byte_slice().slice(0, 95));
     assert !key.verify(&"sample", &from_hex(SAMPLE + "00"));
 }
 
@@ -93,15 +93,15 @@ test "refuses coordinates that are not a point's" {
 }
 
 test "two generated keys differ" {
-    assert P256PrivateKey::generate().to_bytes() != P256PrivateKey::generate().to_bytes();
+    assert P384PrivateKey::generate().to_bytes() != P384PrivateKey::generate().to_bytes();
 }
 
 test "a private key is left out of debug output" {
-    assert `${private_key(ONE).unwrap():?}` == "P256PrivateKey { .. }";
+    assert `${private_key(ONE).unwrap():?}` == "P384PrivateKey { .. }";
 }
 
 test "KeyError renders its reason" {
-    assert `${KeyError::Length}` == "a scalar or a coordinate is not 32 bytes";
+    assert `${KeyError::Length}` == "a scalar or a coordinate is not 48 bytes";
     assert `${KeyError::OutOfRange}` == "a scalar or a coordinate is out of range";
     assert `${KeyError::NotOnCurve}` == "the point is not on the curve";
 }

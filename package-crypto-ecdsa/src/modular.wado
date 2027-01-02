@@ -1,17 +1,20 @@
-//! Integers modulo a 256-bit prime, in Montgomery form.
+//! Integers modulo a 384-bit prime, in Montgomery form.
 //!
 //! No operation here branches on a residue or indexes by one, so its duration
 //! says nothing about a secret it is given. The modulus and an exponent are
 //! public.
 
-/// A 256-bit number, as eight 32-bit limbs from the least significant.
+/// A 384-bit number, as twelve 32-bit limbs from the least significant.
 internal type Limbs = List<u32>;
 
-/// The 32-bit limbs of a 256-bit number.
-global LIMBS: i32 = 8;
+/// The 32-bit limbs of a number.
+internal global LIMBS: i32 = 12;
 
-/// An odd prime of 256 bits, its top bit set, and what Montgomery
-/// multiplication by `R = 2^256` needs to know of it.
+/// The bytes that spell a number.
+internal global BYTES: i32 = LIMBS * 4;
+
+/// An odd prime of 384 bits, its top bit set, and what Montgomery
+/// multiplication by `R = 2^384` needs to know of it.
 internal struct Modulus {
     m: Limbs,
     /// `-m^-1 mod 2^32`.
@@ -32,9 +35,9 @@ impl Modulus {
             inverse *= 2 - m[0] * inverse;
         }
 
-        // 1 doubled 512 times.
-        let mut r_squared: Limbs = [1, 0, 0, 0, 0, 0, 0, 0];
-        for let _ of 0..<512 {
+        // 1 doubled 768 times.
+        let mut r_squared = small(1);
+        for let _ of 0..<LIMBS * 64 {
             r_squared = add_mod(&r_squared, &r_squared, &m);
         }
         return Modulus { m, m_prime: 0 - inverse, r_squared };
@@ -57,7 +60,7 @@ impl<P: Prime> Residue<P> {
     }
 
     internal fn one() -> Residue<P> {
-        return Residue::<P>::of([1, 0, 0, 0, 0, 0, 0, 0]);
+        return Residue::<P>::of(small(1));
     }
 
     /// The residue of `x`, which is less than the modulus.
@@ -65,10 +68,10 @@ impl<P: Prime> Residue<P> {
         return Residue::<P> { limbs: montgomery(&x, &P::modulus().r_squared, &P::modulus()) };
     }
 
-    /// The number 32 big-endian bytes spell, or `null` when it is not less than
+    /// The number [`BYTES`] big-endian bytes spell, or `null` when it is not less than
     /// the modulus.
     internal fn parse(bytes: ByteSlice) -> Option<Residue<P>>
-        contract bytes.len() == 32
+        contract bytes.len() == BYTES
     {
         let x = limbs_of(bytes);
         let [_, borrow] = subtract(&x, &P::modulus().m);
@@ -78,9 +81,9 @@ impl<P: Prime> Residue<P> {
         return Option::Some(Residue::<P>::of(x));
     }
 
-    /// The number 32 big-endian bytes spell, modulo the modulus.
+    /// The number [`BYTES`] big-endian bytes spell, modulo the modulus.
     internal fn reduce(bytes: ByteSlice) -> Residue<P>
-        contract bytes.len() == 32
+        contract bytes.len() == BYTES
     {
         // The modulus has its top bit set, so one subtraction is enough.
         let x = limbs_of(bytes);
@@ -90,10 +93,10 @@ impl<P: Prime> Residue<P> {
 
     /// The number in `0..<modulus` this stands for.
     internal fn to_limbs(&self) -> Limbs {
-        return montgomery(&self.limbs, &[1, 0, 0, 0, 0, 0, 0, 0], &P::modulus());
+        return montgomery(&self.limbs, &small(1), &P::modulus());
     }
 
-    /// The same number as 32 big-endian bytes.
+    /// The same number as [`BYTES`] big-endian bytes.
     internal fn to_bytes(&self) -> ByteList {
         let limbs = self.to_limbs();
         let mut out: ByteList = [];
@@ -119,10 +122,10 @@ impl<P: Prime> Residue<P> {
     /// The inverse, by Fermat's little theorem: `self^(m - 2)`. Zero has none,
     /// and gives zero.
     internal fn inverse(&self) -> Residue<P> {
-        let [exponent, _] = subtract(&P::modulus().m, &[2, 0, 0, 0, 0, 0, 0, 0]);
+        let [exponent, _] = subtract(&P::modulus().m, &small(2));
         let mut result = Residue::<P>::one();
-        for let i of 0..<256 {
-            let bit = 255 - i;
+        for let i of 0..<LIMBS * 32 {
+            let bit = LIMBS * 32 - 1 - i;
             result = result * result;
             if exponent[bit / 32] >> (bit % 32) as u32 & 1 == 1 {
                 result = result * self;
@@ -156,6 +159,13 @@ impl<P: Prime> Mul for Residue<P> {
     fn mul(&self, rhs: &Residue<P>) -> Residue<P> {
         return Residue::<P> { limbs: montgomery(&self.limbs, &rhs.limbs, &P::modulus()) };
     }
+}
+
+/// The number `n`.
+fn small(n: u32) -> Limbs {
+    let mut out = Limbs::filled(LIMBS, 0);
+    out[0] = n;
+    return out;
 }
 
 /// `a` where `mask` is 1 and `b` where it is 0, reading both.
@@ -198,7 +208,7 @@ fn add_mod(a: &Limbs, b: &Limbs, m: &Limbs) -> Limbs {
     return reduce_once(carry, &sum, &m);
 }
 
-/// `carry * 2^256 + x mod m`, for a number less than `2m`.
+/// `carry * 2^384 + x mod m`, for a number less than `2m`.
 fn reduce_once(carry: u32, x: &Limbs, m: &Limbs) -> Limbs {
     let [reduced, borrow] = subtract(&x, &m);
     // The subtraction went below zero only where no carry pays for the borrow.
@@ -206,7 +216,7 @@ fn reduce_once(carry: u32, x: &Limbs, m: &Limbs) -> Limbs {
 }
 
 /// `x * y / R mod m`: Handbook of Applied Cryptography, Algorithm 14.36, where
-/// `b = 2^32` and `n = 8`.
+/// `b = 2^32` and `n = 12`.
 fn montgomery(x: &Limbs, y: &Limbs, modulus: &Modulus) -> Limbs {
     let mut a = Limbs::filled(LIMBS, 0);
     let mut top: u32 = 0;
@@ -235,7 +245,7 @@ fn montgomery(x: &Limbs, y: &Limbs, modulus: &Modulus) -> Limbs {
 
 fn limbs_of(bytes: ByteSlice) -> Limbs {
     let mut out = Limbs::filled(LIMBS, 0);
-    for let i of 0..<32 {
+    for let i of 0..<BYTES {
         let limb = LIMBS - 1 - i / 4;
         out[limb] = out[limb] << 8 | bytes[i] as u32;
     }

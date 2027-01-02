@@ -10,6 +10,7 @@ use crate::hashmap::IndexMap;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
+<<<<<<< HEAD
 use crate::tir::{BuiltinDeclarations, TirFunction};
 #[cfg(debug_assertions)]
 use crate::tir::{TirExpr, TirExprKind, TirStmt, TirStmtKind};
@@ -17,6 +18,13 @@ use crate::tir::{TirExpr, TirExprKind, TirStmt, TirStmtKind};
 use crate::tir_place::slots_mut;
 #[cfg(debug_assertions)]
 use crate::tir_visitor::{DeferredLocals, TirRefVisitor};
+||||||| fc516dd16341
+use crate::tir::{BuiltinDeclarations, TirFunction};
+=======
+use crate::tir::BuiltinDeclarations;
+#[cfg(debug_assertions)]
+use crate::tir::TirFunction;
+>>>>>>> origin/main
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan;
 

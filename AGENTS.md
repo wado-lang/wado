@@ -191,7 +191,8 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
-- `package-crypto-ecdsa/` — ECDSA signatures over P-256 with SHA-256, with deterministic nonces. Deprecated, and kept for services that accept nothing else.
+- `package-crypto-ascon/` — authenticated encryption with Ascon-AEAD128, which draws its own nonces.
+- `package-crypto-ecdsa/` — ECDSA signatures over P-384 with SHA-384, with deterministic nonces.
 - `package-eddy/` — a code review bot in Wado, on the Anthropic API for now; later, models of several providers review a change by exchanging opinions. Its docs and research live in this repository.
 - `package-firebrand/` — searches Rust and Wado declarations by name, owner, signature and doc comment, exactly or fuzzily, for a coding agent to call instead of grep.
 - `package-gale/` — a parser generator compatible with ANTLR4 (`.g4`) in Wado.

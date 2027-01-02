@@ -1,5 +1,5 @@
 //! JSON Web Tokens (RFC 7519) in the JWS Compact Serialization (RFC 7515),
-//! with HMAC-SHA256 (`HS256`, RFC 7518 §3.2) and ECDSA over P-256 (`ES256`,
+//! with HMAC-SHA256 (`HS256`, RFC 7518 §3.2) and ECDSA over P-384 (`ES384`,
 //! RFC 7518 §3.4) built in.
 //!
 //! The claims are a struct of the caller's own. [`sign`] serializes it, and
@@ -16,7 +16,7 @@
 
 pub use { Hs256Key, Jwk, KeyError, PrivateJwk } from "./key.wado";
 use { Registered } from "./registered.wado";
-use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 use { hmac_sha256 } from "core:digest";
 use { decode_url_strict, encode_url } from "core:base64";
 use { from_bytes, from_string, to_string, write_escaped_string } from "core:json";
@@ -299,30 +299,30 @@ impl JwsVerifier for Hs256Key {
     }
 }
 
-// `ES256` is ECDSA over P-256 with SHA-256 and a 64-byte signature, which is all
+// `ES384` is ECDSA over P-384 with SHA-384 and a 96-byte signature, which is all
 // these keys do, so the keys themselves are its key types (RFC 7518 §3.4).
 
-impl JwsAlgorithm for P256PrivateKey {
+impl JwsAlgorithm for P384PrivateKey {
     fn alg(&self) -> String {
-        return "ES256";
+        return "ES384";
     }
 }
 
-impl JwsSigner for P256PrivateKey {
+impl JwsSigner for P384PrivateKey {
     fn sign(&self, signing_input: &ByteList) -> ByteList {
-        return P256PrivateKey::sign(&self, &signing_input);
+        return P384PrivateKey::sign(&self, &signing_input);
     }
 }
 
-impl JwsAlgorithm for P256PublicKey {
+impl JwsAlgorithm for P384PublicKey {
     fn alg(&self) -> String {
-        return "ES256";
+        return "ES384";
     }
 }
 
-impl JwsVerifier for P256PublicKey {
+impl JwsVerifier for P384PublicKey {
     fn verify(&self, signing_input: &ByteList, signature: &ByteList) -> bool {
-        return P256PublicKey::verify(&self, &signing_input, &signature);
+        return P384PublicKey::verify(&self, &signing_input, &signature);
     }
 }
 

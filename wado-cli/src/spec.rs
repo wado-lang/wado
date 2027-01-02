@@ -61,6 +61,7 @@ const DOCUMENTS: &[(&str, &str)] = &[
     ),
     ("testing", include_str!("../../docs/spec-testing.md")),
     ("pgo", include_str!("../../docs/spec-pgo.md")),
+    ("toolchain", include_str!("../../docs/spec-toolchain.md")),
 ];
 
 /// `CommonMark` fenced code block delimiter — three or more `` ` `` or `~`.

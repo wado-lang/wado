@@ -4,3 +4,8 @@
 # `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update <crate> --precise <version>`.
 [registry]
 global-min-publish-age = "7 days"
+
+# The dependencies' C code needs no musl toolchain: clang targets musl itself.
+[env]
+CC_aarch64_unknown_linux_musl = "clang"
+CC_x86_64_unknown_linux_musl = "clang"
