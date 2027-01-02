@@ -380,6 +380,7 @@ impl FieldWrites {
 /// where the references it was given may end up.
 #[derive(Clone, Default, PartialEq, Debug)]
 struct Summary {
+    /// Without what other tasks read while it suspends, which `suspends` says.
     reads: Access,
     writes: Access,
     /// Which fields of those objects `writes` may write.
@@ -390,6 +391,8 @@ struct Summary {
     into_params: Vec<Levels>,
     /// What globals may come to hold.
     into_elsewhere: Prov,
+    /// Whether other tasks may run before it returns.
+    suspends: bool,
 }
 
 impl Summary {
@@ -406,6 +409,7 @@ impl Summary {
             mine.join(theirs);
         }
         self.into_elsewhere.join(other.into_elsewhere);
+        self.suspends |= other.suspends;
     }
 
     /// This summary, with parameter `i` numbered `to[i]`.
@@ -424,6 +428,7 @@ impl Summary {
             ret: self.ret.renumbered(to),
             into_params,
             into_elsewhere: self.into_elsewhere.renumbered(to),
+            suspends: self.suspends,
         }
     }
 
@@ -2598,7 +2603,7 @@ impl HeapFrame {
         }
         for (&call, (_, span)) in self.calls.iter().zip(&self.call_nodes) {
             let args = &self.call_args[span.clone()];
-            call_summary(
+            s.suspends |= call_summary(
                 classes,
                 effects,
                 body,
@@ -2795,7 +2800,12 @@ impl HeapFrame {
             return;
         }
         let (target, args) = call_parts(effects, body, call);
-        out.elsewhere.union(&target.elsewhere(effect));
+        let elsewhere = if effects.returns(body, call) {
+            target.elsewhere(effect)
+        } else {
+            target.reads_elsewhere_itself()
+        };
+        out.elsewhere.union(&elsewhere);
         for (j, &arg) in args.iter().enumerate() {
             let node = match self.lookup(effects, body, arg) {
                 OperandNode::None => continue,
@@ -3304,21 +3314,38 @@ impl Target<'_> {
     /// The object types held elsewhere that the call may `effect`: every type
     /// where other tasks run before it returns, and what a body's calls reach.
     fn elsewhere(&self, effect: Effect) -> Cow<'_, ObjectTypes> {
-        let suspends = match self {
-            Target::Summary(t) => return Cow::Borrowed(&t.access(effect).elsewhere),
+        if self.suspends() {
+            return Cow::Owned(ObjectTypes::everything());
+        }
+        match self {
+            Target::Summary(t) => Cow::Borrowed(&t.access(effect).elsewhere),
+            Target::Builtin(_) | Target::Opaque { .. } => Cow::Owned(ObjectTypes::default()),
+        }
+    }
+
+    /// The object types held elsewhere that the call reads, leaving out what
+    /// other tasks read while it suspends. A call that never returns is read
+    /// this way: the tasks that run while `panic` writes its message do so in
+    /// an instance already trapping, and nothing is kept for them.
+    fn reads_elsewhere_itself(&self) -> Cow<'_, ObjectTypes> {
+        match self {
+            Target::Summary(t) => Cow::Borrowed(&t.reads.elsewhere),
+            Target::Builtin(_) | Target::Opaque { .. } => Cow::Owned(ObjectTypes::default()),
+        }
+    }
+
+    /// Whether other tasks may run before the call returns.
+    fn suspends(&self) -> bool {
+        match self {
+            Target::Summary(t) => t.suspends,
             Target::Builtin(declaration) => declaration.facts.suspend,
             Target::Opaque { suspends } => *suspends,
-        };
-        Cow::Owned(if suspends {
-            ObjectTypes::everything()
-        } else {
-            ObjectTypes::default()
-        })
+        }
     }
 }
 
 /// Add what `call`, whose arguments are `args`, does to objects the caller did
-/// not allocate.
+/// not allocate. Returns whether other tasks may run before it returns.
 fn call_summary(
     classes: &Classes,
     effects: &HeapEffects,
@@ -3326,16 +3353,17 @@ fn call_summary(
     call: ExprId,
     args: &[(Operand, OperandNode)],
     (reads, writes, field_writes): (&mut PendingAccess, &mut PendingAccess, &mut FieldWrites),
-) {
+) -> bool {
     let target = call_target(effects, body, call);
+    let returns = effects.returns(body, call);
     let mut unobserved = PendingAccess::default();
     let mut unobserved_fields = FieldWrites::default();
-    let (writes, field_writes) = if effects.returns(body, call) {
+    let (writes, field_writes) = if returns {
         (writes, field_writes)
     } else {
         (&mut unobserved, &mut unobserved_fields)
     };
-    reads.record(Prov::ELSEWHERE, &target.elsewhere(Effect::Read));
+    reads.record(Prov::ELSEWHERE, &target.reads_elsewhere_itself());
     let written_elsewhere = target.elsewhere(Effect::Write);
     writes.record(Prov::ELSEWHERE, &written_elsewhere);
     match target {
@@ -3392,6 +3420,7 @@ fn call_summary(
             }
         }
     }
+    returns && target.suspends()
 }
 
 /// The call's target and its arguments in the callee's parameter order; an

@@ -1576,15 +1576,13 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary$specialized0"($mv$self$repr, $mv$self$end, index) {
-    return $inline_boundary_at_0: block -> bool {
-        if (index == 0) | (index == $mv$self$end) {
-            break $inline_boundary_at_0: 1;
-        }
-        if (index < 0) | (index > $mv$self$end) {
-            break $inline_boundary_at_0: 0;
-        }
-        break $inline_boundary_at_0: (builtin::array_get_value<u8>($mv$self$repr, index) & 192) != 128;
-    };
+    if (index == 0) | (index == $mv$self$end) {
+        return 1;
+    }
+    if (index < 0) | (index > $mv$self$end) {
+        return 0;
+    }
+    return (builtin::array_get_value<u8>($mv$self$repr, index) & 192) != 128;
 }
 
 export fn "./serde_explicit_marker_real_impl_accepted.wado/$cm_export__$test_0_redundant_marker_over_a_real_impl_is_a_no_op" as "$test_0_redundant_marker_over_a_real_impl_is_a_no_op"

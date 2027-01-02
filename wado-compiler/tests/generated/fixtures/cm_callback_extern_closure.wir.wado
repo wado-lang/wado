@@ -223,8 +223,9 @@ global global:./cm_callback_extern_closure.wado::$const_obj_1: ref "core:prelude
 global global:core:builtin::$shared$./cm_callback_extern_closure.wado//$Context$0: ref "./cm_callback_extern_closure.wado//$Context" = struct.new "./cm_callback_extern_closure.wado//$Context" { ./cm_callback_extern_closure.wado/Target: ref.null none };
 
 fn "./cm_callback_extern_closure.wado/$cm_export__run"() {
-    let ticks: ref "core:prelude//$Cell<i32>";
     let events: ref "core:prelude//$Cell<i32>";
+    let ticks: ref "core:prelude//$Cell<i32>";
+    let $load_50: i32;
     let $v_0: i32;
     let target: ref extern;
     let listener_17: ref "canonical//CanonicalClosure_0";
@@ -232,21 +233,15 @@ fn "./cm_callback_extern_closure.wado/$cm_export__run"() {
     events = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     ticks = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     call_ref "functype/$canonical_closure_fn_0"(listener_17.func, local.tee listener_17(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_extern_closure.wado//$Closure_2@run" { $capture_0: events }, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_0" }).env, extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_extern_closure.wado::$const_obj_0 } }), global:core:builtin::$shared$./cm_callback_extern_closure.wado//$Context$0);
-    $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen_6: block {
-        break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen_6;
-    };
-    ticks.value = ticks.value + 7;
-    $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick_7: block {
-        break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick_7;
-    };
+    ticks.value = local.tee $load_50(ticks.value + 7);
     if @unlikely(local.tee $v_0(events.value) != 1) {
         cold_path;
         "./cm_callback_extern_closure.wado/run$cold1$dae[$context]"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0(ticks.value) != 7) {
+    if @unlikely($load_50 != 7) {
         cold_path;
-        "./cm_callback_extern_closure.wado/run$cold0$dae[$context]"($v_0);
+        "./cm_callback_extern_closure.wado/run$cold0$dae[$context]"($load_50);
         unreachable;
     }
     if black_box(0) {

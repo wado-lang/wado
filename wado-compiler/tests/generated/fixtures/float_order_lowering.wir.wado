@@ -312,12 +312,10 @@ fn "./float_order_lowering.wado/differs"(a, b) {
 }
 
 fn "./float_order_lowering.wado/unit"(x) {
-    return $inline_f64__clamp_unchecked_0: block -> f64 {
-        if x != x {
-            break $inline_f64__clamp_unchecked_0: x;
-        }
-        break $inline_f64__clamp_unchecked_0: select f64(x < 0, 0, select f64((1 >= x) == 0, 1, x));
-    };
+    if x != x {
+        return x;
+    }
+    return select f64(x < 0, 0, select f64((1 >= x) == 0, 1, x));
 }
 
 fn "./float_order_lowering.wado/$cm_export__$test_0"() {

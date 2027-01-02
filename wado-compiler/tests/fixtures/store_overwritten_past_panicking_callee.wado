@@ -1,0 +1,48 @@
+// A panic suspends while it writes its message, and other tasks may run then,
+// but the instance is already trapping. So a call that may only panic does not
+// keep a store the next one overwrites. A call that suspends and returns does:
+// a task that runs meanwhile may read the field.
+
+use { println, Stdout } from "core:cli";
+
+struct Counter { hits: i32, last: i32 }
+
+#[inline(never)]
+fn doubled(n: i32) -> i32 {
+    if n < 0 {
+        panic(`negative: ${n}`);
+    }
+    return n * 2;
+}
+
+#[inline(never)]
+fn announced(n: i32) -> i32 with Stdout {
+    println(`${n}`);
+    return n + 1;
+}
+
+#[inline(never)]
+fn hit(c: &mut Counter, n: i32) with Stdout {
+    c.last = 771;
+    let v = doubled(n);
+    c.last = v;
+    c.hits = 772;
+    let w = announced(n);
+    c.hits = w;
+}
+
+export fn run() with Stdout {
+    let mut c = builtin::black_box(Counter { hits: 0, last: 0 });
+    hit(&mut c, builtin::black_box(5));
+    assert c.hits == 6 && c.last == 10;
+}
+
+__DATA__
+{
+    "stdout": "5\n",
+    "wir_pass": {"O2": ["nir/overwritten_stores"]},
+    "wir_contrast": {"O2": [{"    println(`${n}`);\n": "    if n < 0 {\n        panic(`negative: ${n}`);\n    }\n"}]},
+    "wir_scope": "/hit",
+    "wir_expect:O2": ["772"],
+    "wir_not_expect:O2": ["771"]
+}

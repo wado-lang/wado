@@ -75,6 +75,7 @@ fn "./tagged_template_tag_default_arg.wado/$cm_export__run"() {
     let start_108: i32;
     let start_262: i32;
     let tens: i32;
+    let pair: i32;
     let x: i64;
     let q: u64;
     let buf: ref "core:prelude/string.wado//String";
@@ -167,8 +168,8 @@ fn "./tagged_template_tag_default_arg.wado/$cm_export__run"() {
     b22: block {
         l23: loop {
             break_if b22 (n_0 - start_262) < 2;
-            tens = local.tee start_108(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, n_0 - 1, (48 + start_108) - (tens * 10));
+            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>(arr, n_0 - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, n_0 - 2, 48 + tens);
             n_0 = n_0 - 2;
             x = q;
@@ -178,10 +179,7 @@ fn "./tagged_template_tag_default_arg.wado/$cm_export__run"() {
     if n_0 > start_262 {
         builtin::array_set<u8>(arr, start_262, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
-    $inline___tagged_template_tag_default_arg_wado_marked___tagged_template_tag_default_arg_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_31: block {
-        break $inline___tagged_template_tag_default_arg_wado_marked___tagged_template_tag_default_arg_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_31;
-    };
-    if @unlikely(local.tee n_0(buf.used + 1) > builtin::array_len(buf.repr)) {
+    if @unlikely(local.tee n_0(start_108 + 1) > builtin::array_len(buf.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, n_0);
     }

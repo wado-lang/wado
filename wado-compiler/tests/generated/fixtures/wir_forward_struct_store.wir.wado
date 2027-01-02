@@ -182,22 +182,14 @@ fn "./wir_forward_struct_store.wado/$cm_export__run"() {
     let $mv_used_10: i32;
     let c: ref "./wir_forward_struct_store.wado//Counter";
     let $held_1: ref "./wir_forward_struct_store.wado//Counter";
-    let out_9: ref "core:prelude/string.wado//String";
     let xs: ref "core:prelude/list.wado//List<i32>";
+    let out_9: ref "core:prelude/string.wado//String";
     let f_11: ref "core:prelude/format.wado//Formatter";
     multivalue_bind [$mv_repr_9, $mv_used_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_forward_struct_store.wado/$tmpl$8db8629cb9c7db93,[i32,i32]>$specialized0$specialized0"("./wir_forward_struct_store.wado/bump"(local.tee c(struct.new "./wir_forward_struct_store.wado//Counter" { used: 0 })), c.used);
     "core:cli/println"($mv_repr_9, $mv_used_10);
     "./wir_forward_struct_store.wado/fill"(local.tee xs(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }));
-    out_9 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_run_0__$inline_core_prelude_string_wado_String__internal_push_view_22: block {
-        break $inline_run_0__$inline_core_prelude_string_wado_String__internal_push_view_22;
-    };
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized0$dae[start,marker]"(xs.repr, xs.used, local.tee f_11(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_9 }), 256);
-    out_9 = f_11.buf;
-    $inline_run_0__$inline_core_prelude_string_wado_String__internal_push_view_37: block {
-        break $inline_run_0__$inline_core_prelude_string_wado_String__internal_push_view_37;
-    };
-    "core:cli/println"(out_9.repr, out_9.used);
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized0$dae[start,marker]"(xs.repr, xs.used, local.tee f_11(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 } }), 256);
+    "core:cli/println"(local.tee out_9(f_11.buf).repr, out_9.used);
     multivalue_bind [$mv_repr_9, $mv_used_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_forward_struct_store.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./wir_forward_struct_store.wado/observed"(local.tee $held_1(struct.new "./wir_forward_struct_store.wado//Counter" { used: 0 }), $held_1));
     "core:cli/println"($mv_repr_9, $mv_used_10);
     multivalue_bind [$mv_repr_9, $mv_used_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_forward_struct_store.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./wir_forward_struct_store.wado/across_call"(c));
@@ -384,9 +376,6 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$speci
     start_19 = self_7.used;
     self_7.used = new_used_18;
     builtin::array_set<u8>(self_7.repr, start_19, 91);
-    $inline_core_prelude_string_wado_String__push_1: block {
-        break $inline_core_prelude_string_wado_String__push_1;
-    };
     new_used_18 = 0;
     start_19 = 0;
     i = 0;
@@ -546,9 +535,6 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$speci
     limit = self_7.used;
     self_7.used = end;
     builtin::array_set<u8>(self_7.repr, limit, 93);
-    $inline_core_prelude_string_wado_String__push_33: block {
-        break $inline_core_prelude_string_wado_String__push_33;
-    };
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
@@ -628,9 +614,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_forwa
     let $sroa_write_back_475: ref "core:prelude/string.wado//String";
     $sroa_out_repr_471 = builtin::array_new<u8>(16);
     $sroa_out_used_472 = 0;
-    $inline_core_prelude_string_wado_String__internal_push_view_19: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_19;
-    };
     is_negative_63 = t < 0;
     t = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(t)), x)));
     if is_negative_63 {
@@ -646,9 +629,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_forwa
     start_202 = $sroa_out_used_472;
     $sroa_out_used_472 = is_negative_63;
     "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_471, start_202, x, t);
-    $inline_core_prelude_string_wado_String__internal_push_view_37: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_37;
-    };
     return $sroa_out_repr_471, $sroa_out_used_472;
 }
 
@@ -661,9 +641,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_forwa
     let $sroa_write_back_920: ref "core:prelude/string.wado//String";
     $sroa_out_repr_916 = builtin::array_new<u8>(33);
     $sroa_out_used_917 = 0;
-    $inline_core_prelude_string_wado_String__internal_push_view_12: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_12;
-    };
     is_negative_51 = $mv$t$h0 < 0;
     $mv$t$h0 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_55(select i64(x_55 < 0_i64, 0_i64 - local.tee x_55(builtin::i64_extend_i32_s($mv$t$h0)), x_55)));
     if is_negative_51 {
@@ -708,9 +685,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_forwa
     is_negative_51 = $sroa_out_used_917;
     $sroa_out_used_917 = $mv$t$h0;
     "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_916, is_negative_51, x_55, $mv$t$h1);
-    $inline_core_prelude_string_wado_String__internal_push_view_55: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_55;
-    };
     return $sroa_out_repr_916, $sroa_out_used_917;
 }
 

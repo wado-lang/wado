@@ -201,34 +201,33 @@ fn prune_expr_local(engine: &mut Engine, id: ExprId) -> bool {
 // Statement-list dead-code elimination / flattening
 // ---------------------------------------------------------------------------
 
-fn is_tail_break_only_labeled_block(body: &Body, stmt: StmtId) -> bool {
-    let StmtKind::LabeledBlock {
-        label,
-        block: inner,
-        ..
-    } = &body.stmts[stmt].kind
-    else {
-        return false;
-    };
-    let inner = *inner;
-    let Some(&last) = body.blocks[inner].stmts.last() else {
-        return false;
-    };
+/// The label and block of `stmt`, a labeled block as a statement or as an
+/// expression statement.
+fn labeled_block_stmt(body: &Body, stmt: StmtId) -> Option<(&str, BlockId)> {
+    match &body.stmts[stmt].kind {
+        StmtKind::LabeledBlock { label, block } => Some((label, *block)),
+        StmtKind::Expr(Operand::Expr(e)) => match &body.exprs[*e].kind {
+            ExprKind::LabeledBlock { label, block, .. } => Some((label, *block)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The block of `stmt`, a labeled block whose only `break` to its label is its
+/// last statement and carries no value.
+fn tail_break_only_block(body: &Body, stmt: StmtId) -> Option<BlockId> {
+    let (label, inner) = labeled_block_stmt(body, stmt)?;
+    let (&last, before) = body.blocks[inner].stmts.split_last()?;
     let StmtKind::Break {
         label: Some(brk_label),
         value: None,
     } = &body.stmts[last].kind
     else {
-        return false;
+        return None;
     };
-    if brk_label != label {
-        return false;
-    }
-    let label = label.clone();
-    let n = body.blocks[inner].stmts.len();
-    !body.blocks[inner].stmts[..n - 1]
-        .iter()
-        .any(|&s| stmt_has_break_to(body, s, &label))
+    (brk_label == label && !before.iter().any(|&s| stmt_has_break_to(body, s, label)))
+        .then_some(inner)
 }
 
 fn ends_with_terminator_stmt(body: &Body, stmts: &[StmtId]) -> bool {
@@ -242,24 +241,16 @@ fn unused_label_flattenable(body: &Body, label: &str, inner: BlockId) -> bool {
 fn stmt_dominated(body: &Body, stmt: StmtId) -> bool {
     let base = match &body.stmts[stmt].kind {
         StmtKind::If { .. } => is_empty_if(body, stmt),
-        StmtKind::LabeledBlock { label, block, .. } => {
-            unused_label_flattenable(body, label, *block)
-        }
         StmtKind::Expr(e)
             if e.as_value()
                 .is_some_and(|v| matches!(body.values.kind(v), ValueKind::Unit)) =>
         {
             true
         }
-        StmtKind::Expr(e) => match e.as_expr().map(|e| &body.exprs[e].kind) {
-            Some(ExprKind::LabeledBlock { label, block, .. }) => {
-                unused_label_flattenable(body, label, *block)
-            }
-            _ => false,
-        },
-        _ => false,
+        _ => labeled_block_stmt(body, stmt)
+            .is_some_and(|(label, block)| unused_label_flattenable(body, label, block)),
     };
-    base || is_tail_break_only_labeled_block(body, stmt)
+    base || tail_break_only_block(body, stmt).is_some()
 }
 
 enum ConstIf {
@@ -327,30 +318,20 @@ fn eliminate_dead_stmts(engine: &mut Engine, block: BlockId, markers: MarkerBuil
         if terminated {
             continue;
         }
-        // Labeled-block statement with unused label → flatten its stmts in.
-        if let StmtKind::LabeledBlock {
-            label,
-            block: inner,
-            ..
-        } = &engine.body.stmts[stmt].kind
+        // Labeled block with unused label → flatten its stmts in.
+        if let Some((label, inner)) = labeled_block_stmt(engine.body, stmt)
+            && unused_label_flattenable(engine.body, label, inner)
         {
-            let inner = *inner;
-            if unused_label_flattenable(engine.body, label, inner) {
-                let inner_stmts = engine.body.blocks[inner].stmts.clone();
-                if ends_with_terminator_stmt(engine.body, &inner_stmts) {
-                    terminated = true;
-                }
-                new_stmts.extend(inner_stmts);
-                consumed_inner.push(inner);
-                continue;
+            let inner_stmts = engine.body.blocks[inner].stmts.clone();
+            if ends_with_terminator_stmt(engine.body, &inner_stmts) {
+                terminated = true;
             }
+            new_stmts.extend(inner_stmts);
+            consumed_inner.push(inner);
+            continue;
         }
         // (C2) Labeled block whose only `break LABEL` is a value-less tail.
-        if is_tail_break_only_labeled_block(engine.body, stmt) {
-            let StmtKind::LabeledBlock { block: inner, .. } = &engine.body.stmts[stmt].kind else {
-                unreachable!();
-            };
-            let inner = *inner;
+        if let Some(inner) = tail_break_only_block(engine.body, stmt) {
             let mut inner_stmts = engine.body.blocks[inner].stmts.clone();
             inner_stmts.pop();
             if ends_with_terminator_stmt(engine.body, &inner_stmts) {
@@ -366,24 +347,6 @@ fn eliminate_dead_stmts(engine: &mut Engine, block: BlockId, markers: MarkerBuil
                 .as_value()
                 .is_some_and(|v| matches!(engine.body.values.kind(v), ValueKind::Unit))
         {
-            continue;
-        }
-        // Unused-label labeled-block expression statement → flatten.
-        if let StmtKind::Expr(Operand::Expr(e)) = &engine.body.stmts[stmt].kind
-            && let ExprKind::LabeledBlock {
-                label,
-                block: inner,
-                ..
-            } = &engine.body.exprs[*e].kind
-            && unused_label_flattenable(engine.body, label, *inner)
-        {
-            let inner = *inner;
-            let inner_stmts = engine.body.blocks[inner].stmts.clone();
-            if ends_with_terminator_stmt(engine.body, &inner_stmts) {
-                terminated = true;
-            }
-            new_stmts.extend(inner_stmts);
-            consumed_inner.push(inner);
             continue;
         }
         if is_empty_if(engine.body, stmt) {

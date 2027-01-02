@@ -1,0 +1,81 @@
+// `write_row` ends by handing the state it builds to `write_cells`, its only
+// caller, so the two become one function before `write_row` is weighed for the
+// loop. Copied there first, it would leave `write_cells` a call and the state an
+// object per row. `write_tree` and `write_children` do the same on a cycle.
+
+struct Row { a: i32, b: i32, c: i32, d: i32 }
+
+struct State { count: i32, sum: i32 }
+
+fn cell(st: &mut State, out: &mut List<i32>, v: i32) -> Result<(), i32> {
+    if v < 0 {
+        return Result::Err(v);
+    }
+    if st.count > 0 {
+        out.push(-1);
+    }
+    st.count += 1;
+    st.sum += v;
+    out.push(v);
+    return Result::Ok(());
+}
+
+fn write_cells(row: &Row, out: &mut List<i32>, mut st: State) -> Result<(), i32> {
+    cell(&mut st, &mut out, row.a)?;
+    cell(&mut st, &mut out, row.b)?;
+    cell(&mut st, &mut out, row.c)?;
+    cell(&mut st, &mut out, row.d)?;
+    out.push(st.sum);
+    return Result::Ok(());
+}
+
+fn write_row(row: &Row, out: &mut List<i32>) -> Result<(), i32> {
+    let st = State { count: 0, sum: 0 };
+    return write_cells(&row, &mut out, st);
+}
+
+fn write_rows(rows: &List<Row>, out: &mut List<i32>) -> Result<(), i32> {
+    for let row of &rows {
+        write_row(&row, &mut out)?;
+    }
+    return Result::Ok(());
+}
+
+struct Tree { row: Row, children: List<Tree> }
+
+fn write_children(tree: &Tree, out: &mut List<i32>, mut st: State) -> Result<(), i32> {
+    cell(&mut st, &mut out, tree.row.a)?;
+    cell(&mut st, &mut out, tree.row.b)?;
+    cell(&mut st, &mut out, tree.row.c)?;
+    for let child of &tree.children {
+        write_tree(&child, &mut out)?;
+    }
+    out.push(st.sum);
+    return Result::Ok(());
+}
+
+fn write_tree(tree: &Tree, out: &mut List<i32>) -> Result<(), i32> {
+    let st = State { count: 0, sum: 0 };
+    return write_children(&tree, &mut out, st);
+}
+
+export fn run() {
+    let rows: List<Row> = [{ a: 1, b: 2, c: 3, d: 4 }, { a: 5, b: 6, c: 7, d: 8 }];
+    let mut out: List<i32> = [];
+    assert write_rows(&builtin::black_box(rows), &mut out).is_ok();
+    assert out == [1, -1, 2, -1, 3, -1, 4, 10, 5, -1, 6, -1, 7, -1, 8, 26];
+
+    let leaf = Tree { row: { a: 1, b: 2, c: 3, d: 0 }, children: [] };
+    let tree = Tree { row: { a: 4, b: 5, c: -6, d: 0 }, children: [] };
+    let root = Tree { row: { a: 7, b: 8, c: 9, d: 0 }, children: [leaf, tree] };
+    out = [];
+    assert write_tree(&builtin::black_box(root), &mut out).unwrap_err() == -6;
+    assert out == [7, -1, 8, -1, 9, 1, -1, 2, -1, 3, 6, 4, -1, 5];
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/inline"]},
+    "wir_not_expect:O2": ["/write_cells", "/write_children"]
+}

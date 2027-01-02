@@ -1,0 +1,31 @@
+// `String::push_display` takes the text out of the string, leaves an empty one
+// in its place and puts the result back. Nothing reads the empty one, so none is
+// allocated. Here the string is a field lent to the function that appends.
+
+struct Writer { buf: String, count: i32 }
+
+fn write_cell(buf: &mut String, n: i32) {
+    buf.push_display(&n);
+    buf.push(',');
+}
+
+#[inline(never)]
+fn append(w: &mut Writer, n: i32) {
+    w.count += 1;
+    write_cell(&mut w.buf, n);
+}
+
+export fn run() {
+    let mut w = builtin::black_box(Writer { buf: "", count: 0 });
+    append(&mut w, builtin::black_box(-42));
+    append(&mut w, builtin::black_box(7));
+    assert w.buf == "-42,7,";
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/load_reuse"]},
+    "wir_scope": "/append",
+    "wir_not_expect:O2": ["builtin::array_new<u8>(0)"]
+}

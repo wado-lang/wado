@@ -202,6 +202,10 @@ enum Holder {
     /// A local bound once to a field read without the copy, naming the
     /// object the slot names, as a pinned read does.
     Alias(u32),
+    /// A local bound once to `&mut` of a field, of this type. It names the
+    /// object the slot names, so a read that reaches into the object goes
+    /// through it, and no read takes it for the value.
+    Reference(u32, TypeId),
     /// The value `stmt`, an assignment to a field, stores: `value`.
     Stored {
         block: BlockId,
@@ -389,11 +393,11 @@ impl Scan<'_, '_> {
         if let Some(held) = self.avail.top(&value)
             && held.type_id == type_id
             && held.cold_calls == self.cold_calls
-            && (!self.copied(type_id)
-                || matches!(
-                    self.holders[held.holder],
-                    Holder::Read { .. } | Holder::Alias(_)
-                ))
+            && match self.holders[held.holder] {
+                Holder::Read { .. } | Holder::Alias(_) => true,
+                Holder::Reference(..) => reaches_field_read(self.engine, e),
+                Holder::Local(_) | Holder::Stored { .. } => !self.copied(type_id),
+            }
         {
             self.uses.push((e, held.holder));
             return;
@@ -422,7 +426,13 @@ impl Scan<'_, '_> {
                 type_id,
                 ..
             } if self.one_version.contains(&local_index) => {
-                if let Some(key) = self.element_key(value) {
+                if let Some(place) = self.object_lent_mut(value) {
+                    if let Some(v) = self.nonconstant_value(place) {
+                        let held = self.body().exprs[place].type_id;
+                        let holder = Holder::Reference(local_index, type_id);
+                        self.hold(v, held, self.cold_calls, holder);
+                    }
+                } else if let Some(key) = self.element_key(value) {
                     if !self.copied(type_id) {
                         let held = self.held(type_id, self.cold_calls, Holder::Local(local_index));
                         self.elements.push(key, held);
@@ -581,6 +591,24 @@ impl Scan<'_, '_> {
         read.then(|| self.nonconstant_value(e)).flatten()
     }
 
+    /// The field chain `e` takes a `&mut` of, where the reference is the object
+    /// in the field rather than a cell around the slot.
+    fn object_lent_mut(&self, e: ExprId) -> Option<ExprId> {
+        let body = self.body();
+        let ExprKind::Unary {
+            op: NirUnaryOp::MutRef,
+            expr: Operand::Expr(place),
+        } = body.exprs[e].kind
+        else {
+            return None;
+        };
+        let type_table = self.engine.type_table();
+        (matches!(body.exprs[place].kind, ExprKind::FieldAccess { .. })
+            && body.field_chain_root(place).is_some()
+            && type_table.cell_payload(body.exprs[e].type_id).is_none())
+        .then_some(place)
+    }
+
     fn bound_without_copy(&self, e: ExprId) -> bool {
         matches!(
             self.engine.parent_of(NodeRef::Expr(e)),
@@ -707,7 +735,12 @@ fn apply(engine: &mut Engine, holders: &[Holder], uses: &[(ExprId, usize)]) -> b
         .collect();
     for &(read, holder) in uses {
         let local = bound[&holder];
-        let ty = engine.body.exprs[read].type_id;
+        let ty = match holders[holder] {
+            Holder::Reference(_, ty) => ty,
+            Holder::Local(_) | Holder::Alias(_) | Holder::Stored { .. } | Holder::Read { .. } => {
+                engine.body.exprs[read].type_id
+            }
+        };
         let span = engine.body.exprs[read].span;
         let name = engine.local_name(local);
         let get = engine.alloc_expr(ExprKind::Local { index: local, name }, ty, span);
@@ -721,7 +754,7 @@ fn apply(engine: &mut Engine, holders: &[Holder], uses: &[(ExprId, usize)]) -> b
 /// inside it that another holder or use names stays the one in the tree.
 fn bind(engine: &mut Engine, holder: Holder) -> u32 {
     let (block, stmt, source) = match holder {
-        Holder::Local(local) | Holder::Alias(local) => return local,
+        Holder::Local(local) | Holder::Alias(local) | Holder::Reference(local, _) => return local,
         Holder::Stored { block, stmt, value } => (block, stmt, value),
         Holder::Read { block, stmt, read } => (block, stmt, read),
     };

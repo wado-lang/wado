@@ -202,8 +202,9 @@ Collapse a box bound once and read once into its value. After `inline` only.
 ##### `break_block_splice`
 
 Turn a `break` that hands over a whole labeled block into that block, its own
-exits breaking to the outer label, so the rules below read each exit. After
-`inline` only.
+exits breaking to the outer label, so the rules below read each exit. A `return`
+that hands one over becomes the block too, its exits returning. After `inline`
+only.
 
 ##### `labeled_block_fusion`
 
@@ -307,6 +308,10 @@ Replace a call to a small, non-recursive function with its body. `#[inline]`,
 cold path is not inlined unless the body is no bigger than the call.
 `wado dump --inline-decisions <name>` shows each decision and its reason.
 
+A function that ends by calling a callee no other site calls, and hands it a
+struct or tuple it built, takes that callee in whatever its size. It stays a
+call in its own callers until then, so that the two are weighed as one.
+
 #### `compact`
 
 Free the nodes the round's rewrites dropped, in each body that holds a quarter
@@ -350,7 +355,8 @@ and constant aggregates
 
 A repeated field read takes the value an earlier point already holds: a local
 bound to it, the value last stored to the field, or the first read, bound to a
-local. A repeated read of an array element takes a local bound to an earlier
+local. A read inside an object goes through a local bound to `&mut` of the field
+holding it. A repeated read of an array element takes a local bound to an earlier
 read of the same element, where nothing between may write an array element. A
 value is not kept live across a call on a cold path.
 
@@ -362,7 +368,9 @@ passes in the loop that match on it.
 #### `overwritten_stores`
 
 Drop a field store that the next store to the same field, in the same block,
-replaces before anything can read it. Its value is still computed.
+replaces before anything can read it. Its value is still computed. A call that
+never returns, such as `panic`, reads a field only as its own code does, not as
+the tasks that may run while it writes its message.
 
 #### `param_specialize`
 

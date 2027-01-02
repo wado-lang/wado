@@ -265,31 +265,29 @@ fn "./type_pattern_of_a_lent_resource.wado/$cm_extern_slot_put"(a0) {
         cold_path;
         "./type_pattern_of_a_lent_resource.wado/$initialize_modules$cold0"();
     };
-    return $inline_extern_slot_put_1: block -> i32 {
-        $fused_$inline_core_prelude_list_wado_List_i32___pop_sroa_return__2: block {
-            break_if $fused_$inline_core_prelude_list_wado_List_i32___pop_sroa_return__2 local.tee $load_26(local.tee self_4(global:core:rt::FREE_EXTERN_SLOTS).used) == 0;
-            self_4.used = local.tee $load_26($load_26 - 1);
-            $load_26 = builtin::array_get_value<i32>(self_4.repr, $load_26);
-            self_7 = global:core:rt::EXTERN_SLOTS;
-            value_9 = a0;
-            if @unlikely($load_26 >=u local.tee $v_1(self_7.used)) {
-                cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($load_26, $v_1);
-                unreachable;
-            }
-            builtin::array_set<ref null extern>(self_7.repr, $load_26, value_9);
-            break $inline_extern_slot_put_1: $load_26;
-        };
+    $fused_$inline_core_prelude_list_wado_List_i32___pop_sroa_return__2: block {
+        break_if $fused_$inline_core_prelude_list_wado_List_i32___pop_sroa_return__2 local.tee $load_26(local.tee self_4(global:core:rt::FREE_EXTERN_SLOTS).used) == 0;
+        self_4.used = local.tee $load_26($load_26 - 1);
+        $load_26 = builtin::array_get_value<i32>(self_4.repr, $load_26);
         self_7 = global:core:rt::EXTERN_SLOTS;
         value_9 = a0;
-        if @unlikely(local.tee $load_26(self_7.used) >= builtin::array_len(self_7.repr)) {
+        if @unlikely($load_26 >=u local.tee $v_1(self_7.used)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>::grow"(self_7);
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($load_26, $v_1);
+            unreachable;
         }
         builtin::array_set<ref null extern>(self_7.repr, $load_26, value_9);
-        self_7.used = $load_26 + 1;
-        break $inline_extern_slot_put_1: global:core:rt::EXTERN_SLOTS.used - 1;
+        return $load_26;
     };
+    self_7 = global:core:rt::EXTERN_SLOTS;
+    value_9 = a0;
+    if @unlikely(local.tee $load_26(self_7.used) >= builtin::array_len(self_7.repr)) {
+        cold_path;
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>::grow"(self_7);
+    }
+    builtin::array_set<ref null extern>(self_7.repr, $load_26, value_9);
+    self_7.used = $load_26 + 1;
+    return global:core:rt::EXTERN_SLOTS.used - 1;
 }
 
 fn "./type_pattern_of_a_lent_resource.wado/$cm_extern_slot_get"(a0) {

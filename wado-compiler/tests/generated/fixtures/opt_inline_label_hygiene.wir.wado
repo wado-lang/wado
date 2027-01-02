@@ -116,14 +116,12 @@ fn "./opt_inline_label_hygiene.wado/caller"(o) {
 }
 
 fn "./opt_inline_label_hygiene.wado/caller_r"(o) {
-    return $fused_$inline_f_sroa_return__0: block -> i32 {
-        break $fused_$inline_f_sroa_return__0: ((if @likely(ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(o)) -> i32 {
-            ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(o).payload_0;
-        } else {
-            cold_path;
-            break $fused_$inline_f_sroa_return__0: 0 - ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err"(o).payload_0.used;
-        }) + 1) + 7;
-    };
+    return ((if @likely(ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(o)) -> i32 {
+        ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(o).payload_0;
+    } else {
+        cold_path;
+        return 0 - ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err"(o).payload_0.used;
+    }) + 1) + 7;
 }
 
 fn "./opt_inline_label_hygiene.wado/$cm_export__run"() {
@@ -351,9 +349,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_inlin
     let $sroa_write_back_916: ref "core:prelude/string.wado//String";
     $sroa_out_repr_912 = builtin::array_new<u8>(33);
     $sroa_out_used_913 = 0;
-    $inline_core_prelude_string_wado_String__internal_push_view_12: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_12;
-    };
     is_negative_51 = $mv$t$h0 < 0;
     $mv$t$h0 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_55(select i64(x_55 < 0_i64, 0_i64 - local.tee x_55(builtin::i64_extend_i32_s($mv$t$h0)), x_55)));
     if is_negative_51 {
@@ -398,9 +393,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_inlin
     is_negative_51 = $sroa_out_used_913;
     $sroa_out_used_913 = $mv$t$h0;
     "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_912, is_negative_51, x_55, $mv$t$h1);
-    $inline_core_prelude_string_wado_String__internal_push_view_55: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_55;
-    };
     return $sroa_out_repr_912, $sroa_out_used_913;
 }
 

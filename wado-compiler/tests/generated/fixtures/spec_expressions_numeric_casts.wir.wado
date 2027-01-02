@@ -1859,28 +1859,25 @@ fn "core:prelude/half.wado/bf16::from_f64"(v) {
     let kept_11: u16;
     let near: f32;
     let $float_cmp_1: f64;
-    return $inline_bf16__from_f32_0: block -> u16 {
-        bits_3 = builtin::i32_reinterpret_f32(local.tee near($inline_round_to_odd_f32_0: block -> f32 {
-            bits_3 = builtin::i32_reinterpret_f32(local.tee near(builtin::f32_demote_f64(v)));
-            if ((local.tee $float_cmp_1(builtin::f64_promote_f32(near)) == v) | (($float_cmp_1 != $float_cmp_1) & (v != v))) | ((bits_3 & 1) == 1) {
-                break $inline_round_to_odd_f32_0: near;
-            }
-            break $inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(((builtin::f64_abs(builtin::f64_promote_f32(near)) <= local.tee v(builtin::f64_abs(v))) | (v != v)) == 0, bits_3 - 1, bits_3 + 1));
-        }));
-        if near != near {
-            break $inline_bf16__from_f32_0: (bits_3 >>u 16) | 64;
+    bits_3 = builtin::i32_reinterpret_f32(local.tee near($inline_round_to_odd_f32_0: block -> f32 {
+        bits_3 = builtin::i32_reinterpret_f32(local.tee near(builtin::f32_demote_f64(v)));
+        if ((local.tee $float_cmp_1(builtin::f64_promote_f32(near)) == v) | (($float_cmp_1 != $float_cmp_1) & (v != v))) | ((bits_3 & 1) == 1) {
+            break $inline_round_to_odd_f32_0: near;
         }
-        kept_11 = bits_3 >>u 16;
-        $inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
-            if local.tee bits_3(bits_3 & 65535) >u 32768 {
-                break $inline_bf16__from_f32_0__$inline_round_to_even_4: (kept_11 + 1) & 65535;
-            }
-            if (bits_3 == 32768) & ((kept_11 & 1) == 1) {
-                break $inline_bf16__from_f32_0__$inline_round_to_even_4: (kept_11 + 1) & 65535;
-            }
-            break $inline_bf16__from_f32_0__$inline_round_to_even_4: kept_11;
-        };
-        break $inline_bf16__from_f32_0;
+        break $inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(((builtin::f64_abs(builtin::f64_promote_f32(near)) <= local.tee v(builtin::f64_abs(v))) | (v != v)) == 0, bits_3 - 1, bits_3 + 1));
+    }));
+    if near != near {
+        return (bits_3 >>u 16) | 64;
+    }
+    kept_11 = bits_3 >>u 16;
+    return $inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
+        if local.tee bits_3(bits_3 & 65535) >u 32768 {
+            break $inline_bf16__from_f32_0__$inline_round_to_even_4: (kept_11 + 1) & 65535;
+        }
+        if (bits_3 == 32768) & ((kept_11 & 1) == 1) {
+            break $inline_bf16__from_f32_0__$inline_round_to_even_4: (kept_11 + 1) & 65535;
+        }
+        break $inline_bf16__from_f32_0__$inline_round_to_even_4: kept_11;
     };
 }
 

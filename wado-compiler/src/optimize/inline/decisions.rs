@@ -216,6 +216,8 @@ fn basis_text(basis: Basis) -> &'static str {
         Basis::Forced => "everywhere: `#[inline(always)]`",
         Basis::Fits => "everywhere: under the threshold",
         Basis::Folds => "everywhere: the callers' constants fold it under the threshold",
+        Basis::Moved => "its one site: its caller ends in the call and builds what it takes",
+        Basis::Merging => "nowhere: it takes its last callee first",
         Basis::OverPayback => "nowhere: over the payback bound",
         Basis::Safepoint {
             sole_and_loop_free: true,

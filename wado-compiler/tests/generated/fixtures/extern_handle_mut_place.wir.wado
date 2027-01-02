@@ -785,20 +785,17 @@ fn "core:rt/handle_identical"(a, b) {
         a_2 = ref.as_non_null(a);
         if ref.is_null(b) == 0 {
             b_3 = ref.as_non_null(b);
-            return $inline_handle_eq_0: block -> bool {
-                if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_2)) {
-                    if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_3)) -> i32 {
-                        ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_2)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_3)));
-                    } else {
-                        0;
-                    }
-                    break $inline_handle_eq_0;
-                }
-                if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_3)) {
-                    break $inline_handle_eq_0: 0;
-                }
-                unreachable;
-            };
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_2)) {
+                return (if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_3)) -> i32 {
+                    ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_2)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_3)));
+                } else {
+                    0;
+                });
+            }
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_3)) {
+                return 0;
+            }
+            return unreachable;
         } else {
         }
     } else {

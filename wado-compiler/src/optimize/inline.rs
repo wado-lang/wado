@@ -28,7 +28,9 @@ use decisions::{CalleeEntry, Round, SiteEntry};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{inline_block_label, inline_temp_name};
-use crate::nir::{FunctionRef, InlineHint, NirFunction, NirLocal, NirUnaryOp};
+use crate::nir::{
+    FunctionRef, InlineHint, NirFunction, NirLocal, NirUnaryOp, StructDecls, aggregate_fields,
+};
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body,
     ExprId, ExprKind, ExprNode, NodeRef, Operand, PatId, PatKind, PatNode, StmtId, StmtKind,
@@ -1038,6 +1040,90 @@ struct BodyScan {
     /// Whether it holds a `loop` the profile does not show spinning less than
     /// once per arrival, so the body's time is in the loop.
     spins: bool,
+    /// The callee of the call the body ends in, where that call is handed an
+    /// aggregate the body bound itself. See [`Merges`].
+    tail_handover: Option<FuncId>,
+}
+
+/// The callee `func`'s body ends in calling, where an argument is a struct or a
+/// tuple with a field, held by a local that is no parameter.
+fn tail_handover(
+    func: &NirFunction,
+    body: &Body,
+    structs: &StructDecls<'_>,
+    type_table: &TypeTable,
+) -> Option<FuncId> {
+    let &last = body.blocks[body.root()].stmts.last()?;
+    let (StmtKind::Expr(Operand::Expr(tail))
+    | StmtKind::Return {
+        value: Some(Operand::Expr(tail)),
+    }) = body.stmts[last].kind
+    else {
+        return None;
+    };
+    let ExprKind::Call { func_id, args, .. } = &body.exprs[tail].kind else {
+        return None;
+    };
+    let params = func.params().len();
+    let built = |arg: &ArenaCallArg| {
+        body.argument_local(arg.expr)
+            .is_some_and(|local| local as usize >= params)
+            && aggregate_fields(body.operand_type(arg.expr), type_table, structs)
+                .is_some_and(|(fields, _)| !fields.is_empty())
+    };
+    args.iter().any(built).then_some(*func_id)
+}
+
+/// The functions this round merges into one: a caller that ends by calling a
+/// callee no other site calls, and hands it an aggregate it built. The callee
+/// moves whatever it costs: the splice copies nothing, leaves nothing of the
+/// caller live past it, and lets `sroa` take the aggregate apart. The caller
+/// stays a call until the next round prices it whole. Spliced before that, it
+/// is a small shell, copied into loops where its callee is too large to follow,
+/// and the aggregate stays a heap object there.
+struct Merges {
+    /// By store position, whether the function moves into its caller.
+    moved: Vec<bool>,
+    /// By store position, the callee that moves into the function.
+    takes: Vec<Option<FuncId>>,
+}
+
+impl Merges {
+    /// `splices` says whether a caller may ever take a callee in.
+    fn of(
+        scans: &[BodyScan],
+        live: &[bool],
+        cold: &[bool],
+        call_sites: &[usize],
+        splices: impl Fn(usize, FuncId) -> bool,
+    ) -> Self {
+        let mut merges = Self {
+            moved: vec![false; scans.len()],
+            takes: vec![None; scans.len()],
+        };
+        for (caller, scan) in scans.iter().enumerate() {
+            if let Some(callee) = scan.tail_handover
+                && live[caller]
+                && !cold[caller]
+                && !scan.cold_callees.contains(&callee)
+                && call_sites[callee.index()] == 1
+                && splices(caller, callee)
+            {
+                merges.moved[callee.index()] = true;
+                merges.takes[caller] = Some(callee);
+            }
+        }
+        merges
+    }
+
+    /// Give up each merge whose callee `cuts` bars.
+    fn drop_cut(&mut self, cuts: &IndexSet<FuncId>) {
+        for takes in &mut self.takes {
+            if let Some(callee) = takes.take_if(|callee| cuts.contains(callee)) {
+                self.moved[callee.index()] = false;
+            }
+        }
+    }
 }
 
 /// Whether one callee has sites of one heat inside a loop of the body, and
@@ -1135,6 +1221,7 @@ fn scan_body(
     func: &NirFunction,
     markers: MarkerBuiltins,
     heat_map: &HeatMap,
+    structs: &StructDecls<'_>,
     type_table: &TypeTable,
 ) -> BodyScan {
     let mut scan = BodyScan::default();
@@ -1150,6 +1237,7 @@ fn scan_body(
             .all(|(pos, p)| p.local_index == pos as u32),
         "a parameter's local index is its position"
     );
+    scan.tail_handover = tail_handover(func, body, structs, type_table);
     let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
     let unlikely = unlikely_runs(body, markers, heat_map).exprs(body);
     let looped = looped_exprs(body);
@@ -1764,8 +1852,8 @@ enum Reach {
     /// callee under [`PAYBACK_FACTOR`] with more than one site.
     Loops,
     /// Only the one site the round began with: a callee under
-    /// [`PAYBACK_FACTOR`] with one site. A splice of its caller copies that
-    /// site, and the copy is a second one.
+    /// [`PAYBACK_FACTOR`] with one site, or one that [moves](Merges). A splice
+    /// of its caller copies that site, and the copy is a second one.
     Sole,
     /// [`Reach::Sole`] for a loop-free callee reaching a safepoint, and only
     /// outside a loop: the call it replaces is a safepoint too, so the caller
@@ -1906,6 +1994,10 @@ enum Basis {
     Fits,
     /// The constants every caller passes fold it under the threshold.
     Folds,
+    /// It moves into its one caller ([`Merges`]).
+    Moved,
+    /// It takes a callee that moves, and is priced with it next round.
+    Merging,
     /// Its net price is over [`PAYBACK_FACTOR`] times the threshold.
     OverPayback,
     /// Under the payback bound, but it reaches a safepoint: one site outside a
@@ -1930,6 +2022,7 @@ impl Basis {
             | Basis::NeverHint
             | Basis::CmBinding
             | Basis::Diverges
+            | Basis::Merging
             | Basis::OverPayback
             | Basis::Safepoint {
                 sole_and_loop_free: false,
@@ -1939,7 +2032,7 @@ impl Basis {
                 sole_and_loop_free: true,
             } => Reach::SoleOutsideLoops,
             Basis::SoleClosure => Reach::SoleClosure,
-            Basis::Payback { sole: true } => Reach::Sole,
+            Basis::Moved | Basis::Payback { sole: true } => Reach::Sole,
             Basis::Payback { sole: false } => Reach::Loops,
         }
     }
@@ -2080,6 +2173,8 @@ fn classify_callee(
     safepoint_calls: &[CallSafepoint],
     written: &IndexSet<u32>,
     sites: usize,
+    moved: bool,
+    takes: bool,
     spliced: &[usize],
     hopeful: &IndexSet<u32>,
 ) -> Verdict {
@@ -2089,6 +2184,9 @@ fn classify_callee(
 
     if let Some(basis) = splice_barred(func, cycle_cuts, type_table) {
         return Verdict::unpriced(basis);
+    }
+    if takes && func.inline_hint != InlineHint::Always {
+        return Verdict::unpriced(Basis::Merging);
     }
 
     let plain = inline_cost(body, type_table, cold, spliced);
@@ -2171,6 +2269,8 @@ fn classify_callee(
     });
     let basis = if folds {
         Basis::Folds
+    } else if moved {
+        Basis::Moved
     } else if net_cost(plain, params) > effective_threshold * PAYBACK_FACTOR {
         Basis::OverPayback
     } else if has_safepoint(body, type_table, cold, safepoint_calls, written) {
@@ -2718,6 +2818,8 @@ struct Candidates<'a> {
     fold_pending: bool,
     /// Per function, whether it is a `$value_copy$T` helper.
     value_copies: &'a [bool],
+    /// Per function, whether it [moves](Merges) into its one caller.
+    moved: &'a [bool],
     /// The candidates [`Verdict::awaits`] keeps waiting, each with the numeric
     /// parameters it waits on.
     awaiting: &'a IndexMap<FuncId, IndexSet<u32>>,
@@ -2842,8 +2944,9 @@ fn inline_round(
     let heat_map = &project.heat_map;
     let scans = {
         let type_table = &*project.type_table.borrow();
+        let structs = StructDecls::new(&project.structs);
         bodies.refresh(project, gate.exec(), |f| {
-            scan_body(f, markers, heat_map, type_table)
+            scan_body(f, markers, heat_map, &structs, type_table)
         })
     };
     let sites = argument_sites(scans, &live);
@@ -2864,6 +2967,18 @@ fn inline_round(
     let looped = unreached_through(project, &unlooped_entries, |caller| {
         &scans[caller].unlooped_callees
     });
+    let mut merges = Merges::of(
+        scans,
+        &live,
+        &cold_functions,
+        &call_sites,
+        |caller, callee| {
+            let callee = project.functions[callee.index()].borrow();
+            callee.body.is_some()
+                && never_spliced(&callee, &project.type_table.borrow()).is_none()
+                && !project.functions[caller].borrow().is_abi_bridge()
+        },
+    );
     let called_cold = called_cold(scans, &live, &cold_functions);
     let mut called_at = vec![ByHeat::<bool>::default(); scans.len()];
     for (caller, scan) in scans.iter().enumerate() {
@@ -2985,19 +3100,28 @@ fn inline_round(
             |b| RareRuns::of(b, markers, Rarity::Cold),
         )
     });
-    cut_call_cycles(&call_graph, cycle_cuts, |i| {
+    let as_written = |i: usize| {
         let func = functions[i].borrow();
         func.body
             .as_ref()
             .map_or(0, |b| inline_cost(b, type_table, &cold_runs[i], &[]))
+    };
+    // A cut bars its member from moving too, so a merge is cut at the caller,
+    // which is the function left once it is made.
+    cut_call_cycles(&call_graph, cycle_cuts, |i| match merges.takes[i] {
+        _ if merges.moved[i] => 0,
+        Some(callee) => as_written(i) + as_written(callee.index()),
+        None => as_written(i),
     });
     let cycle_cuts: &IndexSet<FuncId> = cycle_cuts;
+    merges.drop_cut(cycle_cuts);
+    let merges = merges;
     let spliced: Vec<usize> = exec.map_indices(functions.len(), |i| {
         let func = functions[i].borrow();
         let Some(body) = func.body.as_ref() else {
             return 0;
         };
-        if splice_barred(&func, cycle_cuts, type_table).is_some() {
+        if splice_barred(&func, cycle_cuts, type_table).is_some() || merges.takes[i].is_some() {
             return 0;
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);
@@ -3055,6 +3179,8 @@ fn inline_round(
                 &safepoint_calls,
                 &scans[i].written,
                 call_sites[i],
+                merges.moved[i],
+                merges.takes[i].is_some(),
                 &spliced,
                 &hopeful_params[i],
             )
@@ -3255,6 +3381,7 @@ fn inline_round(
             ctfe_eligible: &ctfe_eligible,
             fold_pending,
             value_copies: &value_copies,
+            moved: &merges.moved,
             awaiting: &awaiting,
             opens: &opens,
             spins: &spins,
@@ -3871,7 +3998,7 @@ fn build_inlined_labeled_block(
     func_name: &str,
     bindings: Vec<InlineBinding>,
     call_span: Span,
-    landing: Heat,
+    ceiling: Heat,
     frame: &mut CallerFrame<'_>,
     labels: &mut InlineLabels,
 ) -> ExprId {
@@ -3955,7 +4082,7 @@ fn build_inlined_labeled_block(
         param_count: callee_param_count,
         label: &label,
         label_map: &label_map,
-        ceiling: landing,
+        ceiling,
     };
     splice_block_into(caller, callee, callee.root(), &ctx, &mut block_stmts);
 
@@ -4186,7 +4313,12 @@ fn try_inline_call_expr(
         &candidate.name,
         bindings,
         call_span,
-        landing,
+        // A moved body ran only through this site, so its own counts stand.
+        if candidates.moved[func_id.index()] {
+            Heat::Hot
+        } else {
+            landing
+        },
         frame,
         labels,
     );
@@ -4858,7 +4990,12 @@ fn inline_calls_in_expr(
         inline_calls_in_expr(
             body,
             e,
-            candidates.rescanning(&left),
+            // A moved body is no copy, so its sites are judged as the caller's.
+            if candidates.moved[inlined_key.index()] {
+                candidates
+            } else {
+                candidates.rescanning(&left)
+            },
             runs,
             frame,
             type_table,

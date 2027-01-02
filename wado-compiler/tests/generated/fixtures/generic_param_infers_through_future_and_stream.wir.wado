@@ -159,18 +159,9 @@ fn "./generic_param_infers_through_future_and_stream.wado/$cm_export__run"() {
     let $cm_pair_12: i64;
     let out_21: ref "core:prelude/string.wado//String";
     let line_152: ref Array<u8>;
-    let $drop_spill_2_30: ref "core:prelude/option.wado//Option<i32>";
     $sroa_$pattern_temp_0_0_105 = builtin::i32_wrap_i64(local.tee $cm_pair_12("wasi/future-new:s32"()));
     drop("core:prelude/async.wado/$cm_future_write_i32"(builtin::i32_wrap_i64($cm_pair_12 >> 32_i64), 42));
-    $drop_spill_2_30 = "core:prelude/async.wado/$cm_future_read_i32"($sroa_$pattern_temp_0_0_105);
-    out_21 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_run_1__$inline_core_prelude_string_wado_String__internal_push_view_22: block {
-        break $inline_run_1__$inline_core_prelude_string_wado_String__internal_push_view_22;
-    };
-    "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[self.value,&mut(f.buf)]"($drop_spill_2_30, out_21);
-    $inline_run_1__$inline_core_prelude_string_wado_String__internal_push_view_35: block {
-        break $inline_run_1__$inline_core_prelude_string_wado_String__internal_push_view_35;
-    };
+    "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[self.value,&mut(f.buf)]"("core:prelude/async.wado/$cm_future_read_i32"($sroa_$pattern_temp_0_0_105), local.tee out_21(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 }));
     $sroa_$pattern_temp_0_0_105 = builtin::i32_wrap_i64(local.tee $cm_pair_12("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_12 >> 32_i64);
     $sroa_$pattern_temp_0_0_105 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_105);

@@ -1,0 +1,36 @@
+// `shell` ends by handing the state it builds to `tail`, which stays a function
+// of its own. So there is nothing for `shell` to wait for, and it is inlined into
+// the loop for its own size.
+
+struct State { a: i32, b: i32 }
+
+#[inline(never)]
+fn tail(s: State, x: i32, y: i32) -> i32 {
+    return s.a + s.b * x + y;
+}
+
+fn shell(x: i32, y: i32) -> i32 {
+    let s = State { a: x, b: y };
+    return tail(s, x, y);
+}
+
+#[inline(never)]
+fn sum(n: i32) -> i32 {
+    let mut t = 0;
+    for let i of 0..<n {
+        t += shell(i, n) + shell(n, i);
+    }
+    return t;
+}
+
+export fn run() {
+    assert sum(builtin::black_box(4)) == 92;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/inline"]},
+    "wir_scope": "/sum",
+    "wir_not_expect:O2": ["/shell"]
+}

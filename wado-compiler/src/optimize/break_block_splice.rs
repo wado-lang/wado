@@ -3,6 +3,10 @@
 //! returning another inlined callee's result leaves this shape, and the rules
 //! that read a block's exits (`slot_temp_sroa`, `labeled_block_fusion`) then
 //! see the inner exits' literals and calls rather than one opaque block.
+//!
+//! `return L2: { … }`, a callee inlined where its caller returns its result,
+//! is the same shape: every `break L2: v` becomes `return v`, and
+//! `multi_value_return` then sees the literals the function returns.
 
 use crate::nir_arena::{BlockId, Body, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::{Engine, Rule};
@@ -18,10 +22,14 @@ impl Rule for BreakBlockSpliceRule {
                 continue;
             };
             for s in retargets {
-                let StmtKind::Break { label, .. } = &mut engine.body.stmts[s].kind else {
+                let kind = &mut engine.body.stmts[s].kind;
+                let StmtKind::Break { label, value } = kind else {
                     unreachable!("a retarget is a `break`")
                 };
-                *label = Some(outer.clone());
+                match &outer {
+                    Some(outer) => *label = Some(outer.clone()),
+                    None => *kind = StmtKind::Return { value: *value },
+                }
                 engine.enqueue(NodeRef::Stmt(s));
             }
             let span = engine.body.stmts[*held].span;
@@ -41,16 +49,20 @@ impl Rule for BreakBlockSpliceRule {
     }
 }
 
-/// The outer label, the inner label and block, and the inner breaks to
-/// retarget, where `s` is `break outer: inner: { … }` and no retargeted break
-/// sits under a block rebinding `outer`, which would take it instead.
-fn plan(body: &Body, s: StmtId) -> Option<(String, String, BlockId, Vec<StmtId>)> {
-    let StmtKind::Break {
-        label: Some(outer),
-        value: Some(Operand::Expr(value)),
-    } = &body.stmts[s].kind
-    else {
-        return None;
+/// The outer label, or `None` for the function, the inner label and block, and
+/// the inner breaks to retarget, where `s` is `break outer: inner: { … }` or
+/// `return inner: { … }` and no retargeted break sits under a block rebinding
+/// `outer`, which would take it instead.
+fn plan(body: &Body, s: StmtId) -> Option<(Option<String>, String, BlockId, Vec<StmtId>)> {
+    let (outer, value) = match &body.stmts[s].kind {
+        StmtKind::Break {
+            label: Some(outer),
+            value: Some(Operand::Expr(value)),
+        } => (Some(outer), value),
+        StmtKind::Return {
+            value: Some(Operand::Expr(value)),
+        } => (None, value),
+        _ => return None,
     };
     let ExprKind::LabeledBlock {
         label: inner,
@@ -61,21 +73,22 @@ fn plan(body: &Body, s: StmtId) -> Option<(String, String, BlockId, Vec<StmtId>)
         return None;
     };
     // Under one name, the spliced block would take the retargeted breaks.
-    if outer == inner || body.falls_through(*block) {
+    if outer == Some(inner) || body.falls_through(*block) {
         return None;
     }
     let mut walk = Retargets {
-        outer,
+        outer: outer.map(String::as_str),
         inner,
         rebound: 0,
         found: Vec::new(),
     };
     walk.node(body, NodeRef::Block(*block))
-        .then(|| (outer.clone(), inner.clone(), *block, walk.found))
+        .then(|| (outer.cloned(), inner.clone(), *block, walk.found))
 }
 
 struct Retargets<'a> {
-    outer: &'a str,
+    /// `None` for the function, which no block rebinds.
+    outer: Option<&'a str>,
     inner: &'a str,
     /// How many enclosing blocks rebind `outer`.
     rebound: u32,
@@ -107,7 +120,7 @@ impl Retargets<'_> {
         if binds == Some(self.inner) {
             return true;
         }
-        let rebinds = binds == Some(self.outer);
+        let rebinds = binds.is_some() && binds == self.outer;
         self.rebound += u32::from(rebinds);
         let mut ok = true;
         body.for_each_child(node, |c| ok = ok && self.node(body, c));

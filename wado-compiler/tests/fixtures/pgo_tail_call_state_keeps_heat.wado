@@ -1,0 +1,53 @@
+// A callee that moves into its one caller brings its counts along. `total` is
+// entered twice and ends by handing its state to `total_from`, whose loop calls
+// `mix` from two sites. `total_from` never ran but through `total`, so both are
+// still hot there, and only the hot price inlines `mix` at several sites.
+use { println, Stdout } from "core:cli";
+
+struct State { sum: i32, seen: i32 }
+
+fn mix(x: i32) -> i32 {
+    let mut h = x;
+    h = h * 31 + builtin::black_box(7);
+    h = h ^ (h >> 3);
+    h = h * 17 + builtin::black_box(5);
+    h = h ^ (h >> 5);
+    h = h * 13 + builtin::black_box(3);
+    h = h ^ (h >> 7);
+    h = h * 11 + builtin::black_box(2);
+    h = h ^ (h >> 11);
+    h = h * 7 + builtin::black_box(1);
+    h = h ^ (h >> 13);
+    h = h * 5 + builtin::black_box(9);
+    h = h ^ (h >> 2);
+    return h;
+}
+
+fn total_from(n: i32, mut st: State) -> i32 {
+    for let i of 0..<n {
+        st.sum += mix(i);
+        st.sum ^= mix(st.seen);
+        st.seen += 1;
+    }
+    return st.sum + st.seen;
+}
+
+#[inline("never")]
+fn total(n: i32) -> i32 {
+    let st = State { sum: 0, seen: 0 };
+    return total_from(n, st);
+}
+
+export fn run() with Stdout {
+    let t = total(builtin::black_box(6000)) ^ total(builtin::black_box(5000));
+    println(`${t}`);
+}
+
+__DATA__
+{
+  "profile": "testdata/pgo_tail_call_state_keeps_heat.pgo",
+  "wir_contrast": {"O2": [{"fn mix(x": "#[inline(\"never\")]\nfn mix(x"}]},
+  "wir_scope": "./pgo_tail_call_state_keeps_heat.wado/total",
+  "wir_not_expect:O2": ["\"./pgo_tail_call_state_keeps_heat.wado/mix\"("],
+  "stdout": "1272\n"
+}

@@ -1,0 +1,24 @@
+// `deserialize` ends by returning what `read_fields` returns, and its callee
+// moves into it. Each `return` of the callee is then one of its own, so a failed
+// read hands back its parts and allocates no tuple to hold them.
+
+use { from_bytes, to_bytes } from "core:cbor";
+
+struct P { x: i32, y: i32, z: i64, n: String }
+
+export fn run() {
+    let p = builtin::black_box(P { x: 1, y: 2, z: 3, n: "a" });
+    let mut bytes = to_bytes(&p).unwrap();
+    assert from_bytes::<P>(bytes).unwrap() == p;
+    bytes.pop();
+    assert from_bytes::<P>(bytes).is_err();
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/multi_value_return"]},
+    "wir_scope": "P^core:serde/Deserialize::deserialize",
+    "wir_expect:O2": ["return 1, ref.null none, "],
+    "wir_not_expect:O2": ["struct.new \"tuple//"]
+}

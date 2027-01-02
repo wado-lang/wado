@@ -156,17 +156,17 @@ global global:core:builtin::$shared$./effect_handler_resource_stream.wado//$Cont
 
 fn "./effect_handler_resource_stream.wado/run"($context) with Stdout {
     let used_263: i32;
+    let item: u8;
     let $sroa_$iter_0_index_22: i32;
     let is_negative_118: bool;
-    let item: u8;
     let start_497: i32;
     let data_248: ref Array<u8>;
     let $licm_repr_23: ref Array<u8>;
     let $cm_pair_1_245: i64;
     let tx_60: ref null "core:prelude//$Resource";
     let rx_59: ref null "core:prelude//$Resource";
-    let s: ref "./effect_handler_resource_stream.wado//MockStream";
     let $sroa_write_back_1125: ref "core:prelude/string.wado//String";
+    let s: ref "./effect_handler_resource_stream.wado//MockStream";
     let $load_239: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8>";
     let self_249: ref "core:prelude/list.wado//List<u8>";
     let $load_238: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/Stream<u8>";
@@ -209,66 +209,55 @@ fn "./effect_handler_resource_stream.wado/run"($context) with Stdout {
             continue l2;
         };
     };
-    s.drops = s.drops + 1;
-    $inline__effect_dispatch__core_prelude_async_wado_StreamWritable_u8___drop_7: block {
-        break $inline__effect_dispatch__core_prelude_async_wado_StreamWritable_u8___drop_7;
-    };
-    s.drops = s.drops + 1;
-    $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___drop_8: block {
-        break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___drop_8;
-    };
-    $sroa_$iter_0_index_22 = s.log.used;
-    item = s.drops;
+    s.drops = local.tee $sroa_$iter_0_index_22((s.drops + 1) + 1);
+    item = s.log.used;
     data_248 = builtin::array_new<u8>(46);
     used_263 = 7;
     builtin::array_copy<u8>(data_248, 0, global:./effect_handler_resource_stream.wado::$const_obj_1, 0, 7);
-    is_negative_118 = $sroa_$iter_0_index_22 < 0;
-    $sroa_$iter_0_index_22 = "core:prelude/numeric.wado/count_digits_u64"(local.tee $cm_pair_1_245(select i64($cm_pair_1_245 < 0_i64, 0_i64 - local.tee $cm_pair_1_245(builtin::i64_extend_i32_s($sroa_$iter_0_index_22)), $cm_pair_1_245)));
+    is_negative_118 = item < 0;
+    item = "core:prelude/numeric.wado/count_digits_u64"(local.tee $cm_pair_1_245(select i64($cm_pair_1_245 < 0_i64, 0_i64 - local.tee $cm_pair_1_245(builtin::i64_extend_i32_s(item)), $cm_pair_1_245)));
     if is_negative_118 {
         used_263 = 8;
         builtin::array_set<u8>(data_248, 7, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_118(used_263 + $sroa_$iter_0_index_22) > 46) {
+    if @unlikely(local.tee is_negative_118(used_263 + item) > 46) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1125(struct.new "core:prelude/string.wado//String" { repr: data_248, used: used_263 }), is_negative_118);
         data_248 = $sroa_write_back_1125.repr;
     }
     start_497 = used_263;
     used_263 = is_negative_118;
-    "core:prelude/numeric.wado/write_decimal_digits"(data_248, start_497, $cm_pair_1_245, $sroa_$iter_0_index_22);
-    if @unlikely(local.tee $sroa_$iter_0_index_22(used_263 + 7) > builtin::array_len(data_248)) {
+    "core:prelude/numeric.wado/write_decimal_digits"(data_248, start_497, $cm_pair_1_245, item);
+    if @unlikely(local.tee item(used_263 + 7) > builtin::array_len(data_248)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1125(struct.new "core:prelude/string.wado//String" { repr: data_248, used: used_263 }), $sroa_$iter_0_index_22);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1125(struct.new "core:prelude/string.wado//String" { repr: data_248, used: used_263 }), item);
         data_248 = $sroa_write_back_1125.repr;
     }
     is_negative_118 = used_263;
-    used_263 = $sroa_$iter_0_index_22;
+    used_263 = item;
     builtin::array_copy<u8>(data_248, is_negative_118, global:./effect_handler_resource_stream.wado::$const_obj_0, 0, 7);
-    $sroa_$iter_0_index_22 = item < 0;
-    item = "core:prelude/numeric.wado/count_digits_u64"(local.tee $cm_pair_1_245(select i64($cm_pair_1_245 < 0_i64, 0_i64 - local.tee $cm_pair_1_245(builtin::i64_extend_i32_s(item)), $cm_pair_1_245)));
-    if $sroa_$iter_0_index_22 {
-        if @unlikely(local.tee $sroa_$iter_0_index_22(used_263 + 1) > builtin::array_len(data_248)) {
+    item = $sroa_$iter_0_index_22 < 0;
+    $sroa_$iter_0_index_22 = "core:prelude/numeric.wado/count_digits_u64"(local.tee $cm_pair_1_245(select i64($cm_pair_1_245 < 0_i64, 0_i64 - local.tee $cm_pair_1_245(builtin::i64_extend_i32_s($sroa_$iter_0_index_22)), $cm_pair_1_245)));
+    if item {
+        if @unlikely(local.tee item(used_263 + 1) > builtin::array_len(data_248)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1125(struct.new "core:prelude/string.wado//String" { repr: data_248, used: used_263 }), $sroa_$iter_0_index_22);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1125(struct.new "core:prelude/string.wado//String" { repr: data_248, used: used_263 }), item);
             data_248 = $sroa_write_back_1125.repr;
         }
         is_negative_118 = used_263;
-        used_263 = $sroa_$iter_0_index_22;
+        used_263 = item;
         builtin::array_set<u8>(data_248, is_negative_118, 45);
     } else {
     }
-    if @unlikely(local.tee $sroa_$iter_0_index_22(used_263 + item) > builtin::array_len(data_248)) {
+    if @unlikely(local.tee item(used_263 + $sroa_$iter_0_index_22) > builtin::array_len(data_248)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1125(struct.new "core:prelude/string.wado//String" { repr: data_248, used: used_263 }), $sroa_$iter_0_index_22);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1125(struct.new "core:prelude/string.wado//String" { repr: data_248, used: used_263 }), item);
         data_248 = $sroa_write_back_1125.repr;
     }
     is_negative_118 = used_263;
-    used_263 = $sroa_$iter_0_index_22;
-    "core:prelude/numeric.wado/write_decimal_digits"(data_248, is_negative_118, $cm_pair_1_245, item);
-    $inline_core_prelude_string_wado_String__internal_push_view_69: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_69;
-    };
+    used_263 = item;
+    "core:prelude/numeric.wado/write_decimal_digits"(data_248, is_negative_118, $cm_pair_1_245, $sroa_$iter_0_index_22);
     rx_59 = local.tee $pattern_temp_0($inline__effect_dispatch__core_prelude_async_wado_Stream_u8___new_73: block -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StreamWritable<u8>]" {
         if ref.is_null(local.tee $load_238($context.core:prelude/async.wado/Stream<u8>)) == 0 {
             $context_246 = struct.new "./effect_handler_resource_stream.wado//$Context" { core:prelude/async.wado/Stream<u8>: local.tee $local_0_244(ref.as_non_null($load_238)).outer, core:prelude/async.wado/StreamWritable<u8>: $context.core:prelude/async.wado/StreamWritable<u8> };
