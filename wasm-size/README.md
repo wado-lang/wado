@@ -21,7 +21,7 @@ Compares WebAssembly binary sizes across different languages.
 
 ## Results
 
-Measured 2026-12-24 with rustc 1.100.0, Zig 0.17.1, wasi-sdk 35.0, and Moonbit
+Measured 2027-01-02 with rustc 1.101.0, Zig 0.17.1, wasi-sdk 35.0, and Moonbit
 0.10.14 (`moonc v0.10.14+7d59c7ec9`, `moon` 0.1.20260920, `peter-jerry-ye/wasi`
 0.25.0). Sizes are toolchain- but not host-dependent, so a row whose program,
 dependencies and toolchain have not moved does not need remeasuring.
@@ -44,7 +44,7 @@ published, still ships one.
 
 | Language | Size (bytes) |
 | -------- | -----------: |
-| wado     |        7,587 |
+| wado     |        7,474 |
 | c        |       18,861 |
 | moonbit  |       23,593 |
 | zig      |       36,087 |
@@ -56,10 +56,10 @@ Reads gzip data from stdin and decompresses it.
 
 | Language | Size (bytes) | Notes                                  |
 | -------- | -----------: | -------------------------------------- |
-| wado     |       26,106 | stdin + gzip decompress (core:deflate) |
+| wado     |       30,475 | stdin + gzip decompress (core:deflate) |
 | c        |       36,316 | stdin + gzip decompress (zlib 1.3.1)   |
 | zig      |       47,393 | stdin + gzip decompress (std.compress) |
-| rust     |       91,141 | stdin + gzip decompress (zlib-rs)      |
+| rust     |       90,193 | stdin + gzip decompress (zlib-rs)      |
 
 ### sqlite_highlight
 
@@ -67,8 +67,8 @@ Reads SQL from stdin and writes syntax-highlighted HTML to stdout.
 
 | Language | Size (bytes) | Notes                                       |
 | -------- | -----------: | ------------------------------------------- |
-| wado     |      343,394 | Gale-generated highlighter from `SQLite.g4` |
-| rust     |    3,489,763 | tree-sitter + tree-sitter-sequel            |
+| wado     |      341,441 | Gale-generated highlighter from `SQLite.g4` |
+| rust     |    3,485,644 | tree-sitter + tree-sitter-sequel            |
 
 ## Usage
 
