@@ -574,13 +574,21 @@ impl Gate {
 }
 
 /// The form-encoded parameters in `text`. "Request and response parameters
-/// defined by this specification MUST NOT be included more than once."
+/// defined by this specification MUST NOT be included more than once", and
+/// "parameters sent without a value MUST be treated as if they were omitted from
+/// the request" (OAuth §3.1).
 fn parameters(text: &String) -> Result<HashMap<String, String>, String> {
     let read = parse_query(text);
     if text.split("&").filter(|part| !part.is_empty()).count() != read.len() {
         return Result::Err("a parameter is repeated");
     }
-    return Result::Ok(read);
+    let mut given: HashMap<String, String> = {};
+    for let [name, value] of read.entries() {
+        if !value.is_empty() {
+            given[name] = value;
+        }
+    }
+    return Result::Ok(given);
 }
 
 fn required(given: &HashMap<String, String>, name: String) -> Result<String, String> {

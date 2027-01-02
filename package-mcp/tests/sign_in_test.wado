@@ -288,10 +288,15 @@ test "a request that is not right sends the browser nowhere" {
     let mut twice = request();
     twice.query.push_str("&state=2");
     assert visited(gate(), twice, &mut library).status == 400;
+    let mut empty = request({ resource: "" });
+    empty.query.push_str("&resource=&scope=");
+    assert visited(gate(), empty, &mut library).status == 200, "an empty parameter is one left out";
 }
 
 test "a program on the user's own computer may listen on any port" {
     let mut library = Library {};
+    let six = Documents { client: Documents {}.client.replace("http://localhost/back", "http://[::1]/back") };
+    assert visited(gate(), request({ redirect_uri: "http://[::1]:3118/back" }), &mut library, six).status == 200;
     let page = visited(gate(), request({ redirect_uri: "http://localhost:3118/back" }), &mut library);
     assert page.status == 200;
     assert page.body.contains("It runs on this computer.");

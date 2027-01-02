@@ -101,6 +101,48 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
 A request with an `Origin` header is refused, so a web page cannot call the
 server.
 
+## Sign In
+
+A server whose users have accounts at another service sends them there to sign
+in. Implement `SignIn` for that service, and answer with `respond_signed_in`:
+
+```text
+let mut service = MyService {};
+let internet = Internet {};
+let [response, pending] = with Web => &internet do {
+    respond_signed_in(&mut service, keys, move request);
+};
+```
+
+The package does what the MCP client sees: the metadata it discovers, the page
+that asks the user for consent, the code, and the tokens. `SignIn` does the rest.
+
+| Method     | What it does                                                    |
+| ---------- | --------------------------------------------------------------- |
+| `about`    | names the service, and says what a client may do with it        |
+| `start`    | takes the account the user typed, and says where they sign in   |
+| `finish`   | turns the code the service sent back into a session             |
+| `renew`    | begins the next session, as the client refreshes its token      |
+| `server`   | gives the `Server` that answers for a session                   |
+| `document` | serves JSON the service reads, such as the metadata of a client |
+
+Nothing is stored. A session is encrypted under `keys`, and the client holds it
+as its access token. To replace a key, put the new one first and keep the old one
+until what it encrypted has expired. Losing the keys signs everyone out.
+
+No one can revoke a token here before it expires. Revoking the session at the
+service ends it.
+
+A client identifies itself by a
+[metadata document](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration#client-id-metadata-documents),
+as Claude does. Dynamic Client Registration, which the protocol has deprecated,
+is not offered.
+
+Requests to other servers go through the effect `Web`, so a test answers them
+itself.
+
+## Test
+
 `answer` is the protocol alone, one message in and its answer out. A test calls
 it without a transport, as [Skein](../package-skein/README.md)'s do.
 
