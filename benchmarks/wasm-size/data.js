@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798849422445,
+  "lastUpdate": 1798851185531,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110057,6 +110057,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e82c82390ab91e3757bdbc01eba84c2cd3f0aac5"
         },
         "date": 1798849421621,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4f54a2d4857d84795765f2f6968819d18a4c691c",
+          "message": "Merge pull request #3490 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove gzip streaming ends with no call failing under any window_bits",
+          "timestamp": "2027-01-02T00:28:28Z",
+          "tree_id": "42c2252bbae67a413d1ecea4376c53971edcd7fd",
+          "url": "https://github.com/wado-lang/wado/commit/4f54a2d4857d84795765f2f6968819d18a4c691c"
+        },
+        "date": 1798851184643,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
