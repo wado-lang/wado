@@ -3,13 +3,16 @@
 //! The body walk records facts only; reify rebuilds the shape from the AST
 //! and those facts.
 
-use crate::ast;
+use crate::ast::{self, AstId};
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
 use crate::format_spec::{self, FormatKind};
-use crate::tir::{ResolvedType, TypeId};
+use crate::tir::{ResolvedType, TemplateHole, TemplateShape, TypeId};
+use crate::token::{Quote, Span};
+use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::pending_selection::Waiting;
 use super::types::{FunctionContext, LendTaken, TypeError};
 
 /// What a template does with a hole's value.
@@ -19,6 +22,18 @@ pub(super) enum HoleUse {
     Rendered,
     /// A tag's argument holds it.
     Held,
+}
+
+/// A template no tag takes, which renders to a `String`. Its type waits for its
+/// body to settle its holes'.
+pub(super) struct RenderedTemplate {
+    /// The literal, or the `assert` whose message it renders.
+    pub(super) id: AstId,
+    /// Each hole's expression and specifier, in source order.
+    pub(super) holes: Vec<(AstId, Option<String>)>,
+    pub(super) has_text: bool,
+    pub(super) quote: Quote,
+    pub(super) span: Span,
 }
 
 /// Each hole's resolved type and specifier, in source order.
@@ -36,7 +51,48 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for ((ty, spec), expr) in parts.holes.iter().zip(template.interpolations()) {
             self.check_hole_format_trait(*ty, spec.as_deref(), expr);
         }
+        let holes = (template.interpolations().zip(parts.holes))
+            .map(|(hole, (_, spec))| (hole.id(), spec))
+            .collect();
+        self.infer_holes.require_rendered(RenderedTemplate {
+            id: template.id,
+            holes,
+            has_text: template.raw_segments().iter().any(|text| !text.is_empty()),
+            quote: template.quote,
+            span: template.span,
+        });
         self.get_string_struct_type()
+    }
+
+    /// Record the type of each untagged template of a body, its holes' types
+    /// settled.
+    pub(super) fn type_rendered_templates(&mut self, templates: Vec<Waiting<RenderedTemplate>>) {
+        for Waiting { work, home } in templates {
+            self.at_home(home, |this| this.type_rendered_template(work));
+        }
+    }
+
+    fn type_rendered_template(&mut self, template: RenderedTemplate) {
+        // A hole that did not type has reported its error.
+        let typed = (template.holes.into_iter()).map(|(hole, spec)| {
+            let ty = *self.sem.types.expression_types.get(&hole)?;
+            (ty != TypeTable::ERROR).then_some(TemplateHole { ty, spec })
+        });
+        let Some(holes) = typed.collect::<Option<Vec<_>>>() else {
+            return;
+        };
+        let string = self.get_string_struct_type();
+        let is_string = !template.has_text
+            && matches!(holes.as_slice(), [TemplateHole { ty, spec: None }] if *ty == string);
+        if holes.is_empty() || is_string {
+            return;
+        }
+        let shape = TemplateShape {
+            holes,
+            quote: template.quote,
+        };
+        let ty = self.template_type_of(shape, template.id, template.span);
+        self.sem.types.template_types.insert(template.id, ty);
     }
 
     /// Walk each interpolation so its facts (`expression_types`, use→def

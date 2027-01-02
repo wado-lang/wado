@@ -27,7 +27,7 @@ use super::method_lookup::settled_args;
 use super::named_method::QualifiedAnswer;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
 use super::sem::types::{
-    DefaultSite, IndirectCallee, LendReason, ListViewConversion, StaticMethodDispatch,
+    DefaultSite, IndirectCallee, LendReason, ListViewConversion, StaticAnswer, StaticMethodDispatch,
 };
 use super::sig::{DeclSig, HeaderFill, MethodSig, Param, TraitMethod};
 use super::static_call::ReceiverId;
@@ -266,7 +266,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// How many arguments the call at `call_id` was handed already typed: a
     /// tagged template's one, the template.
     fn typed_arg_count(&self, call_id: AstId) -> usize {
-        usize::from(self.sem.types.tagged_templates.contains_key(&call_id))
+        usize::from(self.sem.types.template_types.contains_key(&call_id))
     }
 
     pub(super) fn arg_site(&self, call: &ast::CallExpr, i: usize) -> ArgSite {
@@ -2885,7 +2885,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.sem.types.static_method_dispatch.insert(
             key,
             StaticMethodDispatch {
-                method_def: callee.def(),
+                answer: StaticAnswer::declared(callee.def()),
                 function_ref: func_ref,
                 param_is_mut,
                 type_args: type_args.clone(),

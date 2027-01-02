@@ -792,7 +792,8 @@ impl Semantics {
             |id| self.method_dispatch_at(id)?.method_def,
             |id| {
                 self.fact_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id)?
-                    .method_def
+                    .answer
+                    .def()
             },
         )
     }
@@ -936,7 +937,7 @@ impl Semantics {
             |id| {
                 let dispatches = self.facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id);
                 one(dispatches
-                    .map(|d| (d.method_def, &d.function_ref))
+                    .map(|d| (d.answer.def(), &d.function_ref))
                     .collect())
             },
         )?;

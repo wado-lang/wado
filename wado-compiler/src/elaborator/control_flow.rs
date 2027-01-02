@@ -57,7 +57,7 @@ impl ExprFacts for CtrlFlowCtx<'_> {
             expr,
             |id| self.types.lent_names.get(&id).copied(),
             |id| self.types.method_dispatch.get(&id)?.method_def,
-            |id| self.types.static_method_dispatch.get(&id)?.method_def,
+            |id| self.types.static_method_dispatch.get(&id)?.answer.def(),
         )
     }
 

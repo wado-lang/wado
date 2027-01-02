@@ -11,6 +11,7 @@ pub mod cm_binding;
 pub mod common;
 pub mod effect_dispatch;
 pub mod handler_context;
+pub(crate) mod held_module;
 mod host_calls;
 pub mod list_view;
 pub mod reflect_bridge;
@@ -23,6 +24,7 @@ pub mod worker_entries;
 use crate::compiler_host::Code;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
+use crate::synthesis::held_module::HeldModule;
 use crate::token::Span;
 use cm_binding::CmCallSites;
 
@@ -65,24 +67,12 @@ impl From<SynthesisError> for Vec<SynthesisError> {
     }
 }
 
-/// The five reflection kinds' metadata (WEP 2026-06-13 §1, §3b–d). Driven by
-/// the declarations themselves, not by demand, so it runs exactly once: a
-/// second run would re-emit every member function.
-fn synthesize_reflect_metadata(project: &mut Package) {
-    traits::synthesize_reflect(project);
-    traits::synthesize_reflect_variant(project);
-    traits::synthesize_reflect_enum(project);
-    traits::synthesize_reflect_flags(project);
-    traits::synthesize_reflect_newtype(project);
-    traits::synthesize_reflect_template(project);
-}
-
 /// Run pre-monomorphize synthesis phases on the project.
 ///
-/// Execution order:
+/// Each derive covers only the types the program holds. Execution order:
 /// 1. Reflection metadata — `Reflect{Struct,Variant,Enum,Flags,Newtype}`, which
 ///    the auto-derived bodies dispatch through
-/// 2. Traits — generates `Eq`/`Ord` for enums, `Inspect`/`Display` for all types
+/// 2. Traits — the derived `Eq`, `Ord`, `Inspect` and `Display`
 /// 3. Template shapes — each shape's `$hole_fmt` bridge into the format traits
 /// 4. CM bindings — binds the exports across the Component Model boundary
 pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
@@ -93,10 +83,10 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // blanket's `Members` / `FieldTypes` pack once the kind's synthesis has
     // registered it. Emitting a body before that leaves the call naming a
     // per-type impl that never exists. Nothing here reads what the later
-    // passes produce — the targets come from the declarations.
-    synthesize_reflect_metadata(&mut project);
+    // passes produce — the targets are the declarations liveness found held.
+    traits::synthesize_reflect_metadata(&mut project);
 
-    let mut project = traits::synthesize_traits(project);
+    traits::synthesize_traits(&mut project);
 
     serde_synth::synthesize_serde(&mut project);
 
@@ -109,7 +99,8 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     let trait_env = project.trait_env.clone();
     for module in project.tir_modules.values_mut() {
         let tt = module.type_table.clone();
-        template::synthesize_hole_fmt_helpers(module, &tt, &trait_env);
+        let held = &mut HeldModule::of(module, &project.held_types);
+        template::synthesize_hole_fmt_helpers(held, &trait_env);
         list_view::expand_list_views(module, &tt, &trait_env);
     }
 

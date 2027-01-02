@@ -2541,7 +2541,8 @@ fn build_after_load<H: CompilerHost>(
     } = sem;
     // A partly moved `sem` keeps its other fields to the end of the compile,
     // so the ASTs and the elaborator's tables would sit through the peak.
-    drop((modules, types, fact_homes, liveness));
+    drop((modules, types, fact_homes));
+    let held_types = liveness.into_held_types();
 
     // `is_complete()` was checked above, so the full pipeline ran and `state`
     // is populated.
@@ -2600,6 +2601,7 @@ fn build_after_load<H: CompilerHost>(
         tir_modules,
         symbols,
         tysys.trait_env,
+        held_types,
         implicit_modules,
         module_name,
         tysys.cm_interface_registry,

@@ -547,7 +547,7 @@ the tag's result type:
    diagnostic. A tag naming a value is refused before the call is resolved, and
    one that resolves without a dispatch fact after it.
 4. Record the template type under the template's `AstId`
-   (`tagged_templates`); place-ness and the segments are reify's to read off
+   (`template_types`); place-ness and the segments are reify's to read off
    the AST.
 5. The tag identifier's use→def edge falls out of the call resolution.
 

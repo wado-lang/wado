@@ -24,10 +24,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         let template_ty = self.template_type_of(shape, tagged.id, tagged.span);
-        self.sem
-            .types
-            .tagged_templates
-            .insert(tagged.id, template_ty);
+        self.sem.types.template_types.insert(tagged.id, template_ty);
 
         // A closure-typed binding would resolve as an indirect call, which
         // reify cannot build the template into.
@@ -122,15 +119,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The anonymous type `shape` denotes, minted on its first sighting in
-    /// this module.
-    fn template_type_of(
+    /// this module. It holds the effect rows of its holes as solved so far: a
+    /// variable there would part each closure's shape from every other's.
+    pub(super) fn template_type_of(
         &mut self,
-        shape: TemplateShape,
+        mut shape: TemplateShape,
         defined_at: ast::AstId,
         span: Span,
     ) -> TypeId {
         let (id, name, fields, existing) = {
             let mut tt = self.tysys.type_table.borrow_mut();
+            for hole in &mut shape.holes {
+                hole.ty = tt.peek_effect_rows_in(hole.ty);
+            }
             let id = tt.intern_template_shape(self.current_module_source.clone(), shape);
             let existing = tt.find_struct_type(StructDef::Anon(id));
             (

@@ -36,7 +36,7 @@ use super::method_call::static_call_symbol_name;
 use super::named_method::QualifiedAnswer;
 use super::pending_selection::PendingStatic;
 use super::sem::types::CalleeParams;
-use super::sem::types::StaticMethodDispatch;
+use super::sem::types::{StaticAnswer, StaticMethodDispatch};
 use super::sig::MethodSig;
 use super::static_args::StaticSolve;
 use super::static_call::ReceiverId;
@@ -678,7 +678,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.sem.types.static_method_dispatch.insert(
                 key,
                 StaticMethodDispatch {
-                    method_def: method_info_result.method_def,
+                    answer: StaticAnswer::declared(method_info_result.method_def),
                     function_ref: func_ref,
                     param_is_mut: vec![false; args.len()],
                     type_args: vec![],
@@ -1508,7 +1508,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.sem.types.static_method_dispatch.insert(
             key,
             StaticMethodDispatch {
-                method_def: declaration,
+                answer: StaticAnswer::declared(declaration),
                 function_ref: func_ref,
                 param_is_mut,
                 type_args: method_type_args,

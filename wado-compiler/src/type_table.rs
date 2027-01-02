@@ -4847,8 +4847,7 @@ impl TypeTable {
     /// declaration but a sealed member handle.
     ///
     /// The bound check and reflect synthesis both read this, so synthesis
-    /// covers exactly what the bound accepts without a demand channel between
-    /// them.
+    /// covers each type the bound accepts that the program holds.
     pub fn is_reflect_eligible(&self, type_id: TypeId) -> bool {
         !self
             .decl_of_type(type_id)

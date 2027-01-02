@@ -2396,7 +2396,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         called_by(
             expr,
             |id| types.method_dispatch.get(&id)?.method_def,
-            |id| types.static_method_dispatch.get(&id)?.method_def,
+            |id| types.static_method_dispatch.get(&id)?.answer.def(),
         )
         .filter(|&callee| self.tysys.callee_walks(callee))
     }

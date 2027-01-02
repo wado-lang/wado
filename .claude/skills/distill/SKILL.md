@@ -41,28 +41,20 @@ bug fix, and a bug fix starts from a failing test.
 
 ### Code
 
-- Reuse: don't re-implement what the codebase already has. Grep the shared
-  modules and the files next to the change, and call the existing helper.
-- Duplication: one behaviour, one implementation. Hoist the shared part of
-  near-copies behind the difference — a parameter, a closure, an enum. Don't
-  abstract a single use.
-- One question, one answer: for each flag or predicate the branch adds, name the
-  question it answers, and find what else answers it. The two need not look
-  alike.
-- Altitude: a special case layered on shared infrastructure means the fix sits
-  too shallow. Generalize the mechanism instead.
-- Dead code: delete what the change left behind.
-- Efficiency: cut wasted work — recomputation, repeated I/O, independent work
-  run in sequence. A stored closure pins everything it captured; prefer a struct
-  holding only the fields it needs.
-- Contracts, not defences: a function states what it requires and trusts its
-  callers. Defensive programming is banned. A default or a fallback whose
-  validity you cannot argue is the smell. It turns a broken call into a wrong
-  answer that no test will catch. Write `assert!` for what the caller owes and
-  `unreachable!` for the arm that cannot happen, and say which caller
-  establishes it where that is not obvious. A branch that genuinely can happen
-  is control flow and stays; the ban is on inventing an answer for a case you
-  have not shown to be reachable.
+List the smells this branch adds over `origin/main`, and post the list. Look at
+each type, field, parameter, condition and exception it adds: would it be there
+if the code had been designed for this change from the start? Look at each place
+it now relies on: what could the next change forget there without an error? Fix
+every one, then list again, until the list is empty.
+
+Contracts, not defences: a function states what it requires and trusts its
+callers. Defensive programming is banned. A default or a fallback whose
+validity you cannot argue is the smell. It turns a broken call into a wrong
+answer that no test will catch. Write `assert!` for what the caller owes and
+`unreachable!` for the arm that cannot happen, and say which caller
+establishes it where that is not obvious. A branch that genuinely can happen
+is control flow and stays; the ban is on inventing an answer for a case you
+have not shown to be reachable.
 
 ### Docs and Comments
 
@@ -95,11 +87,6 @@ tokens of the body carry further than a signature.
 Finish the sweep in the same pass. Fixing the sites a reviewer named and calling
 it a class fix leaves the rest standing, and the next review returns them one at
 a time.
-
-## Cycle
-
-Three passes over that scope; surviving one is no exemption. Stop when a pass
-finds nothing to cut.
 
 ## Finish
 
