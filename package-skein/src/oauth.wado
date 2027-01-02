@@ -162,7 +162,7 @@ impl TokenKey {
             htm: Value::String(method),
             // "without query and fragment parts".
             htu: Value::String(url.split_once("?").unwrap_or([url.as_str_slice(), ""]).0.to_string()),
-            iat: Value::Int(SystemClock::now().seconds as i64),
+            iat: Value::from(SystemClock::now().seconds as i64),
         };
         if let Some(nonce) = nonce {
             claims["nonce"] = Value::String(nonce);
