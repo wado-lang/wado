@@ -96,7 +96,7 @@ fn outputs(example: &str) -> Vec<Generate<'_>> {
             None,
             "generate.json",
             None,
-            true,
+            false,
         )],
         other => panic!("no oracle for the example {other}"),
     }

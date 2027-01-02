@@ -12,6 +12,7 @@ The models are not in the repository. Fetch them:
 package-loam/example/gpt2-124m/fetch.sh
 package-loam/example/gemma3-270m/fetch.sh
 package-loam/example/gemma4-e2b/fetch.sh
+package-loam/example/qwen3.5-0.8b/fetch.sh
 package-loam/example/gpt-oss-20b/fetch.sh
 ```
 
@@ -41,6 +42,7 @@ mise run gemma3-270m   # Gemma 3 (270M) greedy generation
 mise run gemma3-270m-tpu   # the same on a Cloud TPU VM, which costs money
 mise run gemma3-270m-quantized   # its q4 and q4f16 exports
 mise run gemma4-e2b    # Gemma 4 (E2B) greedy generation
+mise run qwen3.5-0.8b  # Qwen 3.5 (0.8B) greedy generation
 mise run gpt-oss-20b   # gpt-oss-20b greedy generation
 mise run all
 ```
@@ -241,6 +243,31 @@ Both arms generated the tokens the example's `generate.json` records.
 | ----------------------------------------------- | -------------: | ---------: | ------- |
 | **Loam** `WebGpuBackend`                        | 89.73 tokens/s | 356.644 ms | 1.00x   |
 | onnxruntime WebGPU `decoder_model_merged_q2f16` | 62.60 tokens/s | 511.194 ms | 1.43x   |
+
+<!-- END GENERATED -->
+
+## Qwen 3.5 (0.8B)
+
+`mise run qwen3.5-0.8b` runs the `q4` export `example/qwen3.5-0.8b/fetch.sh`
+downloads, on WebGPU alone. Loam embeds each token on the host. Its arm is built
+at `-O1 -f no-contract-checks`, since `-O2` takes four minutes to compile.
+onnxruntime's arm feeds the prompt a token at a time: over the prompt at once it
+runs 1.45 times as long.
+
+| Arm                  | Program                                                    |
+| -------------------- | ---------------------------------------------------------- |
+| onnxruntime WebGPU   | the oracle's `onnxruntime_webgpu`                          |
+| Loam `WebGpuBackend` | `qwen3_5_0_8b/qwen3_5_0_8b_webgpu.wado`, `wado run-webgpu` |
+
+Loam picks the tokens the example's `generate.json` records. onnxruntime's
+WebGPU provider picks other tokens from one run to the next.
+
+<!-- BEGIN GENERATED: qwen3.5-0.8b/generate -->
+
+| Implementation                               |      Throughput |    ms/iter | vs best |
+| -------------------------------------------- | --------------: | ---------: | ------- |
+| **Loam** `WebGpuBackend`                     | 122.17 tokens/s | 261.931 ms | 1.00x   |
+| onnxruntime WebGPU `decoder_model_merged_q4` |  40.72 tokens/s | 785.759 ms | 3.00x   |
 
 <!-- END GENERATED -->
 

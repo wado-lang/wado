@@ -26,9 +26,9 @@ pub struct Decoder {
     pub embedding: Option<PathBuf>,
     /// The logits' last extent.
     pub vocab: i64,
-    /// Whether WebGPU runs a prompt a token a pass. onnxruntime's provider
-    /// gives other logits each time it runs Qwen 3.5 over several tokens, up to
-    /// 5.6 from its CPU's, and the same ones within 0.13 over one.
+    /// Whether WebGPU runs a prompt a token a pass. On onnxruntime's provider
+    /// Qwen 3.5 takes longer over several tokens at once, and its logits over
+    /// them lie up to 5.6 from its CPU's.
     pub one_by_one: bool,
 }
 
@@ -478,7 +478,8 @@ pub struct Generate<'a> {
     /// Where given, the file the logits the CPU picks each prompt's first token
     /// from go, little-endian f32s, a prompt after another.
     pub logits: Option<&'a str>,
-    /// False leaves WebGPU out, for a model larger than the device.
+    /// False leaves WebGPU out, for a model larger than the device, or one its
+    /// provider picks other tokens of from one run to the next.
     pub webgpu: bool,
 }
 

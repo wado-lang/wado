@@ -809,7 +809,10 @@ impl Graph for WebGpuBackend {
         kernel: &Placed<E, K>,
         conv: &Convolution,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let [input, weights] = [self.device_view(&x), self.device_view(&kernel)];
+        let [input, weights] = [
+            self.device_view(&x),
+            self.device_view(&kernel),
+        ];
         if let Some(out) = self.convolved(&input, &weights, &conv, HalfFloat::of(E::kind())) {
             return Placed::Device(out);
         }

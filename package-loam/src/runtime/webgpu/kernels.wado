@@ -859,9 +859,10 @@ impl WebGpuBackend {
             element_count(&window.kernel),
         ] as List<i32>));
         for let d of 0..<window.kernel.len() {
-            push_all(&mut params, &([x.extents[2 + d], window.kernel[d], window.strides[d], window.dilations[d]] as List<
-                i32,
-            >));
+            push_all(
+                &mut params,
+                &([x.extents[2 + d], window.kernel[d], window.strides[d], window.dilations[d]] as List<i32>),
+            );
             push_signed(&mut params, window.pads[d]);
         }
         self.dispatch(

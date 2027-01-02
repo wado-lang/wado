@@ -108,7 +108,10 @@ impl<affine Bk: Backend> Model<Bk> {
         let count = fresh.len();
         let embedded = embedding::compute(
             &mut self.host,
-            &Tensor { data: fresh, extents: [1, count] },
+            &Tensor {
+                data: fresh,
+                extents: [1, count],
+            },
             &mut self.embedding,
         ).unwrap();
         // A token's time, height and width, which text counts alike.
@@ -119,8 +122,14 @@ impl<affine Bk: Backend> Model<Bk> {
         return qwen::compute(
             &mut self.on,
             &Tensor { data: embedded.data, extents: embedded.extents },
-            &Tensor { data: List::<i64>::filled(seen + count, 1), extents: [1, seen + count] },
-            &Tensor { data: positions, extents: [3, 1, count] },
+            &Tensor {
+                data: List::<i64>::filled(seen + count, 1),
+                extents: [1, seen + count],
+            },
+            &Tensor {
+                data: positions,
+                extents: [3, 1, count],
+            },
             &cache,
             &mut self.decoder,
         ).unwrap();

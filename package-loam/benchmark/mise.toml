@@ -199,6 +199,26 @@ wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 wado_row 'Loam `WebGpuBackend`' env WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O1 -f no-contract-checks --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma4_e2b/gemma4_e2b_webgpu.wado
 """
 
+[tasks."qwen3.5-0.8b"]
+description = "Run Qwen 3.5 (0.8B) greedy generation (Loam WebGPU vs onnxruntime WebGPU)"
+depends = ["build"]
+run = """
+#!/usr/bin/env bash
+set -e
+source ../../benchmark/wado.sh
+model=../example/qwen3.5-0.8b
+if [ ! -f $model/build/decoder_model_merged_q4.onnx_data ]; then
+    echo "SKIP: run $model/fetch.sh first"
+    exit 0
+fi
+wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
+
+./onnxruntime_webgpu.sh qwen3.5-0.8b $model decoder_model_merged_q4
+
+# `-O2` runs 1.07 times as fast, and takes four minutes to compile.
+wado_row 'Loam `WebGpuBackend`' env WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O1 -f no-contract-checks --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model qwen3_5_0_8b/qwen3_5_0_8b_webgpu.wado
+"""
+
 [tasks.gpt-oss-20b]
 description = "Run gpt-oss-20b greedy generation (Loam WebGPU vs llama.cpp, its experts of some layers on the CPU)"
 depends = ["build", "build-llama-cpp"]
@@ -232,5 +252,6 @@ MISE_JOBS=1 mise run gpt2-124m
 MISE_JOBS=1 mise run gemma3-270m
 MISE_JOBS=1 mise run gemma3-270m-quantized
 MISE_JOBS=1 mise run gemma4-e2b
+MISE_JOBS=1 mise run qwen3.5-0.8b
 MISE_JOBS=1 mise run gpt-oss-20b
 """
