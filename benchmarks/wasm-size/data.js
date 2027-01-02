@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798846232114,
+  "lastUpdate": 1798848321837,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109969,6 +109969,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e85283f18181d745f2669281c66cf72723aad7db"
         },
         "date": 1798846231460,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5f8bfa004ccccdbac08394a4c1bf9a1c5727fef0",
+          "message": "Merge pull request #3485 from wado-lang/gfx/yield-value\n\nfeat(compiler): a `-> yield T` function hands each value to a `for` body",
+          "timestamp": "2027-01-01T22:23:04Z",
+          "tree_id": "dcad1f35c7f99c9aa59003620d6a4281cc7d8731",
+          "url": "https://github.com/wado-lang/wado/commit/5f8bfa004ccccdbac08394a4c1bf9a1c5727fef0"
+        },
+        "date": 1798848320907,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
