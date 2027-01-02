@@ -16,7 +16,8 @@ pub variant Tool {
     /// long for one call, `next` is the `start` that reads on.
     ///
     /// arXiv takes one `search` or `get` every 3 seconds, and the others wait.
-    /// Send at most 6 at once.
+    /// Send at most 6 at once. When arXiv is busy it may refuse even one, and the
+    /// answer says when to try again.
     #[wire(name = "search")]
     Search(Search),
     /// Describe arXiv papers
