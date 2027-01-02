@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798872751974,
+  "lastUpdate": 1798875140015,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110497,6 +110497,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/be3a4814b069f460bb9499e14ffe4e25ee27236e"
         },
         "date": 1798872750883,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93430ac81b3d97da85c096e3981f35e5fc991482",
+          "message": "Merge pull request #3502 from wado-lang/gfx/intelligent-albattani-trldge\n\nfix(compiler): let handlers answer generic resource operations called from generic functions",
+          "timestamp": "2027-01-02T06:04:57Z",
+          "tree_id": "434c1c8e1b53beb1102eb76d8f4825723ab876de",
+          "url": "https://github.com/wado-lang/wado/commit/93430ac81b3d97da85c096e3981f35e5fc991482"
+        },
+        "date": 1798875138824,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
