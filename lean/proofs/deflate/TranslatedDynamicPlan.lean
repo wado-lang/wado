@@ -117,43 +117,67 @@ theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (
     simp only at hst; subst hst
     exact hk e s hp
 
+section EncodedDataBits
+
+open Std.WP
+
+set_option experimental.vcgen true
+
+/-- `lit_freq` weighted by `lit_lengths`: the bits of the literal and length codes. -/
+theorem encoded_data_bits_loop1 (lf : Ints) (ll : Lens) (vL : Nat → Int32) (LL : Nat → Nat) (SL : Nat)
+    (h1 : IntsHold lf vL 286) (h3 : LensHold ll LL SL) (hSL : 286 ≤ SL) (F : Nat) (hF : 300 < F)
+    (m0 : Mem) (b0 : Int64) :
+    ⦃ RunAt m0 F ⦄ Wado.loop (b0, 0) («core:deflate/encoded_data_bits$loop_1» lf ll)
+      ⦃ fun r mem fu => r.2.1 = foldTo (fun b i => b + Wado.cast (vL i) * Wado.cast (LL i).toUInt8) b0 286 ∧
+        mem = m0 ∧ fu = F ⦄ := by
+  refine count_loop_spec 286 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
+  rintro i b hi rfl
+  vcgen [«core:deflate/encoded_data_bits$loop_1», lens_get_at ll LL SL h3 m0 F, ints_get_at lf vL 286 h1 m0 F]
+  wado_vc
+
+/-- The length codes' frequencies weighted by their extra bits. -/
+theorem encoded_data_bits_loop2 (lf : Ints) (vL : Nat → Int32) (h1 : IntsHold lf vL 286) (F : Nat)
+    (hF : 300 < F) (m0 : Mem) (b0 : Int64) :
+    ⦃ RunAt m0 F ⦄ Wado.loop (b0, 0) («core:deflate/encoded_data_bits$loop_2» lf)
+      ⦃ fun r mem fu => r.2.1 = foldTo (fun b i => b + Wado.cast (vL (257 + i)) *
+          Wado.cast (Int32.ofNat (rowAt lengthRows i).extra)) b0 29 ∧ mem = m0 ∧ fu = F ⦄ := by
+  refine count_loop_spec 29 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
+  rintro i b hi rfl
+  vcgen [«core:deflate/encoded_data_bits$loop_2», ints_get_at lf vL 286 h1 m0 F,
+    ints_get_at _ _ 29 (column_hold lengthRows 29 Row.extra (by omega)) m0 F, length_extra_at m0 F (by omega)]
+  wado_vc
+
+/-- `dist_freq` weighted by `dist_lengths` and the distance codes' extra bits. -/
+theorem encoded_data_bits_loop3 (df : Ints) (dl : Lens) (vD : Nat → Int32) (DL : Nat → Nat)
+    (h2 : IntsHold df vD 30) (h4 : LensHold dl DL 30) (F : Nat) (hF : 300 < F) (m0 : Mem) (b0 : Int64) :
+    ⦃ RunAt m0 F ⦄ Wado.loop (b0, 0) («core:deflate/encoded_data_bits$loop_3» df dl)
+      ⦃ fun r mem fu => r.2.1 = foldTo (fun b i => b + Wado.cast (vD i) * Wado.cast (Wado.cast (DL i).toUInt8 +
+          Int32.ofNat (rowAt distanceRows i).extra)) b0 30 ∧ mem = m0 ∧ fu = F ⦄ := by
+  refine count_loop_spec 30 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
+  rintro i b hi rfl
+  vcgen [«core:deflate/encoded_data_bits$loop_3», ints_get_at df vD 30 h2 m0 F, lens_get_at dl DL 30 h4 m0 F,
+    ints_get_at _ _ 30 (column_hold distanceRows 30 Row.extra (by omega)) m0 F, dist_extra_at m0 F (by omega)]
+  wado_vc
+
+/-- The bits the tokens take under the block's codes: each symbol's frequency
+times its code length, and each length and distance code's frequency times its
+extra bits. -/
+def encodedBits (vL vD : Nat → Int32) (LL DL : Nat → Nat) : Int64 :=
+  foldTo (fun b i => b + Wado.cast (vD i) * Wado.cast (Wado.cast (DL i).toUInt8 +
+      Int32.ofNat (rowAt distanceRows i).extra))
+    (foldTo (fun b i => b + Wado.cast (vL (257 + i)) * Wado.cast (Int32.ofNat (rowAt lengthRows i).extra))
+      (foldTo (fun b i => b + Wado.cast (vL i) * Wado.cast (LL i).toUInt8) 0 286) 29) 30
+
 theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int32) (LL DL : Nat → Nat) (SL : Nat)
     (h1 : IntsHold lf vL 286) (h2 : IntsHold df vD 30) (h3 : LensHold ll LL SL) (hSL : 286 ≤ SL)
     (h4 : LensHold dl DL 30) (F : Nat) (hF : 300 < F) (H : Mem → Prop) :
-    ∃ v, Returns F («core:deflate/encoded_data_bits» lf df ll dl) v H := by
-  suffices hs : ∃ v, True ∧ Returns F («core:deflate/encoded_data_bits» lf df ll dl) v H by
-    obtain ⟨v, _, hy⟩ := hs; exact ⟨v, hy⟩
-  simp only [«core:deflate/encoded_data_bits», «core:deflate/encoded_data_bits$loop_1».eq_unfold,
-    «core:deflate/encoded_data_bits$loop_2».eq_unfold, «core:deflate/encoded_data_bits$loop_3».eq_unfold, i32_lit]
-  refine for_bind 286 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
-  · intro i s hi _
-    wado_step [ints_get lf vL 286 h1 i hi]
-    exact ⟨_, trivial, Returns.bind (lens_get ll LL SL h3 i (by omega) _ H) (Returns.pure _ _ _)⟩
-  · intro s _; wado_step; exact ⟨_, Returns.pure _ _ _⟩
-  intro _ s _
-  refine for_bind 29 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
-  · intro i s hi _
-    wado_step [ints_get lf vL 286 h1 (257 + i) (by omega)]
-    have y := length_extra (F - 1) H
-    rw [show F - 1 + 1 = F by omega] at y
-    refine ⟨?s, trivial, Returns.bind y ?h⟩
-    case h =>
-    rw [ints_get _ _ 29 (column_hold lengthRows 29 Row.extra (by omega)) i hi, pure_bind]
-    exact Returns.pure _ _ _
-  · intro s _; wado_step; exact ⟨_, Returns.pure _ _ _⟩
-  intro _ s _
-  refine for_bind 30 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
-  · intro i s hi _
-    wado_step [ints_get df vD 30 h2 i hi]
-    have y := dist_extra (F - 1) H
-    rw [show F - 1 + 1 = F by omega] at y
-    refine ⟨?s2, trivial, Returns.bind (lens_get dl DL 30 h4 i hi _ H) (Returns.bind y ?h2)⟩
-    case h2 =>
-    rw [ints_get _ _ 30 (column_hold distanceRows 30 Row.extra (by omega)) i hi, pure_bind]
-    exact Returns.pure _ _ _
-  · intro s _; wado_step; exact ⟨_, Returns.pure _ _ _⟩
-  intro _ s _
-  exact ⟨_, trivial, Returns.pure _ _ _⟩
+    Returns F («core:deflate/encoded_data_bits» lf df ll dl) (encodedBits vL vD LL DL) H := by
+  refine returns_of_triple fun m0 _ => ?_
+  vcgen [«core:deflate/encoded_data_bits», encoded_data_bits_loop1 lf ll vL LL SL h1 h3 hSL F hF m0,
+    encoded_data_bits_loop2 lf vL h1 F hF m0, encoded_data_bits_loop3 df dl vD DL h2 h4 F hF m0]
+  all_goals first | exact ⟨rfl, rfl⟩ | (simp only [RunAt, encodedBits] at *; grind)
+
+end EncodedDataBits
 
 /-- `l` holds the numbers `vs`, with room to grow. -/
 structure IntsHas (l : Ints) (vs : List Int32) : Prop where
@@ -971,7 +995,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           wado_step
           exact ⟨_, Returns.pure _ _ _⟩
         intro _ bits _
-        obtain ⟨v, eyv⟩ := encoded_data_bits_ok lf dfr ll dl _ _ LL DL 286 ‹IntsHold lf _ 286› hdfr hLL (Nat.le_refl _) hDL F
+        have eyv := encoded_data_bits_ok lf dfr ll dl _ _ LL DL 286 ‹IntsHold lf _ 286› hdfr hLL (Nat.le_refl _) hDL F
           (by omega) H
         refine ⟨_, ⟨?_, hdfr⟩, Returns.bind eyv (Returns.pure _ _ _)⟩
         have hcBL : ∀ op ∈ rleOps cl, HasCode (lensArr BL 19) op.sym := fun op hop => by

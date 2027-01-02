@@ -35,3 +35,11 @@ the first, as `crcTable` is.
   definitions: `bind`, `StateT.bind`, `ReaderT.bind`, `Except.bind`, `pure`,
   `StateT.pure`, `ReaderT.pure` and `Except.pure`, and where the step reads
   the state, `get`, `getThe`, `MonadStateOf.get` and `StateT.get`.
+- Prove a loop that counts from 0 to `N` with `count_loop_spec` in
+  `Wado/VC.lean`: give the invariant, run `vcgen` over the body with the
+  callees' specs, and close what is left with `wado_vc`. A callee's spec comes
+  from its contract through `at_spec`. `vcgen` is experimental in this
+  toolchain, so a file that runs it sets `experimental.vcgen`.
+- A triple turns into `Returns` only for a value named in advance, since
+  `Returns` asks for one value from every memory. State the value, as a
+  `foldTo` over the loop's range for a loop.
