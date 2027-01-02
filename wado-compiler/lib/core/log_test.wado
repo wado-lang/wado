@@ -100,7 +100,7 @@ test "generic field accepts any Serialize value, preserving the data model" {
     assert map.len() == 2;
     assert map.get("user") matches { Some(String(_)) };
     // Real to_value preserves Int (a JSON round-trip would give Float).
-    assert map.get("n") matches { Some(Int(42)) };
+    assert map.get("n") == Option::Some(Value::Number(42));
 }
 
 test "an event with no fields carries an empty object" {
@@ -399,7 +399,7 @@ test "text sink quotes a value that would not read back as one" {
 test "text sink appends fields as key=value, bare where it can" {
     let mut sink = TextSink { seq: false };
     let mut fields: HashMap<String, Value> = HashMap::new();
-    fields["user_id"] = Value::Int(7);
+    fields["user_id"] = Value::Number(7);
     fields["ip"] = Value::String("127.0.0.1");
     let line = sink.render(&text_event(Level::Info, "hi", Value::Object(fields)));
     assert line == "INFO app: hi user_id=7 ip=127.0.0.1";
@@ -421,7 +421,7 @@ test "text sink names the parent span" {
 test "json sink writes one object per event" {
     let mut sink = JsonSink {};
     let mut fields: HashMap<String, Value> = HashMap::new();
-    fields["user_id"] = Value::Int(7);
+    fields["user_id"] = Value::Number(7);
     let line = sink.render(&text_event(Level::Info, "user logged in", Value::Object(fields)));
     assert line == "{\"seq\":1,\"level\":\"info\",\"target\":\"app\",\"message\":\"user logged in\",\"fields\":{\"user_id\":7}}";
 }
@@ -659,7 +659,7 @@ test "json sink over WallClock leads with a stamp" {
 
 test "json sink renders an event it cannot encode as the reason" {
     let mut sink = JsonSink { seq: false };
-    let line = sink.render(&text_event(Level::Info, "nan", Value::Float(f64::NAN)));
+    let line = sink.render(&text_event(Level::Info, "nan", Value::from(f64::NAN)));
     assert line == "{\"error\":\"NaN is not allowed in JSON\"}";
 }
 
@@ -668,13 +668,13 @@ test "text sink renders every kind of field value" {
     let mut fields: HashMap<String, Value> = HashMap::new();
     fields["n"] = Value::Null;
     fields["b"] = Value::Bool(true);
-    fields["u"] = Value::UInt(1);
-    fields["i128"] = Value::Int128(-2);
-    fields["u128"] = Value::UInt128(3);
-    fields["f"] = Value::Float(1.5);
+    fields["u"] = Value::Number(1);
+    fields["i128"] = Value::Number(-2);
+    fields["u128"] = Value::Number(3);
+    fields["f"] = Value::from(1.5);
     fields["x"] = Value::Undefined;
-    fields["l"] = Value::List([Value::Int(1)]);
-    fields["bad"] = Value::List([Value::Float(f64::NAN)]);
+    fields["l"] = Value::List([Value::Number(1)]);
+    fields["bad"] = Value::List([Value::from(f64::NAN)]);
     let line = sink.render(&text_event(Level::Info, "kinds", Value::Object(fields)));
     assert line == "INFO app: kinds n=null b=true u=1 i128=-2 u128=3 f=1.5 x=undefined l=[1] bad=<NaN is not allowed in JSON>";
 }

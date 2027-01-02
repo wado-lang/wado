@@ -10,7 +10,8 @@
 use { i128, u128 } from "core:prelude/int128.wado";
 use { AsStrSlice, String, StrSlice } from "core:prelude/string.wado";
 use { Option, Result } from "core:prelude/option.wado";
-use { From, FromStr } from "core:prelude/traits.wado";
+use { Formatter } from "core:prelude/format.wado";
+use { ConvertError, Display, Error, From, FromStr, Ord, Ordering, TryFrom } from "core:prelude/traits.wado";
 use { BFLOAT16, BINARY16, BINARY32, BINARY64, BinaryFormat } from "core:prelude/fpfmt.wado";
 use { parse_float_bits } from "core:prelude/numparse.wado";
 use { panic } from "core:rt";
@@ -22,98 +23,281 @@ use { panic } from "core:rt";
 /// decimal, whatever radix spelled it: `0xFF` is `255`. Any other keeps its
 /// spelling, so `1.50` and `1.5` stay apart.
 ///
-/// A type takes a literal by implementing `From<NumberLiteral>`.
+/// A type takes a literal by implementing `From<NumberLiteral>`. At run time one
+/// comes from `from_str`, or from a number: an integer, or a finite float as its
+/// shortest decimal, which always has a point or an exponent.
 ///
-/// It derives no trait, `Eq` and `Ord` among them: texts compare as no number
-/// does. Convert the literals to one type and compare those.
+/// It has no `Eq` and no `Ord`: texts compare as no number does. `cmp_value`
+/// compares two as numbers.
 #[compiler_item("number_literal")]
 pub struct NumberLiteral {
     text: String,
 }
 
+/// Plain digits below it and `1e-6`, scientific notation past either.
+global PLAIN_FLOAT_END: f64 = 1e21;
+global PLAIN_FLOAT_START: f64 = 1e-6;
+
+/// An exponent of more digits than this is an error of `from_str`. Nobody writes
+/// one, and the bound keeps every exponent computed from a literal within an i64.
+global EXPONENT_DIGITS_MAX: i32 = 18;
+
+/// An f64 tells apart every decimal of at most 15 significant digits whose first
+/// digit stands for a power of ten within ±307.
+global F64_DIGITS: i32 = 15;
+global F64_EXPONENT: i64 = 307;
+
+/// Why a literal is no value of an integer type.
+internal enum IntegerFault {
+    Fraction,
+    OutOfRange,
+}
+
+/// The number a literal spells: `±` the digits from `first` to `last` of its
+/// text, a `.` among them skipped, `× 10^exp`. Neither end is a `0`.
+struct Scan {
+    negative: bool,
+    first: i32,
+    last: i32,
+    /// How many digits run from `first` to `last`, 0 for a zero.
+    count: i32,
+    exp: i64,
+}
+
+impl Scan {
+    /// The power of ten the first digit stands for.
+    fn lead(&self) -> i64 {
+        return self.exp + (self.count - 1) as i64;
+    }
+
+    /// -1, 0 or 1 as the number is negative, zero or positive.
+    fn signum(&self) -> i32 {
+        if self.count == 0 {
+            return 0;
+        }
+        return if self.negative { -1 } else { 1 };
+    }
+}
+
 impl NumberLiteral {
+    /// The literal `text`, which is one as the type documents it.
+    internal fn of_text(text: String) -> NumberLiteral {
+        return NumberLiteral { text };
+    }
+
     /// The text.
     pub fn as_str_slice(&self) -> StrSlice {
         return self.text.as_str_slice();
     }
 
-    /// The value as its sign and its magnitude. Traps where it is no whole
-    /// number, or is past `u128`, naming the type `target` that cannot hold it.
-    fn whole(&self, target: String) -> [bool, u128] {
+    /// Orders two literals as the numbers they spell: `1`, `1.0` and `1e0` are
+    /// equal, and so are `0` and `-0.0`.
+    pub fn cmp_value(&self, other: &NumberLiteral) -> Ordering {
+        let a = self.scan();
+        let b = other.scan();
+        let sign = a.signum();
+        if sign != b.signum() {
+            return sign.cmp(&b.signum());
+        }
+        if sign == 0 {
+            return Ordering::Equal;
+        }
+        let magnitude = self.cmp_magnitude(&a, &other, &b);
+        return match magnitude {
+            _::Less && sign < 0 => Ordering::Greater,
+            _::Greater && sign < 0 => Ordering::Less,
+            _ => magnitude,
+        };
+    }
+
+    /// Orders two nonzero numbers without their signs.
+    fn cmp_magnitude(&self, a: &Scan, other: &NumberLiteral, b: &Scan) -> Ordering {
+        if a.lead() != b.lead() {
+            return a.lead().cmp(&b.lead());
+        }
+        let x = self.text.as_str_slice();
+        let y = other.text.as_str_slice();
+        let mut i = a.first;
+        let mut j = b.first;
+        while i <= a.last && j <= b.last {
+            if x.byte_at(i) == b'.' {
+                i += 1;
+            }
+            if y.byte_at(j) == b'.' {
+                j += 1;
+            }
+            if x.byte_at(i) != y.byte_at(j) {
+                return x.byte_at(i).cmp(&y.byte_at(j));
+            }
+            i += 1;
+            j += 1;
+        }
+        return a.count.cmp(&b.count);
+    }
+
+    /// The f64 whose shortest decimal is this number, where there is one: `0.1`
+    /// has one, and `9007199254740993` has none.
+    pub fn to_exact_f64(&self) -> Option<f64> {
+        let Ok(rounded) = f64::from_str(self.text.as_str_slice()) else {
+            return null;
+        };
+        let scan = self.scan();
+        let short = scan.count == 0 || scan.count <= F64_DIGITS && -F64_EXPONENT <= scan.lead() <= F64_EXPONENT;
+        if short || NumberLiteral::of_float(&rounded, rounded).cmp_value(&self) matches { _::Equal } {
+            return Option::Some(rounded);
+        }
+        return null;
+    }
+
+    /// The shortest decimal of the finite float `x`, which widens to `wide`.
+    fn of_float<T: Display>(x: &T, wide: f64) -> NumberLiteral {
+        let mut text = `${x}`;
+        let magnitude = f64::abs(wide);
+        if magnitude != 0.0 && !(PLAIN_FLOAT_START <= magnitude < PLAIN_FLOAT_END) {
+            return NumberLiteral { text }.scientific();
+        }
+        if !text.contains(".") {
+            text.push_str(".0");
+        }
+        return NumberLiteral { text };
+    }
+
+    /// The same number, nonzero, in scientific notation.
+    fn scientific(&self) -> NumberLiteral {
+        let [negative, digits, _] = self.decimal();
+        let mut text = if negative { "-" } else { "" };
+        text.push_str(digits.as_str_slice().slice(0, 1));
+        if digits.len() > 1 {
+            text.push('.');
+            text.push_str(digits.as_str_slice().slice(1, digits.len()));
+        }
+        text.push_str(`e${self.scan().lead()}`);
+        return NumberLiteral { text };
+    }
+
+    /// Whether it is spelled with no point and no exponent.
+    internal fn is_integer_text(&self) -> bool {
+        for let b of self.text.bytes() {
+            if b == b'.' || b == b'e' {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The number in lowest terms, as its sign, its digits and the power of ten
+    /// they are times. The digits of a zero are empty.
+    internal fn decimal(&self) -> [bool, String, i64] {
+        let scan = self.scan();
+        let text = self.text.as_str_slice();
+        let mut digits = String::with_capacity(scan.count);
+        for let mut i = scan.first; i <= scan.last; i += 1 {
+            let b = text.byte_at(i);
+            if b != b'.' {
+                digits.push(b as char);
+            }
+        }
+        return [scan.negative, digits, scan.exp];
+    }
+
+    fn scan(&self) -> Scan {
         let text = self.text.as_str_slice();
         let len = text.len();
         let negative = text.byte_at(0) == b'-';
-        let mut magnitude: u128 = 0;
-        // Zeros not yet multiplied in, since the last ones may be after the point.
-        let mut zeros: i64 = 0;
-        let mut exponent: i64 = 0;
-        let mut in_fraction = false;
-        for let mut i = if negative { 1 } else { 0 }; i < len; i += 1 {
+        let mut first = 0;
+        let mut last = -1;
+        let mut point = -1;
+        let mut i = if negative { 1 } else { 0 };
+        while i < len && text.byte_at(i) != b'e' {
             let b = text.byte_at(i);
             if b == b'.' {
-                in_fraction = true;
-                continue;
+                point = i;
+            } else if b != b'0' {
+                if last < 0 {
+                    first = i;
+                }
+                last = i;
             }
-            if b == b'e' {
-                exponent += exponent_of(&text.slice(i + 1, len));
-                break;
-            }
-            if in_fraction {
-                exponent -= 1;
-            }
-            if b == b'0' {
-                zeros += 1;
-                continue;
-            }
-            magnitude = self.scaled(magnitude, zeros + 1, target);
-            let digit = (b - b'0') as u128;
-            if magnitude > u128::MAX - digit {
-                self.refuse(target);
-            }
-            magnitude += digit;
-            zeros = 0;
+            i += 1;
         }
-        if magnitude == 0 {
-            return [negative, magnitude];
+        if last < 0 {
+            return Scan { negative, first, last, count: 0, exp: 0 };
         }
-        exponent += zeros;
-        if exponent < 0 {
-            panic(`\`${self.text}\` is not a whole number`);
+        if point < 0 {
+            point = i;
         }
-        return [negative, self.scaled(magnitude, exponent, target)];
+        let written = if i < len { exponent_of(&text.slice(i + 1, len)) } else { 0 };
+        let crosses = if first < point < last { 1 } else { 0 };
+        let place = if last < point { point - 1 - last } else { point - last };
+        return Scan {
+            negative,
+            first,
+            last,
+            count: last - first + 1 - crosses,
+            exp: written + place as i64,
+        };
     }
 
-    /// `value * 10^power`.
-    fn scaled(&self, value: u128, power: i64, target: String) -> u128 {
-        let mut scaled = value;
-        if value == 0 {
-            return scaled;
+    /// The value as its sign and its magnitude.
+    fn whole(&self) -> Result<[bool, u128], IntegerFault> {
+        let scan = self.scan();
+        if scan.exp < 0 {
+            return Result::Err(IntegerFault::Fraction);
+        }
+        let text = self.text.as_str_slice();
+        let mut magnitude: u128 = 0;
+        for let mut i = scan.first; i <= scan.last; i += 1 {
+            let b = text.byte_at(i);
+            if b == b'.' {
+                continue;
+            }
+            let digit = (b - b'0') as u128;
+            if magnitude > (u128::MAX - digit) / 10 {
+                return Result::Err(IntegerFault::OutOfRange);
+            }
+            magnitude = magnitude * 10 + digit;
         }
         // A nonzero value is past `u128` within 39 steps.
-        for let mut i: i64 = 0; i < power; i += 1 {
-            if scaled > u128::MAX / 10 {
-                self.refuse(target);
+        for let mut i: i64 = 0; i < scan.exp; i += 1 {
+            if magnitude > u128::MAX / 10 {
+                return Result::Err(IntegerFault::OutOfRange);
             }
-            scaled *= 10;
+            magnitude *= 10;
         }
-        return scaled;
+        return Result::Ok([scan.negative, magnitude]);
     }
 
-    fn unsigned(&self, max: u128, target: String) -> u128 {
-        let [negative, magnitude] = self.whole(target);
+    /// The value, where it is whole and from 0 to `max`.
+    internal fn unsigned(&self, max: u128) -> Result<u128, IntegerFault> {
+        let [negative, magnitude] = self.whole()?;
         if magnitude > max || negative && magnitude != 0 {
-            self.refuse(target);
+            return Result::Err(IntegerFault::OutOfRange);
         }
-        return magnitude;
+        return Result::Ok(magnitude);
     }
 
-    fn signed(&self, max: u128, target: String) -> i128 {
-        let [negative, magnitude] = self.whole(target);
+    /// The value, where it is whole and from `-max - 1` to `max`.
+    internal fn signed(&self, max: u128) -> Result<i128, IntegerFault> {
+        let [negative, magnitude] = self.whole()?;
         if magnitude > if negative { max + 1 } else { max } {
-            self.refuse(target);
+            return Result::Err(IntegerFault::OutOfRange);
         }
         let value = i128::from_u128(magnitude);
-        return if negative { -value } else { value };
+        return Result::Ok(if negative { -value } else { value });
+    }
+
+    fn expect_unsigned(&self, max: u128, target: String) -> u128 {
+        return match self.unsigned(max) {
+            Ok(value) => value,
+            Err(fault) => self.refuse_integer(fault, target),
+        };
+    }
+
+    fn expect_signed(&self, max: u128, target: String) -> i128 {
+        return match self.signed(max) {
+            Ok(value) => value,
+            Err(fault) => self.refuse_integer(fault, target),
+        };
     }
 
     /// The bits of the nearest value of `format`.
@@ -125,78 +309,293 @@ impl NumberLiteral {
         return bits;
     }
 
+    fn refuse_integer(&self, fault: IntegerFault, target: String) -> ! {
+        if fault matches { _::Fraction } {
+            builtin::cold_path();
+            panic(`\`${self.text}\` is not a whole number`);
+        }
+        self.refuse(target);
+    }
+
     fn refuse(&self, target: String) -> ! {
         builtin::cold_path();
         panic(`literal out of range for \`${target}\`: ${self.text}`);
     }
 }
 
-/// The exponent `text` spells. One past `i32` is as good as its limit: no number
-/// but zero has a value there.
+/// The exponent `text` spells. Only a source file holds one past
+/// `EXPONENT_DIGITS_MAX` digits, and no number but zero has a value there.
 fn exponent_of(text: &StrSlice) -> i64 {
-    return match i32::from_str(text) {
-        Ok(exponent) => exponent as i64,
-        Err(_) => if text.byte_at(0) == b'-' { i32::MIN as i64 } else { i32::MAX as i64 },
+    return match i64::from_str(text) {
+        Ok(exponent) => i64::clamp(exponent, -EXPONENT_LIMIT, EXPONENT_LIMIT),
+        Err(_) => if text.byte_at(0) == b'-' { -EXPONENT_LIMIT } else { EXPONENT_LIMIT },
     };
+}
+
+/// `10^EXPONENT_DIGITS_MAX`.
+global EXPONENT_LIMIT: i64 = 1_000_000_000_000_000_000;
+
+/// The text, padded as any text is.
+impl Display for NumberLiteral {
+    fn fmt(&self, f: &mut Formatter) {
+        f.pad(self.text);
+    }
+}
+
+pub enum NumberErrorKind {
+    /// The input string was empty.
+    Empty,
+    /// The input was no number of JSON's grammar.
+    Invalid,
+    /// The exponent had more than 18 digits.
+    Exponent,
+}
+
+/// Why a text is no `NumberLiteral`.
+pub struct ParseNumberError {
+    pub kind: NumberErrorKind,
+}
+
+impl Display for ParseNumberError {
+    fn fmt(&self, f: &mut Formatter) {
+        let message: String = match self.kind {
+            _::Empty => "cannot parse a number from empty string",
+            _::Invalid => "invalid number",
+            _::Exponent => "exponent has more than 18 digits",
+        };
+        f.write_str(message);
+    }
+}
+
+impl Error for ParseNumberError {
+}
+
+/// Skips the digits of `text` from `i`, one at least.
+fn skip_digits(text: &StrSlice, mut i: i32) -> Result<i32, NumberErrorKind> {
+    let start = i;
+    while i < text.len() && b'0' <= text.byte_at(i) <= b'9' {
+        i += 1;
+    }
+    return if i > start { Result::Ok(i) } else { Result::Err(NumberErrorKind::Invalid) };
+}
+
+/// Where the exponent's `e` is in `text`, a number of JSON's grammar (RFC 8259
+/// § 6), if it has one:
+/// "number = [ minus ] int [ frac ] [ exp ]", "int = zero / ( digit1-9 *DIGIT )".
+fn check_number(text: &StrSlice) -> Result<Option<i32>, NumberErrorKind> {
+    let len = text.len();
+    if len == 0 {
+        return Result::Err(NumberErrorKind::Empty);
+    }
+    let start = if text.byte_at(0) == b'-' { 1 } else { 0 };
+    let mut i = skip_digits(&text, start)?;
+    if i > start + 1 && text.byte_at(start) == b'0' {
+        return Result::Err(NumberErrorKind::Invalid);
+    }
+    if i < len && text.byte_at(i) == b'.' {
+        i = skip_digits(&text, i + 1)?;
+    }
+    if i == len {
+        return Result::Ok(null);
+    }
+    let e = i;
+    if text.byte_at(i) != b'e' && text.byte_at(i) != b'E' {
+        return Result::Err(NumberErrorKind::Invalid);
+    }
+    i += 1;
+    if i < len && (text.byte_at(i) == b'+' || text.byte_at(i) == b'-') {
+        i += 1;
+    }
+    let mut digits = i;
+    if skip_digits(&text, i)? != len {
+        return Result::Err(NumberErrorKind::Invalid);
+    }
+    while digits < len && text.byte_at(digits) == b'0' {
+        digits += 1;
+    }
+    if len - digits > EXPONENT_DIGITS_MAX {
+        return Result::Err(NumberErrorKind::Exponent);
+    }
+    return Result::Ok(Option::Some(e));
+}
+
+/// A number of JSON's grammar, with an `e` of either case. `007`, `1_000`, `0xFF`,
+/// `inf` and `nan` are errors, and so is an exponent of more than 18 digits.
+impl FromStr for NumberLiteral {
+    type Err = ParseNumberError;
+
+    fn from_str<S: AsStrSlice>(s: S) -> Result<NumberLiteral, ParseNumberError> {
+        let text = s.as_str_slice();
+        return match check_number(&text) {
+            Err(kind) => Result::Err(ParseNumberError { kind }),
+            Ok(Some(e)) && text.byte_at(e) == b'E' => {
+                let mut lower = text.slice(0, e).to_string();
+                lower.push('e');
+                lower.push_str(text.slice(e + 1, text.len()));
+                Result::Ok(NumberLiteral { text: lower });
+            },
+            Ok(_) => Result::Ok(NumberLiteral { text: text.to_string() }),
+        };
+    }
+}
+
+impl From<i8> for NumberLiteral {
+    fn from(value: i8) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<i16> for NumberLiteral {
+    fn from(value: i16) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<i32> for NumberLiteral {
+    fn from(value: i32) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<i64> for NumberLiteral {
+    fn from(value: i64) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<i128> for NumberLiteral {
+    fn from(value: i128) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<u8> for NumberLiteral {
+    fn from(value: u8) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<u16> for NumberLiteral {
+    fn from(value: u16) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<u32> for NumberLiteral {
+    fn from(value: u32) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<u64> for NumberLiteral {
+    fn from(value: u64) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl From<u128> for NumberLiteral {
+    fn from(value: u128) -> NumberLiteral {
+        return NumberLiteral { text: `${value}` };
+    }
+}
+
+impl TryFrom<f16> for NumberLiteral {
+    type Err = ConvertError;
+
+    fn try_from(value: f16) -> Result<NumberLiteral, ConvertError> {
+        let wide = value as f64;
+        return if wide.is_finite() { Result::Ok(NumberLiteral::of_float(&value, wide)) } else { not_finite() };
+    }
+}
+
+impl TryFrom<bf16> for NumberLiteral {
+    type Err = ConvertError;
+
+    fn try_from(value: bf16) -> Result<NumberLiteral, ConvertError> {
+        let wide = value as f64;
+        return if wide.is_finite() { Result::Ok(NumberLiteral::of_float(&value, wide)) } else { not_finite() };
+    }
+}
+
+impl TryFrom<f32> for NumberLiteral {
+    type Err = ConvertError;
+
+    fn try_from(value: f32) -> Result<NumberLiteral, ConvertError> {
+        let wide = value as f64;
+        return if wide.is_finite() { Result::Ok(NumberLiteral::of_float(&value, wide)) } else { not_finite() };
+    }
+}
+
+impl TryFrom<f64> for NumberLiteral {
+    type Err = ConvertError;
+
+    fn try_from(value: f64) -> Result<NumberLiteral, ConvertError> {
+        let wide = value;
+        return if wide.is_finite() { Result::Ok(NumberLiteral::of_float(&value, wide)) } else { not_finite() };
+    }
+}
+
+fn not_finite() -> Result<NumberLiteral, ConvertError> {
+    return Result::Err(ConvertError::new("no number is a NaN or an infinity"));
 }
 
 impl From<NumberLiteral> for i8 {
     fn from(literal: NumberLiteral) -> i8 {
-        return literal.signed(i8::MAX as u128, "i8").low() as i8;
+        return literal.expect_signed(i8::MAX as u128, "i8").low() as i8;
     }
 }
 
 impl From<NumberLiteral> for i16 {
     fn from(literal: NumberLiteral) -> i16 {
-        return literal.signed(i16::MAX as u128, "i16").low() as i16;
+        return literal.expect_signed(i16::MAX as u128, "i16").low() as i16;
     }
 }
 
 impl From<NumberLiteral> for i32 {
     fn from(literal: NumberLiteral) -> i32 {
-        return literal.signed(i32::MAX as u128, "i32").low() as i32;
+        return literal.expect_signed(i32::MAX as u128, "i32").low() as i32;
     }
 }
 
 impl From<NumberLiteral> for i64 {
     fn from(literal: NumberLiteral) -> i64 {
-        return literal.signed(i64::MAX as u128, "i64").low() as i64;
+        return literal.expect_signed(i64::MAX as u128, "i64").low() as i64;
     }
 }
 
 impl From<NumberLiteral> for i128 {
     fn from(literal: NumberLiteral) -> i128 {
-        return literal.signed(u128::from_i128(i128::MAX), "i128");
+        return literal.expect_signed(u128::from_i128(i128::MAX), "i128");
     }
 }
 
 impl From<NumberLiteral> for u8 {
     fn from(literal: NumberLiteral) -> u8 {
-        return literal.unsigned(u8::MAX as u128, "u8").low() as u8;
+        return literal.expect_unsigned(u8::MAX as u128, "u8").low() as u8;
     }
 }
 
 impl From<NumberLiteral> for u16 {
     fn from(literal: NumberLiteral) -> u16 {
-        return literal.unsigned(u16::MAX as u128, "u16").low() as u16;
+        return literal.expect_unsigned(u16::MAX as u128, "u16").low() as u16;
     }
 }
 
 impl From<NumberLiteral> for u32 {
     fn from(literal: NumberLiteral) -> u32 {
-        return literal.unsigned(u32::MAX as u128, "u32").low() as u32;
+        return literal.expect_unsigned(u32::MAX as u128, "u32").low() as u32;
     }
 }
 
 impl From<NumberLiteral> for u64 {
     fn from(literal: NumberLiteral) -> u64 {
-        return literal.unsigned(u64::MAX as u128, "u64").low() as u64;
+        return literal.expect_unsigned(u64::MAX as u128, "u64").low() as u64;
     }
 }
 
 impl From<NumberLiteral> for u128 {
     fn from(literal: NumberLiteral) -> u128 {
-        return literal.unsigned(u128::MAX, "u128");
+        return literal.expect_unsigned(u128::MAX, "u128");
     }
 }
 

@@ -253,9 +253,9 @@ rule.
   refuses it at run time.
 - `core:value::Value` implements `From<NumberLiteral>`, so
   `let v: Value = 5_000_000_000` holds. Its `from` is an ordinary function of the
-  library. A text with a `.` or an exponent is a `Float`, and any other the first
-  of `Int`, `UInt`, `Int128` and `UInt128` that holds the value. It traps where
-  none does.
+  library, which
+  [keeps the literal](./wep-2027-01-02-exact-numbers-in-serde.md#value) and never
+  traps.
 - A `T: From<NumberLiteral>` bound lets a generic body write `let x: T = 0`.
 
 ## Roadmap
@@ -273,7 +273,8 @@ Each step writes its rules into the specification in the same change.
   type comes first. The table in [Context](#tfromlit-and-let-x-t--lit-disagree)
   has one column. The compiler's conversion takes `1.0` at an integer, as the
   library's does.
-- [ ] `core:value::Value` converts from `NumberLiteral`.
+- [x] `core:value::Value` converts from `NumberLiteral`. A literal written in a
+  program reaches that impl with the step before this one.
 - [ ] A literal at a type parameter converts through its bound, in lowering where
   the target is a number.
 

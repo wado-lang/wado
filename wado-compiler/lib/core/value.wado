@@ -10,9 +10,12 @@
 //!
 //! Use it only where the program cannot know the shape of the data. Where it
 //! knows even a part, declare a struct with those fields and read that: the
-//! rest is skipped, a wrong type is an error naming the field, and an integer
-//! is read exactly, while JSON read into a `Value` rounds one past 2^53. To ask
-//! only which keys are there, read a `HashMap<String, IgnoredAny>`.
+//! rest is skipped, and a wrong type is an error naming the field. To ask only
+//! which keys are there, read a `HashMap<String, IgnoredAny>`.
+//!
+//! A number is held exactly, as a `NumberLiteral`: reading a document and writing
+//! it back changes none. Whoever reads the `Value` decides what type a number
+//! becomes, with `from_value` or `T::from_str`.
 //!
 //! It is a general dynamic value, so it deliberately contains no
 //! format-specific concepts (no CBOR `Tag`, no `Simple`): a single opaque
@@ -48,6 +51,7 @@ use {
 use { HashMap, MapEntriesIter } from "core:collections";
 use { from_bytes, to_bytes } from "core:json";
 use { decode as base64_decode } from "core:base64";
+use { IntegerFault } from "core:prelude/number_literal.wado";
 
 #[synopsis]
 test {
@@ -61,23 +65,46 @@ test {
 
 /// A dynamically-typed, format-agnostic value.
 ///
-/// JSON only ever produces `Null` / `Bool` / `Float` / `String` / `List` /
-/// `Object` (it has no integer/float distinction and no byte strings); the
-/// remaining arms are produced by binary formats such as CBOR.
+/// JSON only ever produces `Null` / `Bool` / `Number` / `String` / `List` /
+/// `Object`; the remaining arms are produced by binary formats such as CBOR.
 pub variant Value {
     Null,
     Bool(bool),
-    Int(i64),
-    UInt(u64),
-    Int128(i128),
-    UInt128(u128),
-    Float(f64),  // binary16/32/64 all widened to f64
+    Number(NumberLiteral),
+    NonFinite(NonFinite),  // what a float holds that is no number
     String(String),
     Bytes(ByteList),  // a byte-string *value*
     List(List<Value>),
     Object(HashMap<String, Value>),  // string keys only, insertion order preserved
     Undefined,  // CBOR simple 23; also present in JS/MsgPack data
     Unknown(ByteList),  // raw encoded bytes of an unrepresentable item
+}
+
+/// A float that is no number. JSON writes none.
+pub enum NonFinite {
+    Nan,
+    Infinity,
+    NegInfinity,
+}
+
+impl NonFinite {
+    /// The `NonFinite` that `x` is.
+    fn of(x: f64) -> NonFinite
+        contract !x.is_finite()
+    {
+        if x.is_nan() {
+            return NonFinite::Nan;
+        }
+        return if x > 0.0 { NonFinite::Infinity } else { NonFinite::NegInfinity };
+    }
+
+    pub fn to_f64(&self) -> f64 {
+        return match self {
+            _::Nan => f64::NAN,
+            _::Infinity => f64::INFINITY,
+            _::NegInfinity => -f64::INFINITY,
+        };
+    }
 }
 
 // A JSON-shaped literal builds a `Value` directly (WEP 2026-08-24): `[ … ]`
@@ -111,33 +138,42 @@ impl From<bool> for Value {
     }
 }
 
+impl From<NumberLiteral> for Value {
+    fn from(value: NumberLiteral) -> Value {
+        return Value::Number(value);
+    }
+}
+
 impl From<i32> for Value {
     fn from(value: i32) -> Value {
-        return Value::Int(value as i64);
+        return Value::Number(NumberLiteral::from(value));
     }
 }
 
 impl From<i64> for Value {
     fn from(value: i64) -> Value {
-        return Value::Int(value);
+        return Value::Number(NumberLiteral::from(value));
     }
 }
 
 impl From<u32> for Value {
     fn from(value: u32) -> Value {
-        return Value::UInt(value as u64);
+        return Value::Number(NumberLiteral::from(value));
     }
 }
 
 impl From<u64> for Value {
     fn from(value: u64) -> Value {
-        return Value::UInt(value);
+        return Value::Number(NumberLiteral::from(value));
     }
 }
 
 impl From<f64> for Value {
     fn from(value: f64) -> Value {
-        return Value::Float(value);
+        return match NumberLiteral::try_from(value) {
+            Ok(number) => Value::Number(number),
+            Err(_) => Value::NonFinite(NonFinite::of(value)),
+        };
     }
 }
 
@@ -152,11 +188,8 @@ impl Eq for Value {
         return match [self, other] {
             [_::Null, _::Null] => true,
             [Bool(a), Bool(b)] => a == b,
-            [Int(a), Int(b)] => a == b,
-            [UInt(a), UInt(b)] => a == b,
-            [Int128(a), Int128(b)] => a == b,
-            [UInt128(a), UInt128(b)] => a == b,
-            [Float(a), Float(b)] => a == b,
+            [Number(a), Number(b)] => a.cmp_value(&b) matches { _::Equal },
+            [NonFinite(a), NonFinite(b)] => a == b,
             [String(a), String(b)] => a == b,
             [Bytes(a), Bytes(b)] => a == b,
             [List(a), List(b)] => {
@@ -199,11 +232,8 @@ impl Serialize for Value {
         return match &self {
             _::Null => s.serialize_null(),
             Bool(b) => s.serialize_bool(b),
-            Int(n) => s.serialize_i64(n),
-            UInt(n) => s.serialize_u64(n),
-            Int128(n) => s.serialize_i128(n),
-            UInt128(n) => s.serialize_u128(n),
-            Float(n) => s.serialize_f64(n),
+            Number(n) => s.serialize_number(&n),
+            NonFinite(x) => s.serialize_f64(x.to_f64()),
             String(str_val) => s.serialize_string(str_val),
             Bytes(bytes) => s.serialize_bytes(bytes.as_byte_slice()),
             List(arr) => {
@@ -255,23 +285,27 @@ impl Visitor for ValueVisitor {
     }
 
     fn visit_i64(&mut self, v: i64) -> Result<Value, DeserializeError> {
-        return Result::Ok(Value::Int(v));
+        return Result::Ok(Value::Number(NumberLiteral::from(v)));
     }
 
     fn visit_u64(&mut self, v: u64) -> Result<Value, DeserializeError> {
-        return Result::Ok(Value::UInt(v));
+        return Result::Ok(Value::Number(NumberLiteral::from(v)));
     }
 
     fn visit_i128(&mut self, v: i128) -> Result<Value, DeserializeError> {
-        return Result::Ok(Value::Int128(v));
+        return Result::Ok(Value::Number(NumberLiteral::from(v)));
     }
 
     fn visit_u128(&mut self, v: u128) -> Result<Value, DeserializeError> {
-        return Result::Ok(Value::UInt128(v));
+        return Result::Ok(Value::Number(NumberLiteral::from(v)));
     }
 
     fn visit_f64(&mut self, v: f64) -> Result<Value, DeserializeError> {
-        return Result::Ok(Value::Float(v));
+        return Result::Ok(Value::from(v));
+    }
+
+    fn visit_number(&mut self, v: NumberLiteral) -> Result<Value, DeserializeError> {
+        return Result::Ok(Value::Number(v));
     }
 
     fn visit_string<S: AsStrSlice>(&mut self, v: S) -> Result<Value, DeserializeError> {
@@ -317,11 +351,8 @@ impl Inspect for Value {
         match &self {
             _::Null => f.write_str("null"),
             Bool(b) => b.inspect(&mut f),
-            Int(n) => n.inspect(&mut f),
-            UInt(n) => n.inspect(&mut f),
-            Int128(n) => n.inspect(&mut f),
-            UInt128(n) => n.inspect(&mut f),
-            Float(n) => n.inspect(&mut f),
+            Number(n) => f.write_str(n.as_str_slice()),
+            NonFinite(x) => x.to_f64().inspect(&mut f),
             String(s) => s.inspect(&mut f),
             Bytes(b) => {
                 f.write_str("0x");
@@ -348,7 +379,7 @@ impl Deserialize for Value {
 /// Build a `Value` from any `Serialize` value — the serde `to_value` analog.
 ///
 /// Direct: it drives a `Value`-building `Serializer` with no intermediate
-/// encoding, so it preserves the data model (`Int` vs `UInt` vs `Float`,
+/// encoding, so it preserves the data model (byte strings, non-finite floats,
 /// object key order, variant shape) that a round-trip through a text format
 /// like JSON would flatten.
 pub fn to_value<T: Serialize>(value: &T) -> Result<Value, SerializeError> {
@@ -449,42 +480,51 @@ impl Serializer for ValueSerializer {
     type VariantSerializer = ValueVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        self.out = Value::Int(v as i64);
+        self.out = Value::from(v);
         return Result::Ok(());
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        self.out = Value::Int(v);
+        self.out = Value::from(v);
         return Result::Ok(());
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        self.out = Value::UInt(v as u64);
+        self.out = Value::from(v);
         return Result::Ok(());
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        self.out = Value::UInt(v);
+        self.out = Value::from(v);
         return Result::Ok(());
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        self.out = Value::Int128(v);
+        self.out = Value::Number(NumberLiteral::from(v));
         return Result::Ok(());
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        self.out = Value::UInt128(v);
+        self.out = Value::Number(NumberLiteral::from(v));
         return Result::Ok(());
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        self.out = Value::Float(v as f64);
+        // An f32's own shortest decimal, which widening would lose.
+        self.out = match NumberLiteral::try_from(v) {
+            Ok(number) => Value::Number(number),
+            Err(_) => Value::from(v as f64),
+        };
         return Result::Ok(());
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        self.out = Value::Float(v);
+        self.out = Value::from(v);
+        return Result::Ok(());
+    }
+
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        self.out = Value::Number(v);
         return Result::Ok(());
     }
 
@@ -512,7 +552,7 @@ impl Serializer for ValueSerializer {
 
     fn serialize_bytes(&mut self, v: ByteSlice) -> Result<(), SerializeError> {
         // Preserve byte strings as `Value::Bytes`, not the default seq-of-u8
-        // fallback that would yield `Value::List([Int, …])`.
+        // fallback that would yield `Value::List([Number, …])`.
         let mut it = v.iter_value();
         let bytes = it.collect() as ByteList;
         self.out = Value::Bytes(bytes);
@@ -553,9 +593,9 @@ impl Serializer for ValueSerializer {
 
 /// Build a typed value from a `Value` — the serde `from_value` analog.
 ///
-/// It reads what `to_value` and every self-describing format produce: a whole
-/// `Float` reads as an integer, and a string as an integer or a byte string
-/// where `core:json` would write one that way. A `Value` carries no position,
+/// It reads a number as `core:json` does: a whole one as an integer however it is
+/// spelled, and a string holding exactly one number as that number. A string is
+/// read as a byte string where `core:json` would write one that way. A `Value` carries no position,
 /// so an error's offset is `-1`.
 pub fn from_value<T: Deserialize>(value: &Value) -> Result<T, DeserializeError> {
     let mut de = ValueDeserializer { value: value };
@@ -618,64 +658,47 @@ pub struct ValueVariantAccess {
     payload: Option<Value>,
 }
 
-global TWO_POW_127: f64 = 170141183460469231731687303715884105728.0;
-global TWO_POW_128: f64 = 340282366920938463463374607431768211456.0;
-
-/// The integer `value` holds, as `i128`, the width every narrower target is
-/// range-checked from. A value past `i128` is out of range for `type_name`.
-fn integer_of(value: &Value, type_name: String) -> Result<i128, DeserializeError> {
-    return match &value {
-        Int(n) => Result::Ok(n as i128),
-        UInt(n) => Result::Ok(n as i128),
-        Int128(n) => Result::Ok(n),
-        UInt128(n) && n <= i128::MAX as u128 => Result::Ok(n as i128),
-        UInt128(_) => Result::Err(out_of_range(type_name)),
-        Float(f) => Result::Ok(whole_float(f, -TWO_POW_127, TWO_POW_127, type_name)? as i128),
-        String(s) => integer_string(&s),
-        _ => Result::Err(DeserializeError::unexpected_type("expected integer")),
-    };
+/// The number `value` holds, or the one its string spells.
+fn number_of(value: &Value) -> Result<NumberLiteral, DeserializeError> {
+    if let Number(n) = &value {
+        return Result::Ok(n);
+    }
+    if let String(s) = &value && let Ok(n) = NumberLiteral::from_str(s.as_str_slice()) {
+        return Result::Ok(n);
+    }
+    return Result::Err(DeserializeError::unexpected_type("expected number"));
 }
 
-/// The integer a string spells, as `core:json` writes one past 53 bits.
-fn integer_string<T: FromStr>(s: &String) -> Result<T, DeserializeError> {
-    return match T::from_str(s.as_str_slice()) {
+fn unsigned_of(value: &Value, max: u128, type_name: String) -> Result<u128, DeserializeError> {
+    return match number_of(&value)?.unsigned(max) {
         Ok(n) => Result::Ok(n),
-        Err(e) => Result::Err(DeserializeError::invalid_value(`invalid integer string: ${e}`)),
+        Err(fault) => Result::Err(integer_error(fault, type_name)),
     };
 }
 
-/// `f`, when it is whole and within `[min, max)`.
-fn whole_float(f: f64, min: f64, max: f64, type_name: String) -> Result<f64, DeserializeError> {
-    if f.is_nan() || f != f64::floor(f) {
-        return Result::Err(DeserializeError::unexpected_type("expected integer, got float"));
-    }
-    if !(min <= f < max) {
-        return Result::Err(out_of_range(type_name));
-    }
-    return Result::Ok(f);
+fn signed_of(value: &Value, max: u128, type_name: String) -> Result<i128, DeserializeError> {
+    return match number_of(&value)?.signed(max) {
+        Ok(n) => Result::Ok(n),
+        Err(fault) => Result::Err(integer_error(fault, type_name)),
+    };
 }
 
-/// The integer `value` holds, when it lies in `[min, max]`.
-fn integer_in(value: &Value, min: i128, max: i128, type_name: String) -> Result<i128, DeserializeError> {
-    let n = integer_of(&value, type_name)?;
-    if !(min <= n <= max) {
-        return Result::Err(out_of_range(type_name));
-    }
-    return Result::Ok(n);
+fn integer_error(fault: IntegerFault, type_name: String) -> DeserializeError {
+    return match fault {
+        _::Fraction => DeserializeError::unexpected_type("expected integer, got float"),
+        _::OutOfRange => out_of_range(type_name),
+    };
 }
 
 fn out_of_range(type_name: String) -> DeserializeError {
     return DeserializeError::overflow(`value out of range for ${type_name}`);
 }
 
-fn float_of(value: &Value) -> Result<f64, DeserializeError> {
-    return match &value {
-        Float(f) => Result::Ok(f),
-        Int(n) => Result::Ok(n as f64),
-        UInt(n) => Result::Ok(n as f64),
-        Int128(n) => Result::Ok(n as f64),
-        UInt128(n) => Result::Ok(n as f64),
-        _ => Result::Err(DeserializeError::unexpected_type("expected number")),
+/// The number `value` holds, rounded once into `T`.
+fn float_of<T: FromStr>(value: &Value, type_name: String) -> Result<T, DeserializeError> {
+    return match T::from_str(number_of(&value)?.as_str_slice()) {
+        Ok(x) => Result::Ok(x),
+        Err(_) => Result::Err(out_of_range(type_name)),
     };
 }
 
@@ -832,48 +855,59 @@ impl Deserializer for ValueDeserializer {
     type VariantAccess = ValueVariantAccess;
 
     fn deserialize_i32(&mut self) -> Result<i32, DeserializeError> {
-        return Result::Ok(integer_in(&self.value, i32::MIN as i128, i32::MAX as i128, "i32")? as i32);
+        return Result::Ok(signed_of(&self.value, i32::MAX as u128, "i32")? as i32);
     }
 
     fn deserialize_i64(&mut self) -> Result<i64, DeserializeError> {
-        return Result::Ok(integer_in(&self.value, i64::MIN as i128, i64::MAX as i128, "i64")? as i64);
+        return Result::Ok(signed_of(&self.value, i64::MAX as u128, "i64")? as i64);
     }
 
     fn deserialize_u32(&mut self) -> Result<u32, DeserializeError> {
-        return Result::Ok(integer_in(&self.value, 0, u32::MAX as i128, "u32")? as u32);
+        return Result::Ok(unsigned_of(&self.value, u32::MAX as u128, "u32")? as u32);
     }
 
     fn deserialize_u64(&mut self) -> Result<u64, DeserializeError> {
-        return Result::Ok(integer_in(&self.value, 0, u64::MAX as i128, "u64")? as u64);
+        return Result::Ok(unsigned_of(&self.value, u64::MAX as u128, "u64")? as u64);
     }
 
     fn deserialize_i128(&mut self) -> Result<i128, DeserializeError> {
-        return integer_of(&self.value, "i128");
+        return signed_of(&self.value, i128::MAX as u128, "i128");
     }
 
     fn deserialize_u128(&mut self) -> Result<u128, DeserializeError> {
-        return match &self.value {
-            UInt128(n) => Result::Ok(n),
-            String(s) => integer_string(&s),
-            Float(f) => Result::Ok(whole_float(f, 0.0, TWO_POW_128, "u128")? as u128),
-            _ => Result::Ok(integer_in(&self.value, 0, i128::MAX, "u128")? as u128),
-        };
+        return unsigned_of(&self.value, u128::MAX, "u128");
     }
 
     fn deserialize_f32(&mut self) -> Result<f32, DeserializeError> {
-        return Result::Ok(float_of(&self.value)? as f32);
+        if let NonFinite(x) = &self.value {
+            return Result::Ok(x.to_f64() as f32);
+        }
+        return float_of::<f32>(&self.value, "f32");
     }
 
     fn deserialize_f64(&mut self) -> Result<f64, DeserializeError> {
-        return float_of(&self.value);
+        if let NonFinite(x) = &self.value {
+            return Result::Ok(x.to_f64());
+        }
+        return float_of::<f64>(&self.value, "f64");
     }
 
     fn deserialize_f16(&mut self) -> Result<f16, DeserializeError> {
-        return Result::Ok(f16::from_f64(float_of(&self.value)?));
+        if let NonFinite(x) = &self.value {
+            return Result::Ok(f16::from_f64(x.to_f64()));
+        }
+        return float_of::<f16>(&self.value, "f16");
     }
 
     fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError> {
-        return Result::Ok(bf16::from_f64(float_of(&self.value)?));
+        if let NonFinite(x) = &self.value {
+            return Result::Ok(bf16::from_f64(x.to_f64()));
+        }
+        return float_of::<bf16>(&self.value, "bf16");
+    }
+
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return number_of(&self.value);
     }
 
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
@@ -956,11 +990,8 @@ impl Deserializer for ValueDeserializer {
         return match &self.value {
             _::Null => visitor.visit_null(),
             Bool(b) => visitor.visit_bool(b),
-            Int(n) => visitor.visit_i64(n),
-            UInt(n) => visitor.visit_u64(n),
-            Int128(n) => visitor.visit_i128(n),
-            UInt128(n) => visitor.visit_u128(n),
-            Float(f) => visitor.visit_f64(f),
+            Number(n) => visitor.visit_number(n),
+            NonFinite(x) => visitor.visit_f64(x.to_f64()),
             String(s) => visitor.visit_string(s),
             Bytes(b) => visitor.visit_bytes(b),
             List(_) | Object(_) => unreachable(),

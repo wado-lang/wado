@@ -58,6 +58,9 @@ and `nan` among them.
 | `1_000`  | `Err`    |
 | `0xFF`   | `Err`    |
 
+An exponent of more than 18 digits is an `Err` too. Nobody writes one, and the
+bound keeps every exponent computed from a number within an `i64`.
+
 So a `NumberLiteral` is always well formed, whoever made it. The name still fits:
 it is the number as somebody wrote it down, in a source file or in a document.
 
@@ -84,7 +87,9 @@ impl NumberLiteral {
 }
 ```
 
-`core:value` needs it, and Jade, the JSON Schema package, does too.
+`core:value` needs it, and Jade, the JSON Schema package, does too. So is
+`to_exact_f64(&self) -> Option<f64>`, the `f64` whose shortest decimal is the
+number, for a format or a package that keeps an `f64` where that loses nothing.
 
 ### The data model
 
@@ -119,12 +124,9 @@ derived impl would write `{"text":"1.5"}`.
 - `deserialize_number` reads a bare number, or a string holding exactly one, as
   every number type does. It keeps the spelling.
 - `deserialize_any` calls `visit_number` for every number.
-- Canonical JSON (RFC 8785) writes a number as an `f64` prints, so
-  `to_bytes_canonical` refuses one that no `f64` holds.
-
-An `f64` holds the number that its shortest decimal spells. So `0.1` is held, and
-`9007199254740993` is not, since the nearest `f64` is written
-`9007199254740992`.
+- Canonical JSON (RFC 8785) writes the `f64` nearest a number, so
+  `to_bytes_canonical` rounds, and refuses only a number past the range. The RFC's
+  own example writes `333333333.33333329` as `333333333.3333333`.
 
 ### CBOR
 
@@ -132,7 +134,8 @@ An `f64` holds the number that its shortest decimal spells. So `0.1` is held, an
   integer, or as a bignum past 64 bits. It writes any other as a float where an
   `f64` holds it, and otherwise as a decimal fraction (tag 4). RFC 8949 § 6.2
   asks for that order: "Decimal representation should only be used on the CBOR
-  side if that is specified in a protocol."
+  side if that is specified in a protocol." An `f64` holds the number that its
+  shortest decimal spells. So `0.1` is held, and `9007199254740993.0` is not.
 - `deserialize_number` reads an integer, a bignum of any length, a float and a
   decimal fraction. A NaN or an infinity is an `Err`.
 - `deserialize_any` calls `visit_number` for a bignum past 128 bits and for a

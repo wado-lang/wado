@@ -42,7 +42,7 @@ test "a number converts at the type it has without a target" {
     let c: Count = 7;
     assert c.n == 7;
     let v: Value = 1.5;
-    assert v matches { Float(f) && f == 1.5 };
+    assert `${v:?}` == "1.5";
 }
 
 fn count_of(c: Count) -> i32 {
@@ -54,7 +54,7 @@ test "a negated number is a literal too" {
     assert c.n == -7;
     assert count_of(-3) == -3;
     let v: Value = -1.5;
-    assert v matches { Float(f) && f == -1.5 };
+    assert `${v:?}` == "-1.5";
 }
 
 test "a literal operand of a comparison converts to the other operand's type" {

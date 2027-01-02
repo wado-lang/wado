@@ -42,14 +42,16 @@ fn every_arm() -> List<Value> {
     return [
         Value::Null,
         Value::Bool(true),
-        Value::Int(-3),
-        Value::UInt(u64::MAX),
-        Value::Int128(i128::MIN),
-        Value::UInt128(u128::MAX),
-        Value::Float(1.5),
+        Value::Number(-3),
+        Value::from(u64::MAX),
+        Value::from(0.5),
+        Value::from(f64::NAN),
+        Value::from(f64::INFINITY),
+        Value::from(-f64::INFINITY),
+        Value::from(1.5),
         Value::String("s"),
         Value::Bytes(bytes),
-        Value::List([Value::Int(1)]),
+        Value::List([Value::Number(1)]),
         { a: 1 },
         Value::Undefined,
         Value::Unknown(raw),
@@ -74,22 +76,22 @@ test "Value::Bool false serialize" {
     assert r matches { Ok(s) && s == "false" };
 }
 
-test "Value::Float integer serialize" {
-    let v = Value::Float(42.0);
+test "Value::Number integer serialize" {
+    let v = Value::from(42.0);
     let r = to_string(&v);
-    assert r matches { Ok(s) && s == "42" };
+    assert r matches { Ok(s) && s == "42.0" };
 }
 
-test "Value::Float float serialize" {
-    let v = Value::Float(3.14);
+test "Value::Number float serialize" {
+    let v = Value::from(3.14);
     let r = to_string(&v);
     assert r matches { Ok(s) && s == "3.14" };
 }
 
-test "Value::Float negative serialize" {
-    let v = Value::Float(-7.0);
+test "Value::Number negative serialize" {
+    let v = Value::from(-7.0);
     let r = to_string(&v);
-    assert r matches { Ok(s) && s == "-7" };
+    assert r matches { Ok(s) && s == "-7.0" };
 }
 
 test "Value::String serialize" {
@@ -112,12 +114,12 @@ test "Value::List empty serialize" {
 
 test "Value::List serialize" {
     let v = Value::List([
-        Value::Float(1.0),
-        Value::Float(2.0),
-        Value::Float(3.0),
+        Value::from(1.0),
+        Value::from(2.0),
+        Value::from(3.0),
     ]);
     let r = to_string(&v);
-    assert r matches { Ok(s) && s == "[1,2,3]" };
+    assert r matches { Ok(s) && s == "[1.0,2.0,3.0]" };
 }
 
 test "Value::List mixed serialize" {
@@ -146,11 +148,11 @@ test "Value::Object serialize" {
 
 test "Value::Object multiple keys serialize" {
     let v = Value::Object(obj([
-        ["a", Value::Float(1.0)],
+        ["a", Value::from(1.0)],
         ["b", Value::Bool(false)],
     ]));
     let r = to_string(&v);
-    assert r matches { Ok(s) && s == "{\"a\":1,\"b\":false}" };
+    assert r matches { Ok(s) && s == "{\"a\":1.0,\"b\":false}" };
 }
 
 test "Value::Null deserialize" {
@@ -168,19 +170,19 @@ test "Value::Bool false deserialize" {
     assert r matches { Ok(v) && v == Value::Bool(false) };
 }
 
-test "Value::Float integer deserialize" {
+test "Value::Number integer deserialize" {
     let r: Result<Value, DeserializeError> = from_string("42");
-    assert r matches { Ok(v) && v == Value::Float(42.0) };
+    assert r matches { Ok(v) && v == Value::from(42.0) };
 }
 
-test "Value::Float float deserialize" {
+test "Value::Number float deserialize" {
     let r: Result<Value, DeserializeError> = from_string("3.14");
-    assert r matches { Ok(v) && v == Value::Float(3.14) };
+    assert r matches { Ok(v) && v == Value::from(3.14) };
 }
 
-test "Value::Float negative deserialize" {
+test "Value::Number negative deserialize" {
     let r: Result<Value, DeserializeError> = from_string("-7");
-    assert r matches { Ok(v) && v == Value::Float(-7.0) };
+    assert r matches { Ok(v) && v == Value::from(-7.0) };
 }
 
 test "Value::String deserialize" {
@@ -201,9 +203,9 @@ test "Value::List empty deserialize" {
 test "Value::List deserialize" {
     let r: Result<Value, DeserializeError> = from_string("[1,2,3]");
     assert r matches { Ok(v) && v == Value::List([
-        Value::Float(1.0),
-        Value::Float(2.0),
-        Value::Float(3.0),
+        Value::from(1.0),
+        Value::from(2.0),
+        Value::from(3.0),
     ]) };
 }
 
@@ -225,8 +227,8 @@ test "Value nested object with array deserialize" {
         [
             "nums",
             Value::List([
-                Value::Float(1.0),
-                Value::Float(2.0),
+                Value::from(1.0),
+                Value::from(2.0),
             ]),
         ],
         ["flag", Value::Bool(true)],
@@ -242,7 +244,7 @@ test "Value round-trip null" {
 test "Value round-trip nested" {
     let original = Value::Object(obj([
         ["name", Value::String("Alice")],
-        ["age", Value::Float(30.0)],
+        ["age", Value::from(30.0)],
         [
             "tags",
             Value::List([
@@ -260,7 +262,7 @@ test "Value round-trip nested" {
 test "Value whitespace tolerance" {
     let r: Result<Value, DeserializeError> = from_string("  {  \"x\"  :  1  }  ");
     assert r matches { Ok(v) && v == Value::Object(obj([
-        ["x", Value::Float(1.0)],
+        ["x", Value::from(1.0)],
     ])) };
 }
 
@@ -286,8 +288,8 @@ test "inspect bool" {
 }
 
 test "inspect float" {
-    assert `${Value::Float(42.0):?}` == "42.0";
-    assert `${Value::Float(3.14):?}` == "3.14";
+    assert `${Value::from(42.0):?}` == "42.0";
+    assert `${Value::from(3.14):?}` == "3.14";
 }
 
 test "inspect string" {
@@ -296,7 +298,7 @@ test "inspect string" {
 
 test "inspect array" {
     let v = Value::List([
-        Value::Float(1.0),
+        Value::from(1.0),
         Value::Bool(true),
         Value::Null,
     ]);
@@ -309,7 +311,7 @@ test "inspect empty array" {
 
 test "inspect object" {
     let v = Value::Object(obj([
-        ["a", Value::Float(1.0)],
+        ["a", Value::from(1.0)],
     ]));
     assert `${v:?}` == "{\"a\": 1.0}";
 }
@@ -321,7 +323,7 @@ test "inspect empty object" {
 test "pretty-print object" {
     let v = Value::Object(obj([
         ["name", Value::String("Alice")],
-        ["age", Value::Float(30.0)],
+        ["age", Value::from(30.0)],
     ]));
     assert `${v:#?}` == "{
   \"name\": \"Alice\",
@@ -334,8 +336,8 @@ test "pretty-print nested" {
         [
             "items",
             Value::List([
-                Value::Float(1.0),
-                Value::Float(2.0),
+                Value::from(1.0),
+                Value::from(2.0),
             ]),
         ],
     ]));
@@ -350,10 +352,10 @@ test "pretty-print nested" {
 test "inspect renders the binary-format arms" {
     let bytes: ByteList = [1, 0xab];
     let raw: ByteList = [0xf7];
-    assert `${Value::Int(-3):?}` == "-3";
-    assert `${Value::UInt(7):?}` == "7";
-    assert `${Value::Int128(-5):?}` == "-5";
-    assert `${Value::UInt128(5):?}` == "5";
+    assert `${Value::Number(-3):?}` == "-3";
+    assert `${Value::Number(7):?}` == "7";
+    assert `${Value::Number(-5):?}` == "-5";
+    assert `${Value::Number(5):?}` == "5";
     assert `${Value::Bytes(bytes):?}` == "0x01ab";
     assert `${Value::Undefined:?}` == "undefined";
     assert `${Value::Unknown(raw):?}` == "unknown(0xf7)";
@@ -371,11 +373,11 @@ test "pretty-print renders scalars as inspect does" {
         Value::Null,
         Value::Bool(true),
         Value::Bool(false),
-        Value::Int(-3),
-        Value::UInt(7),
-        Value::Int128(-5),
-        Value::UInt128(5),
-        Value::Float(1.5),
+        Value::Number(-3),
+        Value::Number(7),
+        Value::Number(-5),
+        Value::Number(5),
+        Value::from(1.5),
         Value::String("s"),
         Value::Bytes(bytes),
         Value::Undefined,
@@ -399,9 +401,9 @@ test "pretty-print keeps empty containers on one line" {
 
 test "inspect caps a list as List does" {
     let v: Value = Value::List([
-        Value::Int(1),
-        Value::Int(2),
-        Value::Int(3),
+        Value::Number(1),
+        Value::Number(2),
+        Value::Number(3),
     ]);
     assert `${v:.2?}` == "[1, 2, ...]";
     assert `${v:#.2?}` == "[
@@ -428,8 +430,8 @@ test "Value eq bool" {
 
 #[allow(self_comparison)]
 test "Value eq float" {
-    assert Value::Float(1.0) == Value::Float(1.0);
-    assert !(Value::Float(1.0) == Value::Float(2.0));
+    assert Value::from(1.0) == Value::from(1.0);
+    assert !(Value::from(1.0) == Value::from(2.0));
 }
 
 #[allow(self_comparison)]
@@ -441,9 +443,9 @@ test "Value eq string" {
 #[allow(self_comparison)]
 test "Value eq array" {
     assert Value::List([]) == Value::List([]);
-    assert Value::List([Value::Float(1.0)]) == Value::List([Value::Float(1.0)]);
-    assert !(Value::List([Value::Float(1.0)]) == Value::List([Value::Float(2.0)]));
-    assert !(Value::List([Value::Float(1.0)]) == Value::List([]));
+    assert Value::List([Value::from(1.0)]) == Value::List([Value::from(1.0)]);
+    assert !(Value::List([Value::from(1.0)]) == Value::List([Value::from(2.0)]));
+    assert !(Value::List([Value::from(1.0)]) == Value::List([]));
 }
 
 #[allow(self_comparison)]
@@ -468,10 +470,10 @@ test "Value equality compares each arm by payload" {
             assert (arms[a] == arms[b]) == (a == b);
         }
     }
-    assert Value::UInt128(1) != Value::UInt128(2);
+    assert Value::Number(1) != Value::Number(2);
     let one: ByteList = [1];
     assert Value::Unknown(one) != Value::Bytes(one);
-    assert Value::Int(1) != Value::UInt(1);
+    assert Value::Number(1) == Value::from(1.0) && Value::Number(1) == Value::from(1e0);
 }
 
 test "Value equality of objects ignores key order but not keys" {
@@ -500,17 +502,21 @@ variant ToValueShape {
 
 impl Serialize for ToValueShape;
 
-test "to_value keeps each primitive's width" {
-    // A text round-trip (JSON) would collapse 42 to a Float; the direct
-    // Value-building serializer keeps it an Int.
-    assert to_value(&42) matches { Ok(Int(42)) };
-    assert to_value(&(-5 as i64)) matches { Ok(v) && v == Value::Int(-5) };
-    assert to_value(&(7 as u64)) matches { Ok(UInt(7)) };
-    assert to_value(&(7 as u32)) matches { Ok(v) && v == Value::UInt(7) };
-    assert to_value(&i128::MIN) matches { Ok(v) && v == Value::Int128(i128::MIN) };
-    assert to_value(&u128::MAX) matches { Ok(v) && v == Value::UInt128(u128::MAX) };
-    assert to_value(&3.5) matches { Ok(Float(_)) };
-    assert to_value(&(1.5 as f32)) matches { Ok(v) && v == Value::Float(1.5) };
+test "to_value spells each number as its type does" {
+    let spelled = |r: Result<Value, SerializeError>| `${r.unwrap():?}`;
+    assert spelled(to_value(&42)) == "42";
+    assert spelled(to_value(&42.0)) == "42.0";
+    assert spelled(to_value(&(0.1 as f32))) == "0.1";
+    let literal: NumberLiteral = 1.50;
+    assert spelled(to_value(&literal)) == "1.50";
+    assert to_value(&(-5 as i64)) matches { Ok(v) && v == Value::Number(-5) };
+    assert to_value(&(7 as u64)) matches { Ok(v) && v == Value::Number(7) };
+    assert to_value(&(7 as u32)) matches { Ok(v) && v == Value::Number(7) };
+    assert to_value(&i128::MIN) matches { Ok(v) && v == Value::Number(NumberLiteral::from(i128::MIN)) };
+    assert to_value(&u128::MAX) matches { Ok(v) && v == Value::Number(NumberLiteral::from(u128::MAX)) };
+    assert to_value(&3.5) matches { Ok(Number(_)) };
+    assert to_value(&f32::NAN) matches { Ok(NonFinite(_::Nan)) };
+    assert to_value(&(1.5 as f32)) matches { Ok(v) && v == Value::from(1.5) };
     assert to_value(&'é') matches { Ok(v) && v == Value::String("é") };
 }
 
@@ -529,8 +535,8 @@ test "to_value on a list" {
 test "to_value on a struct yields an object" {
     let r = to_value(&ToValuePoint { x: 1, y: 2 });
     if let Ok(Object(m)) = r {
-        assert m.get("x") matches { Some(Int(1)) };
-        assert m.get("y") matches { Some(Int(2)) };
+        assert m.get("x") == Option::Some(Value::Number(1));
+        assert m.get("y") == Option::Some(Value::Number(2));
     } else {
         panic("expected object");
     }
@@ -544,10 +550,11 @@ test "to_value on a payload variant yields an object" {
     assert to_value(&ToValueShape::Circle(5)) matches { Ok(Object(_)) };
 }
 
-test "Value::from picks the arm of the source type" {
-    assert Value::from(-5 as i64) == Value::Int(-5);
-    assert Value::from(7 as u32) == Value::UInt(7);
-    assert Value::from(u64::MAX) == Value::UInt(u64::MAX);
+test "Value::from holds a number as its type spells it" {
+    assert Value::from(-5 as i64) == Value::Number(-5);
+    assert Value::from(7 as u32) == Value::Number(7);
+    assert `${Value::from(u64::MAX):?}` == "18446744073709551615";
+    assert Value::from(-f64::INFINITY) matches { NonFinite(_::NegInfinity) };
 }
 
 test "to_value of a Value returns every representable arm unchanged" {
@@ -645,7 +652,6 @@ test "from_value reads a unit variant from its name" {
 }
 
 test "from_value reads what core:json produced" {
-    // JSON yields every number as a Float.
     let v: Value = from_string(`{"host":"h","port":443}`).unwrap();
     let r: Result<Endpoint, DeserializeError> = from_value(&v);
     assert r matches { Ok(e) && e.port == 443 };
@@ -690,43 +696,44 @@ test "from_value reads bool" {
 }
 
 test "from_value narrows integers with a range check" {
-    assert from_value::<u8>(&Value::Int(255)) matches { Ok(255) };
-    assert fails_with::<u8>(&Value::Int(256), Overflow);
-    assert fails_with::<u32>(&Value::Int(-1), Overflow);
-    assert fails_with::<u64>(&Value::Int(-1), Overflow);
-    assert from_value::<u64>(&Value::UInt(u64::MAX)) matches { Ok(v) && v == u64::MAX };
-    assert fails_with::<i64>(&Value::UInt(u64::MAX), Overflow);
-    assert from_value::<i128>(&Value::Int128(-5)) matches { Ok(-5) };
-    assert from_value::<i32>(&Value::UInt128(5)) matches { Ok(5) };
+    assert from_value::<u8>(&Value::Number(255)) matches { Ok(255) };
+    assert fails_with::<u8>(&Value::Number(256), Overflow);
+    assert fails_with::<u32>(&Value::Number(-1), Overflow);
+    assert fails_with::<u64>(&Value::Number(-1), Overflow);
+    assert from_value::<u64>(&Value::from(u64::MAX)) matches { Ok(v) && v == u64::MAX };
+    assert fails_with::<i64>(&Value::from(u64::MAX), Overflow);
+    assert from_value::<i128>(&Value::Number(-5)) matches { Ok(-5) };
+    assert from_value::<i32>(&Value::Number(5)) matches { Ok(5) };
 }
 
 test "from_value reads u128 from every integer spelling" {
-    assert from_value::<u128>(&Value::UInt128(u128::MAX)) matches { Ok(n) && n == u128::MAX };
+    assert from_value::<u128>(&Value::Number(NumberLiteral::from(u128::MAX))) matches { Ok(n) && n == u128::MAX };
     assert from_value::<u128>(&Value::String("340282366920938463463374607431768211455")) matches { Ok(n) && n == u128::MAX };
-    assert from_value::<u128>(&Value::Int(7)) matches { Ok(7) };
-    assert fails_with::<u128>(&Value::Int(-1), Overflow);
+    assert from_value::<u128>(&Value::Number(7)) matches { Ok(7) };
+    assert fails_with::<u128>(&Value::Number(-1), Overflow);
 }
 
 test "from_value reads a whole float as an integer" {
-    assert from_value::<i32>(&Value::Float(42.0)) matches { Ok(42) };
-    assert fails_with::<i32>(&Value::Float(4.5), UnexpectedType);
-    assert fails_with::<i32>(&Value::Float(f64::NAN), UnexpectedType);
-    assert fails_with::<u128>(&Value::Float(f64::NAN), UnexpectedType);
+    assert from_value::<i32>(&Value::from(42.0)) matches { Ok(42) };
+    assert fails_with::<i32>(&Value::from(4.5), UnexpectedType);
+    assert fails_with::<i32>(&Value::from(f64::NAN), UnexpectedType);
+    assert fails_with::<u128>(&Value::from(f64::NAN), UnexpectedType);
 }
 
 test "from_value reads a whole float past 64 bits into a wide integer" {
-    assert from_value::<i128>(&Value::Float(1.0e20)) matches { Ok(n) && n == 100000000000000000000 };
-    let two_pow_127: u128 = 170141183460469231731687303715884105728;
-    assert from_value::<u128>(&Value::Float(1.7014118346046923e38)) matches { Ok(n) && n == two_pow_127 };
+    assert from_value::<i128>(&Value::from(1.0e20)) matches { Ok(n) && n == 100000000000000000000 };
+    // The decimal that was written, and not the f64 nearest it.
+    let written: u128 = 170141183460469230000000000000000000000;
+    assert from_value::<u128>(&Value::from(1.7014118346046923e38)) matches { Ok(n) && n == written };
 }
 
 test "an out-of-range error names the target type" {
     let for_u32 = |e: &DeserializeError| e.kind == DeserializeErrorKind::Overflow
         && e.message == "value out of range for u32";
-    assert from_value::<u32>(&Value::UInt128(u128::MAX)) matches { Err(e) && for_u32(&e) };
-    assert from_value::<u32>(&Value::Float(1.0e30)) matches { Err(e) && for_u32(&e) };
-    assert from_value::<i128>(&Value::Float(1.0e40)) matches { Err(e) && e.message == "value out of range for i128" };
-    assert from_value::<u128>(&Value::Float(-1.0)) matches { Err(e) && e.message == "value out of range for u128" };
+    assert from_value::<u32>(&Value::Number(NumberLiteral::from(u128::MAX))) matches { Err(e) && for_u32(&e) };
+    assert from_value::<u32>(&Value::from(1.0e30)) matches { Err(e) && for_u32(&e) };
+    assert from_value::<i128>(&Value::from(1.0e40)) matches { Err(e) && e.message == "value out of range for i128" };
+    assert from_value::<u128>(&Value::from(-1.0)) matches { Err(e) && e.message == "value out of range for u128" };
 }
 
 test "from_value reads a string-encoded integer, as core:json writes one" {
@@ -735,37 +742,74 @@ test "from_value reads a string-encoded integer, as core:json writes one" {
 
 test "from_value rejects a non-number for an integer" {
     assert fails_with::<i32>(&Value::Bool(true), UnexpectedType);
-    assert fails_with::<i32>(&Value::String("12x"), InvalidValue);
+    assert fails_with::<i32>(&Value::String("12x"), UnexpectedType);
 }
 
-test "from_value widens every integer arm to a float" {
-    assert from_value::<f64>(&Value::Int(3)) matches { Ok(f) && f == 3.0 };
-    assert from_value::<f64>(&Value::UInt(3)) matches { Ok(f) && f == 3.0 };
-    assert from_value::<f64>(&Value::Int128(-2)) matches { Ok(f) && f == -2.0 };
-    assert from_value::<f64>(&Value::UInt128(4)) matches { Ok(f) && f == 4.0 };
+test "from_value widens every integer to a float" {
+    assert from_value::<f64>(&Value::Number(3)) matches { Ok(f) && f == 3.0 };
+    assert from_value::<f64>(&Value::Number(3)) matches { Ok(f) && f == 3.0 };
+    assert from_value::<f64>(&Value::Number(-2)) matches { Ok(f) && f == -2.0 };
+    assert from_value::<f64>(&Value::Number(4)) matches { Ok(f) && f == 4.0 };
+}
+
+test "from_value reads a number from a string holding one, as core:json does" {
+    assert from_value::<f64>(&Value::String("1.5")) matches { Ok(f) && f == 1.5 };
+    assert from_value::<i32>(&Value::String("1e1")) matches { Ok(10) };
+    assert fails_with::<f64>(&Value::String(" 1.5"), UnexpectedType);
+    assert fails_with::<i32>(&Value::String("007"), UnexpectedType);
+}
+
+test "from_value reads a NumberLiteral as it is spelled" {
+    let v: Value = from_string("-12.50E+400").unwrap();
+    assert from_value::<NumberLiteral>(&v) matches { Ok(n) && n.as_str_slice() == "-12.50e+400" };
+    assert fails_with::<f64>(&v, Overflow);
+    assert fails_with::<NumberLiteral>(&Value::from(f64::NAN), UnexpectedType);
+}
+
+test "from_value reads a non-finite float into every float type" {
+    let inf = Value::from(f64::INFINITY);
+    assert from_value::<f64>(&inf) matches { Ok(f) && f == f64::INFINITY };
+    assert from_value::<f32>(&inf) matches { Ok(f) && f == f32::INFINITY };
+    assert from_value::<f16>(&inf) matches { Ok(f) && f == f16::INFINITY };
+    assert from_value::<bf16>(&inf) matches { Ok(f) && f == bf16::INFINITY };
+}
+
+test "a Value read from JSON is written back as it was spelled" {
+    let text = `{"a":1.50,"b":9007199254740993,"c":1e400,"d":-0.0,"e":[0.1,1E5]}`;
+    let v: Value = from_string(text).unwrap();
+    assert to_string(&v) == Result::Ok(`{"a":1.50,"b":9007199254740993,"c":1e400,"d":-0.0,"e":[0.1,1e5]}`);
+}
+
+test "a literal of any size is a Value" {
+    let v: Value = [
+        Value::Number(5000000000),
+        Value::Number(1e400),
+        Value::Number(340282366920938463463374607431768211456),
+    ];
+    assert `${v:?}` == "[5000000000, 1e400, 340282366920938463463374607431768211456]";
 }
 
 test "from_value reads narrow floats" {
-    assert from_value::<f32>(&Value::Float(1.5)) matches { Ok(f) && f == 1.5 };
+    assert from_value::<f32>(&Value::from(1.5)) matches { Ok(f) && f == 1.5 };
     let half: f16 = 0.5;
-    assert from_value::<f16>(&Value::Float(0.5)) matches { Ok(f) && f == half };
+    assert from_value::<f16>(&Value::from(0.5)) matches { Ok(f) && f == half };
     let brain: bf16 = -2.0;
-    assert from_value::<bf16>(&Value::Int(-2)) matches { Ok(f) && f == brain };
+    assert from_value::<bf16>(&Value::Number(-2)) matches { Ok(f) && f == brain };
 }
 
 test "from_value rejects a non-number for a float" {
-    assert fails_with::<f64>(&Value::String("1"), UnexpectedType);
+    assert fails_with::<f64>(&Value::String("x"), UnexpectedType);
     assert fails_with::<f32>(&Value::Null, UnexpectedType);
     assert fails_with::<f16>(&Value::Null, UnexpectedType);
     assert fails_with::<bf16>(&Value::Null, UnexpectedType);
 }
 
 test "from_value rejects a type mismatch" {
-    assert fails_with::<String>(&Value::Int(1), UnexpectedType);
+    assert fails_with::<String>(&Value::Number(1), UnexpectedType);
     assert fails_with::<bool>(&Value::Null, UnexpectedType);
     assert fails_with::<List<i32>>(&Value::String("x"), UnexpectedType);
     assert fails_with::<Endpoint>(&Value::List([]), UnexpectedType);
-    assert fails_with::<HashMap<String, i64>>(&Value::Int(1), UnexpectedType);
+    assert fails_with::<HashMap<String, i64>>(&Value::Number(1), UnexpectedType);
 }
 
 test "from_value reads a char and bytes" {
@@ -779,23 +823,23 @@ test "from_value reads a char and bytes" {
 test "from_value rejects a char that is not exactly one character" {
     assert fails_with::<char>(&Value::String(""), InvalidValue);
     assert fails_with::<char>(&Value::String("xy"), InvalidValue);
-    assert fails_with::<char>(&Value::Int(120), UnexpectedType);
+    assert fails_with::<char>(&Value::Number(120), UnexpectedType);
 }
 
 test "from_value rejects bytes that are neither Bytes nor base64" {
     assert fails_with::<ByteList>(&Value::String("!!"), InvalidValue);
-    assert fails_with::<ByteList>(&Value::Int(1), UnexpectedType);
+    assert fails_with::<ByteList>(&Value::Number(1), UnexpectedType);
 }
 
 test "from_value reads Null and Undefined as an absent Option" {
     assert from_value::<Option<i32>>(&Value::Null) matches { Ok(null) };
     assert from_value::<Option<i32>>(&Value::Undefined) matches { Ok(null) };
-    assert from_value::<Option<i32>>(&Value::Int(3)) matches { Ok(Some(3)) };
+    assert from_value::<Option<i32>>(&Value::Number(3)) matches { Ok(Some(3)) };
 }
 
 test "from_value reports a bad list element" {
     let v = Value::List([
-        Value::Int(1),
+        Value::Number(1),
         Value::Bool(true),
     ]);
     assert fails_with::<List<i32>>(&v, UnexpectedType);
@@ -803,9 +847,9 @@ test "from_value reports a bad list element" {
 
 test "from_value rejects a list longer than the tuple" {
     let v = Value::List([
-        Value::Int(1),
-        Value::Int(2),
-        Value::Int(3),
+        Value::Number(1),
+        Value::Number(2),
+        Value::Number(3),
     ]);
     assert fails_with::<[i32, i32]>(&v, InvalidValue);
 }
@@ -817,7 +861,7 @@ test "from_value rejects a payload case named without its payload" {
 
 test "from_value reads a variant only from a name or a one-key object" {
     let two_keys: Value = { Circle: 1, Dot: null };
-    assert fails_with::<ToValueShape>(&Value::Int(1), UnexpectedType);
+    assert fails_with::<ToValueShape>(&Value::Number(1), UnexpectedType);
     assert fails_with::<ToValueShape>(&Value::Object(obj([])), UnexpectedType);
     assert fails_with::<ToValueShape>(&two_keys, UnexpectedType);
 }
@@ -838,7 +882,7 @@ test "a variant read from a Value tells a unit case from a payload case" {
     let payload: Value = { Circle: 1 };
     assert from_value::<CaseShape>(&Value::String("Dot")) matches { Ok(c) && c.unit };
     assert from_value::<CaseShape>(&payload) matches { Ok(c) && !c.unit };
-    assert fails_with::<CaseShape>(&Value::Int(1), UnexpectedType);
+    assert fails_with::<CaseShape>(&Value::Number(1), UnexpectedType);
 }
 
 // --- merge ---
@@ -900,8 +944,8 @@ test "merge replaces when either side is not an object" {
     let overlay: Value = { a: 5 };
     let expected: Value = { a: 5 };
     assert merge(base, overlay) == expected;
-    assert merge(Value::Int(1), Value::String("x")) == Value::String("x");
-    assert merge(overlay, Value::Int(5)) == Value::Int(5);
+    assert merge(Value::Number(1), Value::String("x")) == Value::String("x");
+    assert merge(overlay, Value::Number(5)) == Value::Number(5);
     let nested: Value = {
         a: { b: 2 },
     };
@@ -1168,6 +1212,10 @@ impl Deserializer for LastWins {
         return self.inner.deserialize_bf16();
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return self.inner.deserialize_number();
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         return self.inner.deserialize_bool();
     }
@@ -1248,8 +1296,8 @@ test "a case with more than one payload holds them as a list" {
         [
             "Both",
             Value::List([
-                Value::Int(1),
-                Value::Int(2),
+                Value::Number(1),
+                Value::Number(2),
             ]),
         ],
     ]);

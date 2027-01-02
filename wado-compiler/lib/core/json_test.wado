@@ -28,6 +28,7 @@ use {
     JsonDeserializer,
 } from "core:json";
 use { Value, to_value } from "core:value";
+use { Instant } from "core:temporal";
 
 fn assert_bytes_eq_string<B: AsByteSlice>(bytes: &B, s: &String) {
     let actual = bytes.as_byte_slice();
@@ -429,8 +430,9 @@ test "deserialize a float past the format's range errors rather than reading inf
     assert half matches { Err(e) && e.kind == DeserializeErrorKind::Overflow };
     let brain: Result<bf16, DeserializeError> = from_string("3.4e39");
     assert brain matches { Err(e) && e.kind == DeserializeErrorKind::Overflow };
-    let dynamic: Result<Value, DeserializeError> = from_string("[1e400]");
-    assert dynamic matches { Err(e) && e.kind == DeserializeErrorKind::Overflow };
+    // A visitor that knows only an f64 meets the same range.
+    let instant: Result<Instant, DeserializeError> = from_string("[1e400]").map(&|xs: List<Instant>| xs[0]);
+    assert instant matches { Err(e) && e.kind == DeserializeErrorKind::Overflow };
     // The largest finite value of each format still reads.
     let max: Result<f64, DeserializeError> = from_string("1.7976931348623157e308");
     assert max matches { Ok(v) && v == f64::MAX };
@@ -1773,7 +1775,7 @@ test "a Value reads every JSON value kind" {
         Value::Bool(true),
         Value::Bool(false),
         Value::String("s"),
-        Value::Float(-1.5),
+        Value::from(-1.5),
         Value::Object(object),
     ]));
 }
@@ -1991,4 +1993,76 @@ test "an error names the fields and elements it was reached through" {
     assert path_of(`{"items":7}`) == "items";
     let e = from_string::<PathRoot>(`{"items":[{"n":"x"}]}`).unwrap_err();
     assert `${e}` == `items[0].n: ${e.message} at offset ${e.offset}`;
+}
+
+/// The number the JSON `text` spells, as it is spelled.
+fn spelled(text: String) -> Result<String, DeserializeErrorKind> {
+    return match from_string::<NumberLiteral>(text) {
+        Ok(n) => Result::Ok(`${n}`),
+        Err(e) => Result::Err(e.kind),
+    };
+}
+
+test "a NumberLiteral keeps a number as it is spelled" {
+    for let text of ["0", "-0", "1.50", "1e400", "-1.5e-7", "9007199254740993", "123456789012345678901234567890.5"] as List<String> {
+        assert spelled(text) == Result::Ok(text);
+        assert to_string(&from_string::<NumberLiteral>(text).unwrap()) == Result::Ok(text);
+        assert spelled(`"${text}"`) == Result::Ok(text);
+    }
+    assert spelled(" 1E+3 ") == Result::Ok("1e+3");
+    assert spelled(`" 1"`) == Result::Err(DeserializeErrorKind::UnexpectedType);
+    assert spelled(`"1x"`) == Result::Err(DeserializeErrorKind::UnexpectedType);
+    assert spelled("null") == Result::Err(DeserializeErrorKind::UnexpectedType);
+    assert spelled("007") == Result::Err(DeserializeErrorKind::MalformedInput);
+    assert spelled("1e1234567890123456789") == Result::Err(DeserializeErrorKind::Overflow);
+}
+
+test "a NumberLiteral is a map key" {
+    let text = `{"1.50":true,"1e400":true}`;
+    assert to_string(&from_string::<ExactKeys>(text).unwrap()) == Result::Ok(text);
+    assert from_string::<ExactKeys>(`{"x":true}`) matches { Err(e) && e.kind == DeserializeErrorKind::InvalidValue };
+}
+
+/// A set of numbers, as a map from each.
+struct ExactKeys {
+    keys: List<NumberLiteral> = [],
+}
+
+impl Serialize for ExactKeys {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        let mut map = s.begin_map(self.keys.len())?;
+        for let key of &self.keys {
+            map.key(&mut s, &key)?;
+            map.value(&mut s, &true)?;
+        }
+        return map.end(&mut s);
+    }
+}
+
+impl Deserialize for ExactKeys {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ExactKeys, DeserializeError> {
+        let mut map = d.begin_map()?;
+        let mut keys: List<NumberLiteral> = [];
+        while let Some(key) = map.next_key::<NumberLiteral>(&mut d)? {
+            map.next_value::<bool>(&mut d)?;
+            keys.push(key);
+        }
+        map.end(&mut d)?;
+        return Result::Ok(ExactKeys { keys });
+    }
+}
+
+test "canonical JSON writes the f64 nearest a number" {
+    let canonical = |n: NumberLiteral| match to_bytes_canonical(&n) {
+        Ok(bytes) => vouched String::from_utf8(bytes),
+        Err(e) => e.message,
+    };
+    assert canonical(1.50) == "1.5" && canonical(1e21) == "1e+21" && canonical(-0.0) == "0";
+    assert canonical(9007199254740993) == "9007199254740992";
+    assert canonical(1e400) == "1e400 is past the range of canonical JSON";
+}
+
+test "indented JSON writes a NumberLiteral" {
+    let n: NumberLiteral = 1.50;
+    assert to_string_pretty(&n) == Result::Ok("1.50");
 }

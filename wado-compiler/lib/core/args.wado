@@ -519,6 +519,14 @@ impl Deserializer for ArgvDeserializer {
         return self.lenient::<bf16>();
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        let tok = self.take_value()?;
+        if let Ok(v) = NumberLiteral::from_str(tok) {
+            return Result::Ok(v);
+        }
+        return Result::Err(self.invalid_value(tok));
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         // A bare `--flag` is `true`; an inline `--flag=0`, a positional bool, or
         // a forced repeatable value is converted leniently.

@@ -123,3 +123,98 @@ test "a float that rounds past f64 is out of range" {
     let literal: NumberLiteral = -1e309;
     f64::from(literal);
 }
+
+/// The text `from_str` makes of `text`, or the kind it refuses it as.
+fn parsed(text: String) -> Result<String, NumberErrorKind> {
+    return match NumberLiteral::from_str(text) {
+        Ok(literal) => Result::Ok(`${literal}`),
+        Err(e) => Result::Err(e.kind),
+    };
+}
+
+test "from_str reads JSON's number grammar" {
+    for let text of ["0", "-0", "10", "1.50", "-0.0", "1e5", "1e+05", "1.5e-3", "12345678901234567890123"] as List<String> {
+        assert parsed(text) == Result::Ok(text), text;
+    }
+    assert parsed("-12E+3") == Result::Ok("-12e+3");
+    assert parsed("") == Result::Err(NumberErrorKind::Empty);
+    for let text of [
+        "-", "007", "-01", "1_000", "0xFF", "inf", "nan", "+1", ".5", "5.", "1.e5", "1e", "1e+", "1e5x", "1x", " 1",
+        "1 ",
+    ] as List<String> {
+        assert parsed(text) == Result::Err(NumberErrorKind::Invalid), text;
+    }
+}
+
+test "from_str bounds the exponent" {
+    assert parsed("1e999999999999999999") == Result::Ok("1e999999999999999999");
+    assert parsed("1e-0000999999999999999999") == Result::Ok("1e-0000999999999999999999");
+    assert parsed("1e1000000000000000000") == Result::Err(NumberErrorKind::Exponent);
+}
+
+test "an error says why" {
+    let message = |text: String| `${NumberLiteral::from_str(text).unwrap_err()}`;
+    assert message("") == "cannot parse a number from empty string";
+    assert message("x") == "invalid number";
+    assert message("1e1234567890123456789") == "exponent has more than 18 digits";
+}
+
+test "an integer converts to its decimal" {
+    let text = |n: NumberLiteral| `${n}`;
+    assert text(NumberLiteral::from(i8::MIN)) == "-128" && text(NumberLiteral::from(u8::MAX)) == "255";
+    assert text(NumberLiteral::from(i16::MIN)) == "-32768" && text(NumberLiteral::from(u16::MAX)) == "65535";
+    assert text(NumberLiteral::from(i32::MIN)) == "-2147483648" && text(NumberLiteral::from(u32::MAX)) == "4294967295";
+    assert text(NumberLiteral::from(i64::MIN)) == `${i64::MIN}` && text(NumberLiteral::from(u64::MAX)) == `${u64::MAX}`;
+    assert text(NumberLiteral::from(i128::MIN)) == `${i128::MIN}`;
+    assert text(NumberLiteral::from(u128::MAX)) == `${u128::MAX}`;
+}
+
+test "a float converts to its shortest decimal, with a point or an exponent" {
+    let text = |x: f64| `${NumberLiteral::try_from(x).unwrap()}`;
+    assert text(1.0) == "1.0" && text(-0.0) == "-0.0" && text(0.1) == "0.1";
+    assert text(0.000001) == "0.000001" && text(1e-7) == "1e-7";
+    assert text(1e20) == "100000000000000000000.0" && text(1e21) == "1e21" && text(-1.5e300) == "-1.5e300";
+    assert `${NumberLiteral::try_from(0.1 as f32).unwrap()}` == "0.1";
+    assert `${NumberLiteral::try_from(65504.0 as f16).unwrap()}` == "65504.0";
+    assert `${NumberLiteral::try_from(1.5 as bf16).unwrap()}` == "1.5";
+    for let x of [f64::NAN, f64::INFINITY, -f64::INFINITY] as List<f64> {
+        assert NumberLiteral::try_from(x).unwrap_err().message == "no number is a NaN or an infinity";
+    }
+}
+
+test "cmp_value orders numbers and not texts" {
+    let ascending: List<NumberLiteral> = [
+        -1e999999999999999999, -10, -9.5, -9, -0.01, 0, 0.0001, 0.001, 1, 1.05, 1.5, 9, 10, 10.000000000000000000001,
+        1e400, 1.1e400,
+    ];
+    for let i of 0..<ascending.len() {
+        for let j of 0..<ascending.len() {
+            assert ascending[i].cmp_value(&ascending[j]) == i.cmp(&j), `${ascending[i]} and ${ascending[j]}`;
+        }
+    }
+    for let equal of [
+        [1, 1.0],
+        [1.50, 1.5],
+        [100, 1e2],
+        [0.0100, 1e-2],
+        [0, -0.0],
+        [0e5, 0],
+        [123.0, 1.23e2],
+    ] as List<[NumberLiteral, NumberLiteral]> {
+        assert equal.0.cmp_value(&equal.1) == Ordering::Equal, `${equal.0} and ${equal.1}`;
+    }
+}
+
+test "to_exact_f64 is the f64 that prints as the number" {
+    let exact = |n: NumberLiteral| n.to_exact_f64();
+    assert exact(0.1) == Option::Some(0.1) && exact(1.50) == Option::Some(1.5) && exact(0) == Option::Some(0.0);
+    assert exact(9007199254740992) == Option::Some(9007199254740992.0);
+    assert exact(1.7976931348623157e308) == Option::Some(f64::MAX);
+    assert exact(9007199254740993) == null && exact(0.1000000000000000055) == null;
+    assert exact(1e400) == null && exact(1e-400) == null;
+}
+
+test "a whole number past 128 bits is no integer" {
+    let literal: NumberLiteral = 99999999999999999999999999999999999999999.5e1;
+    assert literal.unsigned(u128::MAX) matches { Err(e) && e matches { _::OutOfRange } };
+}

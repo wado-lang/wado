@@ -385,10 +385,10 @@ test "decode: tag 0 date/time text unwraps to a string" {
 test "decode: dynamic Value" {
     // {"a": 1, "b": [2, 3]}
     let mut expected: HashMap<String, Value> = HashMap::new();
-    expected["a"] = Value::Int(1);
+    expected["a"] = Value::Number(1);
     expected["b"] = Value::List([
-        Value::Int(2),
-        Value::Int(3),
+        Value::Number(2),
+        Value::Number(3),
     ]);
     assert dec::<Value>("a26161016162820203") == Value::Object(expected);
 }
@@ -396,8 +396,8 @@ test "decode: dynamic Value" {
 test "decode: a Value spells a scalar key as a text format would, and refuses a compound one" {
     // {1: -7, true: 0}
     let mut expected: HashMap<String, Value> = HashMap::new();
-    expected["1"] = Value::Int(-7);
-    expected["true"] = Value::Int(0);
+    expected["1"] = Value::Number(-7);
+    expected["true"] = Value::Number(0);
     assert dec::<Value>("a20126f500") == Value::Object(expected);
     // {[1]: 0}
     assert dec_lenient("a1810100") matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
@@ -584,7 +584,7 @@ test "decode: half-float whose bits collide with a simple value" {
     let f = dec::<f64>("f90014");
     assert f > 0.0;
     assert f < 0.001;
-    assert dec::<Value>("f90014") matches { Float(_) };
+    assert dec::<Value>("f90014") == Value::from(f);
 }
 
 variant Nest {
@@ -990,37 +990,123 @@ test "decode: a hand-written variant reports each malformed shape" {
 }
 
 test "decode: Value picks the narrowest integer case" {
-    assert dec::<Value>("20") == Value::Int(-1);
-    assert dec::<Value>("3b 7fffffffffffffff") == Value::Int(-9223372036854775808);
-    assert dec::<Value>("3b ffffffffffffffff") == Value::Int128(-18446744073709551616);
-    assert dec::<Value>("1b 7fffffffffffffff") == Value::Int(9223372036854775807);
-    assert dec::<Value>("1b ffffffffffffffff") == Value::UInt(18446744073709551615);
+    assert dec::<Value>("20") == Value::Number(-1);
+    assert dec::<Value>("3b 7fffffffffffffff") == Value::Number(-9223372036854775808);
+    assert dec::<Value>("3b ffffffffffffffff") == Value::Number(-18446744073709551616);
+    assert dec::<Value>("1b 7fffffffffffffff") == Value::Number(9223372036854775807);
+    assert dec::<Value>("1b ffffffffffffffff") == Value::Number(18446744073709551615);
     // A passthrough tag is dropped.
-    assert dec::<Value>("c1 01") == Value::Int(1);
+    assert dec::<Value>("c1 01") == Value::Number(1);
     assert dec::<Value>("6161") == Value::String("a");
 }
 
 test "decode: Value reads bignums by magnitude" {
-    assert dec::<Value>("c2 4101") == Value::Int(1);
-    assert dec::<Value>("c2 48 ffffffffffffffff") == Value::UInt(18446744073709551615);
-    assert dec::<Value>("c2 49 010000000000000000") == Value::Int128(18446744073709551616);
+    assert dec::<Value>("c2 4101") == Value::Number(1);
+    assert dec::<Value>("c2 48 ffffffffffffffff") == Value::Number(18446744073709551615);
+    assert dec::<Value>("c2 49 010000000000000000") == Value::Number(18446744073709551616);
     let u128_max: u128 = 340282366920938463463374607431768211455;
-    assert dec::<Value>("c2 50 ffffffffffffffff ffffffffffffffff") == Value::UInt128(u128_max);
-    assert dec::<Value>("c3 4101") == Value::Int(-2);
-    assert dec::<Value>("c3 48 ffffffffffffffff") == Value::Int128(-18446744073709551616);
-    assert dec::<Value>("c3 49 010000000000000000") == Value::Int128(-18446744073709551617);
-    assert fails_with::<Value>("c3 50 8000000000000000 0000000000000000", Overflow);
+    assert dec::<Value>("c2 50 ffffffffffffffff ffffffffffffffff") == Value::Number(NumberLiteral::from(u128_max));
+    assert dec::<Value>("c3 4101") == Value::Number(-2);
+    assert dec::<Value>("c3 48 ffffffffffffffff") == Value::Number(-18446744073709551616);
+    assert dec::<Value>("c3 49 010000000000000000") == Value::Number(-18446744073709551617);
+    assert dec::<Value>("c3 50 8000000000000000 0000000000000000") == Value::Number(
+        -170141183460469231731687303715884105729,
+    );
+    assert dec::<Value>("c2 51 01 0000000000000000 0000000000000000") == Value::Number(
+        340282366920938463463374607431768211456,
+    );
+    assert dec::<Value>("c3 51 01 0000000000000000 0000000000000000") == Value::Number(
+        -340282366920938463463374607431768211457,
+    );
     assert fails_with::<Value>("c2 01", MalformedInput);
     assert fails_with::<Value>("c3 01", MalformedInput);
+}
+
+/// `n` bytes of 0xff as a byte string item.
+fn ones(n: i32) -> String {
+    return `59${n:04x}${"ff".repeat(n)}`;
+}
+
+test "a number keeps every digit both ways" {
+    // The wire form of each number, and what it is read back as.
+    let cases: List<[NumberLiteral, String, String]> = [
+        [7, "07", "7"],
+        [-0, "00", "0"],
+        [-18446744073709551616, "3b ffffffffffffffff", "-18446744073709551616"],
+        [-18446744073709551617, "c3 49 010000000000000000", "-18446744073709551617"],
+        [
+            340282366920938463463374607431768211456, "c2 51 01 0000000000000000 0000000000000000",
+            "340282366920938463463374607431768211456",
+        ],
+        [
+            -340282366920938463463374607431768211456, "c3 50 ffffffffffffffff ffffffffffffffff",
+            "-340282366920938463463374607431768211456",
+        ],
+        [
+            340282366920938463463000000000000000000000, "c2 52 03e7ffffffffffffffebb1470d8fe2600000",
+            "340282366920938463463000000000000000000000",
+        ],
+        [1.50, "fb 3ff8000000000000", "1.5"],
+        [1.0, "fb 3ff0000000000000", "1.0"],
+        [0.1000000000000000055, "c4 82 32 1b 0de0b6b3a7640037", "0.1000000000000000055"],
+        [-12345678901234567890.5, "c4 82 20 c3 49 06b14e9f812f366c38", "-12345678901234567890.5"],
+        [15e400, "c4 82 19 0190 0f", "15e400"],
+        [1e-400, "c4 82 39 018f 01", "1e-400"],
+    ];
+    for let [number, wire, back] of cases {
+        let bytes = to_bytes(&number).unwrap();
+        assert bytes == hex(wire), `${number}`;
+        assert `${from_bytes::<NumberLiteral>(bytes).unwrap()}` == back;
+    }
+    // The canonical form takes the shortest float.
+    let half: NumberLiteral = 0.5;
+    assert to_bytes_canonical(&half).unwrap() == hex("fa 3f000000");
+}
+
+test "decode: a decimal fraction (RFC 8949 §3.4.4)" {
+    let number = |item: String| `${dec::<NumberLiteral>(item)}`;
+    // The section's own example: 273.15.
+    assert number("c4 82 21 19 6ab3") == "273.15";
+    assert number("c4 82 21 39 6ab2") == "-273.15";
+    assert number("c4 82 00 0f") == "15e0";
+    assert number("c4 82 20 05") == "0.5" && number("c4 82 25 24") == "-0.000005" && number("c4 82 26 05") == "5e-7";
+    assert number("d9d9f7 c4 82 21 19 6ab3") == "273.15";
+    assert dec::<Value>("c4 82 21 19 6ab3") == Value::from(273.15);
+    assert fails_with::<NumberLiteral>("c4 01", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 81 01", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 9f 21 05 ff", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 82 21 f93e00", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 82 00 c4 82 00 01", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 82 1b 7fffffffffffffff 01", Overflow);
+}
+
+test "decode: a number that is none" {
+    assert fails_with::<NumberLiteral>("f97e00", UnexpectedType);
+    assert fails_with::<NumberLiteral>("f97c00", UnexpectedType);
+    assert fails_with::<NumberLiteral>("6131", UnexpectedType);
+    assert `${dec::<NumberLiteral>("f93e00")}` == "1.5";
+}
+
+test "a bignum is bounded in length" {
+    let longest = dec::<NumberLiteral>(`c2${ones(1024)}`);
+    assert longest.as_str_slice().len() == 2467;
+    assert to_bytes(&longest).unwrap() == hex(`c2${ones(1024)}`);
+    let least = dec::<NumberLiteral>(`c3${ones(1024)}`);
+    assert to_bytes(&least).unwrap() == hex(`c3${ones(1024)}`);
+    assert fails_with::<NumberLiteral>(`c2${ones(1025)}`, Overflow);
+    for let digits of [2468, 3000] as List<i32> {
+        let longer = NumberLiteral::from_str("9".repeat(digits)).unwrap();
+        assert to_bytes(&longer) matches { Err(e) && e.message == `an integer of ${digits} digits is past 1024 bytes` };
+    }
 }
 
 test "decode: Value reads simple values and every float width" {
     assert dec::<Value>("f4") == Value::Bool(false);
     assert dec::<Value>("f5") == Value::Bool(true);
     assert dec::<Value>("f6") == Value::Null;
-    assert dec::<Value>("f9 3e00") == Value::Float(1.5);
-    assert dec::<Value>("fa 3fc00000") == Value::Float(1.5);
-    assert dec::<Value>("fb 3ff8000000000000") == Value::Float(1.5);
+    assert dec::<Value>("f9 3e00") == Value::from(1.5);
+    assert dec::<Value>("fa 3fc00000") == Value::from(1.5);
+    assert dec::<Value>("fb 3ff8000000000000") == Value::from(1.5);
 }
 
 test "decode: Value keeps an unassigned simple value only when lenient" {

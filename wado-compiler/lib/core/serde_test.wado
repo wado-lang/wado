@@ -168,6 +168,11 @@ impl Serializer for MockSerializer {
         return Result::Ok(());
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        self.w.buf.push_str(v.as_str_slice());
+        return Result::Ok(());
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         if v {
             self.w.buf.push_str("true");
@@ -540,6 +545,10 @@ impl Deserializer for ByDisc {
         return self.inner.deserialize_bf16();
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return self.inner.deserialize_number();
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         return self.inner.deserialize_bool();
     }
@@ -824,6 +833,11 @@ impl Deserializer for FlakyDe {
         return self.inner.deserialize_bf16();
     }
 
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        gate()?;
+        return self.inner.deserialize_number();
+    }
+
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         gate()?;
         return self.inner.deserialize_bool();
@@ -1009,6 +1023,11 @@ impl Serializer for FlakySer {
         return self.inner.serialize_f64(v);
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        sgate()?;
+        return self.inner.serialize_number(&v);
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         sgate()?;
         return self.inner.serialize_bool(v);
@@ -1118,7 +1137,7 @@ test "a read fails at each step it takes" {
 
 test "a write fails at each step it takes" {
     let mut map = HashMap::<String, Value>::new();
-    map["a"] = Value::Int(1);
+    map["a"] = Value::Number(1);
     assert failures_writing::<Result<i32, i32>>(Result::Ok(1)) == 3;
     assert failures_writing::<Result<i32, i32>>(Result::Err(1)) == 3;
     assert failures_writing::<Shape>(Shape::Line(1)) == 3;

@@ -1511,7 +1511,7 @@ string, a variable and a call are not literals.
 
 ```wado
 let v: List<Value> = [1, "x"];   // OK: every element is a literal
-assert v[0] matches { Int(1) } && v[1] matches { String(s) && s == "x" };
+assert v[0] == Value::Number(1) && v[1] matches { String(s) && s == "x" };
 ```
 
 A variable is not a literal, so it is not converted:

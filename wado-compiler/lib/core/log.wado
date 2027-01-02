@@ -641,17 +641,17 @@ impl<C: Clock> JsonSink<C> {
         }
         if self.seq {
             self.next_seq += 1;
-            obj["seq"] = Value::UInt(self.next_seq);
+            obj["seq"] = Value::from(self.next_seq);
         }
         obj["level"] = Value::String(event.meta.level.name());
         obj["target"] = Value::String(event.meta.target);
         obj["message"] = Value::String(event.message);
         if let Some(parent) = event.parent {
-            obj["span"] = Value::UInt(parent as u64);
+            obj["span"] = Value::from(parent as u64);
         }
         if self.location {
             obj["file"] = Value::String(event.meta.file);
-            obj["line"] = Value::Int(event.meta.line as i64);
+            obj["line"] = Value::from(event.meta.line as i64);
         }
         obj["fields"] = event.fields;
         return match to_string(&Value::Object(obj)) {
@@ -1030,11 +1030,8 @@ fn write_value_text(value: &Value, out: &mut String) {
     match &value {
         _::Null => out.push_str("null"),
         Bool(b) => out.push_str(`${b}`),
-        Int(n) => out.push_str(`${n}`),
-        UInt(n) => out.push_str(`${n}`),
-        Int128(n) => out.push_str(`${n}`),
-        UInt128(n) => out.push_str(`${n}`),
-        Float(f) => out.push_str(`${f}`),
+        Number(n) => out.push_str(n.as_str_slice()),
+        NonFinite(x) => out.push_str(`${x.to_f64()}`),
         String(s) => write_word(&s, &mut out),
         _::Undefined => out.push_str("undefined"),
         _ => {
