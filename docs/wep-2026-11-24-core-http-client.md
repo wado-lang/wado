@@ -98,7 +98,7 @@ decide where they may go.
 - `HttpResponse::redirect()` answers where a 301, 302, 303, 307 or 308 leads, its
   `Location` resolved against the URL that was asked for. It is `None` for any
   other response, and for a redirect with no `Location`, several, or one that is
-  no `http` or `https` URL.
+  no `http` or `https` URL or carries user info.
 - `HttpClient::request_to(&url, init)` requests a whole URL, such as that one or
   the link to a next page. The URL must be of the client's origin, since the
   client's headers may hold a credential of that origin.

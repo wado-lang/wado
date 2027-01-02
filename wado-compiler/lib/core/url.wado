@@ -5,6 +5,7 @@
 
 use { HashMap } from "core:collections";
 use { Serialize, Serializer, SerializeError, Deserialize, Deserializer, DeserializeError } from "core:serde";
+use { remove_dot_segments } from "core:uri";
 
 // The largest port a URL may name (WHATWG URL Standard, "port state").
 
@@ -322,34 +323,6 @@ pub fn format_query(params: HashMap<String, String>) -> String {
         out.push_str(percent_encode_query_component(value));
     }
     return out;
-}
-
-fn remove_dot_segments<S: AsStrSlice>(path: S) -> String {
-    let mut segments = path.split("/");
-    let mut stack: List<String> = [];
-    for let seg of segments {
-        if seg == ".." {
-            if stack.len() > 1 {
-                stack.pop();
-            }
-        } else if seg != "." {
-            stack.push(seg);
-        }
-    }
-    if stack.is_empty() {
-        return "";
-    }
-    if stack.len() == 1 && stack[0] == "" {
-        return "/";
-    }
-    let mut result = String::with_capacity(64);
-    for let mut i = 0; i < stack.len(); i += 1 {
-        if i > 0 {
-            result.push('/');
-        }
-        result.push_str(stack[i]);
-    }
-    return result;
 }
 
 fn parse_port_str<S: AsStrSlice>(s: S) -> Result<u16, ParseError>
@@ -810,7 +783,7 @@ fn normalize_path<S: AsStrSlice>(path: S) -> String {
         i += 1;
     }
     // Last, since `%2e` is a dot too.
-    return remove_dot_segments(out);
+    return remove_dot_segments(&out);
 }
 
 impl Display for Url {

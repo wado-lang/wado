@@ -1042,6 +1042,24 @@ test "a path keeps encoded reserved bytes and stray percent signs" {
     assert Url::from_str("http://h/..").unwrap().path == "/";
 }
 
+test "a path that ends in a dot segment is a directory" {
+    for let [path, stored] of [
+        ["/a/.", "/a/"],
+        ["/a/b/..", "/a/"],
+        ["/a/b/%2e%2e", "/a/"],
+        ["/a//..", "/a/"],
+        ["/a/..", "/"],
+        ["/..", "/"],
+        ["/.", "/"],
+        ["", "/"],
+    ] as List<[String, String]> {
+        assert Url::from_str(`http://h${path}`).unwrap().path == stored, path;
+    }
+    let base = Url::from_str("http://h/a/b/c").unwrap();
+    assert base.resolve("..").unwrap().path == "/a/";
+    assert base.resolve(".").unwrap().resolve("next").unwrap().path == "/a/b/next";
+}
+
 test "a percent-encoded dot segment is a dot segment" {
     assert Url::from_str("http://h/a/%2e%2E/b/%2e/c").unwrap().path == "/b/c";
     assert Url::from_str("http://h/a/b").unwrap().resolve(".%2e/c").unwrap().path == "/c";

@@ -546,6 +546,8 @@ test "a response that redirects nowhere answers no redirect" {
     assert redirect_of(302, ["/a", "/b"]) matches { null };
     assert redirect_of(302, ["https://"]) matches { null };
     assert redirect_of(302, ["wss://api.example.com/x"]) matches { null };
+    assert redirect_of(302, ["https://u:p@api.example.com/x"]) matches { null };
+    assert redirect_of(302, ["https://u@api.example.com/x"]) matches { null };
 }
 
 test "a Location that is not UTF-8 is no redirect" {

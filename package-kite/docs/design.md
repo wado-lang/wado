@@ -44,8 +44,9 @@ arXiv asks for a pace, and the server must keep it, since a model sends several
 calls at once. One request goes at a time, and the next waits for it to end and
 for the gap to pass.
 
-A waiting call reserves nothing, and gives up after 20 seconds. A turn kept for a
-client that has left would hold up everyone behind it.
+A waiting call reserves nothing, since a turn kept for a client that has left would
+hold up everyone behind it. It gives up where its turn would come more than 20
+seconds after the call, but never gives up a turn it need not wait for.
 
 arXiv may refuse a request that was sent in time. Such a call takes another turn
 if one comes before it gives up. The pace slows with each refusal in a row, and is

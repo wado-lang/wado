@@ -171,12 +171,7 @@ impl HttpClient {
                 return Err(HttpError::InvalidUrl(`${e}`));
             },
         };
-        let Some(scheme) = http_scheme(&url) else {
-            return Err(HttpError::InvalidUrl(`scheme must be http or https, not ${url.scheme}`));
-        };
-        if !url.username.is_empty() || !url.password.is_empty() {
-            return Err(HttpError::InvalidUrl("a base URL carries no user info"));
-        }
+        let scheme = request_scheme(&url)?;
         if url.query matches { Some(_) } || url.fragment matches { Some(_) } {
             return Err(HttpError::InvalidUrl("a base URL carries no query or fragment"));
         }
@@ -327,9 +322,7 @@ impl HttpClient {
         if url.origin() != self.origin {
             return Err(HttpError::InvalidUrl(`of ${url.origin()}, not of the client's origin, ${self.origin}`));
         }
-        if !url.username.is_empty() || !url.password.is_empty() {
-            return Err(HttpError::InvalidUrl("a request's URL carries no user info"));
-        }
+        request_scheme(&url)?;
         let mut target = url.path_with_query();
         push_query(&mut target, if url.query matches { Some(_) } { '&' } else { '?' }, &query);
         return Ok(target);
@@ -355,12 +348,17 @@ impl HttpClient {
     }
 }
 
-/// The scheme of a URL this module can ask for, or `None` for one of another.
-fn http_scheme(url: &Url) -> Option<Scheme> {
+/// The scheme to ask for `url` by, or why it cannot be asked for.
+fn request_scheme(url: &Url) -> Result<Scheme, HttpError> {
+    // "a recipient SHOULD parse for userinfo and treat its presence as an error"
+    // (RFC 9110 § 4.2.4).
+    if !url.username.is_empty() || !url.password.is_empty() {
+        return Err(HttpError::InvalidUrl("a URL to ask for carries no user info"));
+    }
     return match url.scheme {
-        "http" => Some(Scheme::Http),
-        "https" => Some(Scheme::Https),
-        _ => null,
+        "http" => Ok(Scheme::Http),
+        "https" => Ok(Scheme::Https),
+        _ => Err(HttpError::InvalidUrl(`scheme must be http or https, not ${url.scheme}`)),
     };
 }
 
@@ -571,7 +569,7 @@ impl HttpResponse {
         // "When it has the form of a relative reference, the final value is
         // computed by resolving it against the target URI" (RFC 9110 § 10.2.2).
         return match Url::from_str(self.url).unwrap().resolve(locations[0]) {
-            Ok(url) && http_scheme(&url) matches { Some(_) } => Some(url),
+            Ok(url) && request_scheme(&url).is_ok() => Some(url),
             _ => null,
         };
     }
