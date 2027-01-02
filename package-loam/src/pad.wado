@@ -83,9 +83,35 @@ impl Display for Judged {
     }
 }
 
+/// The length of a past a pass grows, and its present's. The past's capacity is
+/// what the present's leaves of it.
+pub struct Growth {
+    pub past: String,
+    pub present: Poly,
+}
+
+impl Growth {
+    /// Whether `slack`, owed to be 0, is 0 at capacities too: it owes the
+    /// present equal to one length, so the two have one capacity, and neither
+    /// that length nor the past is among `refusals`.
+    fn meets(&self, slack: &Poly, refusals: &HashMap<String, PadRefusal>) -> bool {
+        if refusals.contains_key(self.past) || !self.present.linear_in(&self.past) matches { Some([1, _]) } {
+            return false;
+        }
+        let whole = [
+            self.present.try_add(&slack),
+            self.present.try_sub(&slack),
+        ] as List<Option<Poly>>;
+        return slack
+            .symbols()
+            .into_iter()
+            .any(&|s| !refusals.contains_key(s) && whole.contains(&Option::Some(Poly::symbol(&s))));
+    }
+}
+
 /// Each symbol an input's axes read, in the order they first read it. `grown`
-/// holds the lengths of the cache's pasts that a pass grows.
-pub fn padding(graph: &Graph<CoreNode>, checked: &Checked, grown: &List<String>) -> List<Judged> {
+/// holds each past of the cache that a pass grows.
+pub fn padding(graph: &Graph<CoreNode>, checked: &Checked, grown: &List<Growth>) -> List<Judged> {
     let mut refusals = HashMap::<String, PadRefusal>::new();
     let mut ties: List<Poly> = [];
     judge_scope(&graph, &checked, &mut refusals, &mut ties, &mut HashMap::<String, Merged>::new());
@@ -99,9 +125,7 @@ pub fn padding(graph: &Graph<CoreNode>, checked: &Checked, grown: &List<String>)
             let Some(first) = read.into_iter().find(&|s| refusals.contains_key(s)) else {
                 continue;
             };
-            // A past's capacity is what the present's leaves of it, so it makes
-            // up for a length held exact beside it.
-            if read.into_iter().any(&|s| grown.contains(&s) && !refusals.contains_key(s)) {
+            if grown.into_iter().any(&|g| g.meets(&slack, &refusals)) {
                 continue;
             }
             let at = refusals[first];

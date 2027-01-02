@@ -330,9 +330,9 @@ each symbolic axis whether it can promise that, at build time:
   the generator refuses the lengths it reads.
 - A length the graph owes equal to a sum with a refused length is refused
   too, since its capacity would not match the refused length's exact extent. A
-  past that the pass grows makes up for the difference: its capacity is what the
-  present's leaves of it. So a decoder that refuses the length of its tokens
-  still holds its cache and its mask at capacities.
+  length owed equal to a cache's present is not: the two have one capacity, and
+  the past's is what the present's leaves of it. So a decoder that refuses the
+  length of its tokens still holds its cache and its mask at capacities.
 - A length an `If` compares with a number, where its then branch is checked at
   that number, is refused, since the branch holds at no capacity.
 - Any other operation that reads across a padded axis, such as a split of it

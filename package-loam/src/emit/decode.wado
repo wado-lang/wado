@@ -135,8 +135,10 @@ internal fn decoding_axes(
             return refused(`${positions} must be an i64 tensor`);
         }
         for let axis of checked.shapes[positions].axes {
-            if let Some(symbol) = axis.extent.lone_symbol() && moves_a_step(&symbol, &total, &grown)? {
-                return refused(`${positions} must number the token alone, and ${symbol} grows as the text does`);
+            for let symbol of axis.extent.poly().symbols() {
+                if moves_a_step(&symbol, &total, &grown)? {
+                    return refused(`${positions} must number the token alone, and ${symbol} grows as the text does`);
+                }
             }
         }
     }
