@@ -45,7 +45,7 @@ List the smells this branch adds over `origin/main`, and post the list. Look at
 each type, field, parameter, condition and exception it adds: would it be there
 if the code had been designed for this change from the start? Look at each place
 it now relies on: what could the next change forget there without an error? Fix
-every one, then list again. Distilling ends when the list is empty.
+every one, then list again, until the list is empty.
 
 Contracts, not defences: a function states what it requires and trusts its
 callers. Defensive programming is banned. A default or a fallback whose
