@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798869193110,
+  "lastUpdate": 1798871237014,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110409,6 +110409,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9fd4bbf9c97757de130086619cb0b9039db431aa"
         },
         "date": 1798869191904,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2bb3003c55c2e56dbe5debbb17dbf9842b558b0d",
+          "message": "Merge pull request #3500 from wado-lang/loam-qwen35-example\n\nfeat(loam): run Qwen 3.5 0.8B on WebGPU, 3.00 times as fast as onnxruntime",
+          "timestamp": "2027-01-02T04:13:30Z",
+          "tree_id": "2e4fdb4412112980a45868e9d12ce200427fb878",
+          "url": "https://github.com/wado-lang/wado/commit/2bb3003c55c2e56dbe5debbb17dbf9842b558b0d"
+        },
+        "date": 1798871236298,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
