@@ -12,6 +12,47 @@ An entry names the price that changed (a constant, a predicate), the A/B for
 every row whose wasm changed, the reason the losing row lost, and who decided
 to keep the change.
 
+## A callee called only from the end of one function moves into it first (2027-01-02)
+
+A serializer builds its state and ends by handing it to the function that writes
+the fields. The inliner weighed the first alone, a small shell, and copied it
+into loops its callee was too large to follow. The callee stayed a call there and
+the state a heap object. `Merges` now moves the callee in whatever its size, and
+the caller stays a call until then. The moved body keeps its own heat.
+
+`break_block_splice`, `branch_prune`, `load_reuse` and `heap_effect` each closed
+a gap of the same code in the same change, and the A/B covers all five. Every
+Wado row ran through `mise run all-wado`, three rounds per arm, in alternating
+order:
+
+| Row                                                          | Change    |
+| ------------------------------------------------------------ | --------- |
+| cbor_twitter / de                                            | +13.2%    |
+| json_catalog / ser                                           | +12.7%    |
+| json_twitter / ser                                           | +11.1%    |
+| json_canada / ser                                            | +10.1%    |
+| cbor_catalog / ser                                           | +8.7%     |
+| cbor_canada / ser                                            | +2.1%     |
+| cbor_canada / de                                             | +1.5%     |
+| json_canada / de, fts                                        | +0.4%     |
+| zlib / compress, json_catalog / de                           | −0.6%     |
+| cbor_twitter / ser                                           | **−1.6%** |
+| cbor_catalog / de                                            | **−2.4%** |
+| json_twitter / de, zlib / decompress, gale_gen, and the rest | noise     |
+
+With functions aligned to 64 bytes the last two lose about 1%. cbor_catalog de
+spends 0.8% more fuel, and cbor_twitter ser spends less than before.
+
+Each part is needed. Left out alone, it costs fuel:
+
+| Left out                     | What it cost                              |
+| ---------------------------- | ----------------------------------------- |
+| the moved body's own heat    | json_twitter ser 23%                      |
+| `load_reuse`'s `&mut` holder | json_catalog ser 12%, json_twitter ser 3% |
+| `return L: { … }` splicing   | cbor_catalog de 5%, cbor_twitter de 3%    |
+
+The user has yet to decide on the two losing rows.
+
 ## A hot site does not raise the price of a looping callee whose copies in one loop outgrow a hot splice (2026-11-24)
 
 A hot site prices its callee at 5× the plain threshold. `write_escaped_string`
