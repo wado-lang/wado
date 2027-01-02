@@ -138,7 +138,7 @@ The lexer detects `///` and `//!` patterns after the initial `//` and assigns th
 
 ### Architecture: Serde DOM
 
-The compiler (`wado-compiler/src/doc.rs`) extracts documentation into a serde-serializable DOM:
+The `wado-doc` crate extracts documentation into a serde-serializable DOM (`wado-doc/src/dom.rs`):
 
 ```rust
 pub struct DocModule {
@@ -157,7 +157,7 @@ pub struct DocModule {
 
 Each doc type (`DocTrait`, `DocStruct`, etc.) has a `signature` field (rendered string), an optional `doc` field, and type-specific children (methods, fields, cases, etc.). All types derive `Serialize` for JSON output.
 
-The CLI (`wado-cli/src/doc.rs`) renders this DOM in three formats:
+The DOM has three formats. `wado-doc` renders the Markdown ones, which the playground shares, and the CLI (`wado-cli/src/doc.rs`) passes them through Marl:
 
 - **markdown**: Structured markdown with headings, doc comments, fields, methods
 - **simple**: Cheatsheet-style pseudo-code in `\`\`\`wado` blocks
@@ -436,7 +436,7 @@ Nested items (struct fields, trait methods, enum/variant cases, effect methods) 
 
 ### Phase 2: `wado doc` CLI with Serde DOM — Done
 
-1. Create `wado-compiler/src/doc.rs` with serde-serializable DOM types and `extract_doc()`
+1. Create the `wado-doc` crate with serde-serializable DOM types and `extract_doc()`
 2. Add `parse()` to `wado-compiler/src/lib.rs` for lightweight lex+parse
 3. Add `Doc` to `Cmd` enum in `main.rs`
 4. Create `wado-cli/src/doc.rs` with `--format` flag (markdown/simple/json)

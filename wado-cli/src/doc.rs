@@ -3,14 +3,13 @@ use std::fs;
 use std::path::Path;
 
 use lexopt::Arg::Value;
-use wado_compiler::doc::{
-    DocEffect, DocEnum, DocFlags, DocFunction, DocImplMembers, DocModule, DocPrimitiveType,
-    DocResource, DocScope, DocStruct, DocTrait, DocTraitImpl, DocVariant, extract_doc_with,
-    extract_stdlib_doc_with, stdlib_doc_entry,
-};
 use wado_compiler::kiln::InvocationIndex;
-use wado_compiler::semantics::{Semantics, semantics_for_world};
-use wado_compiler::{EntryName, LogLevel, check_analyzed};
+use wado_compiler::semantics::Semantics;
+use wado_compiler::{EntryName, LogLevel};
+use wado_doc::{
+    DocFunction, DocModule, extract_doc, extract_stdlib_doc, render_markdown, render_simple,
+    stdlib_doc_entry,
+};
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
@@ -315,16 +314,9 @@ async fn analyze(
     entry: impl Into<EntryName>,
     invocations: InvocationIndex,
 ) -> Result<Semantics, CliExit> {
-    let mut sem = semantics_for_world(source, host, entry, None, invocations).await;
-    if host.has_errors() {
-        return Err(CliExit::silent_failure(1));
-    }
-    assert!(
-        sem.is_complete(),
-        "an analysis that reports no error completes"
-    );
-    check_analyzed(&mut sem, host).map_err(|_| CliExit::silent_failure(1))?;
-    Ok(sem)
+    wado_doc::analyze(source, host, || host.has_errors(), entry, invocations)
+        .await
+        .ok_or_else(|| CliExit::silent_failure(1))
 }
 
 /// The page of every documented stdlib module, from one analysis that loads
@@ -337,7 +329,7 @@ async fn load_stdlib_docs(include_private: bool) -> Result<Vec<(String, DocModul
     Ok(modules
         .into_iter()
         .map(|m| {
-            let doc = extract_stdlib_doc_with(m, include_private, &sem)
+            let doc = extract_stdlib_doc(m, include_private, &sem)
                 .expect("an analyzed stdlib module is bundled");
             (m.to_string(), doc)
         })
@@ -389,7 +381,7 @@ fn items<'a>(module: &'a str, doc: &'a DocModule) -> Vec<Item<'a>> {
         out.add_members(&p.name, p.impls.functions());
     }
     for s in &doc.structs {
-        out.add(None, &s.name, sig_name_part(&s.signature), &s.doc);
+        out.add(None, &s.name, s.head(), &s.doc);
         for f in &s.fields {
             out.add(Some(&s.name), &f.name, &f.ty, &f.doc);
         }
@@ -403,7 +395,7 @@ fn items<'a>(module: &'a str, doc: &'a DocModule) -> Vec<Item<'a>> {
         out.add_members(&v.name, v.impls.functions());
     }
     for e in &doc.enums {
-        let signature = sig_name_part(&e.signature);
+        let signature = e.head();
         out.add(None, &e.name, signature, &e.doc);
         for c in &e.cases {
             out.add(Some(&e.name), &c.name, signature, &c.doc);
@@ -507,7 +499,7 @@ async fn load_doc(input: &str, include_private: bool) -> Result<DocModule, CliEx
         let host = doc_host(Path::new("."));
         let entry = stdlib_doc_entry(input);
         let sem = analyze(&entry, &host, Some("doc.wado"), InvocationIndex::new()).await?;
-        return Ok(extract_stdlib_doc_with(input, include_private, &sem)
+        return Ok(extract_stdlib_doc(input, include_private, &sem)
             .expect("an analyzed stdlib module is bundled"));
     }
 
@@ -530,18 +522,7 @@ async fn load_doc(input: &str, include_private: bool) -> Result<DocModule, CliEx
     .await?;
     let entry = entry_name(path).map_err(CliExit::error)?;
     let sem = analyze(&source, &host, entry, invocations).await?;
-
-    let parsed = wado_compiler::parse(&source)
-        .into_fail_fast()
-        .expect("an analyzed source parses");
-    Ok(extract_doc_with(
-        &parsed.ast,
-        &parsed.trivia,
-        &source,
-        module_name,
-        include_private,
-        &DocScope::of_entry(&sem),
-    ))
+    Ok(extract_doc(&source, module_name, include_private, &sem))
 }
 
 /// Filesystem-safe stem for a module input: stdlib `core:cli` -> `core-cli`,
@@ -636,43 +617,9 @@ mod format_contract_tests {
     use wado_lsp::host::install_dev_stdlib;
     use wado_lsp::test_support::in_memory_host;
 
-    fn stdlib_doc_with(module: &str, include_private: bool) -> DocModule {
-        install_dev_stdlib();
-        block_on(load_doc(module, include_private))
-            .unwrap_or_else(|_| panic!("{module} stdlib doc"))
-    }
-
     fn stdlib_doc(module: &str) -> DocModule {
-        stdlib_doc_with(module, false)
-    }
-
-    fn stdlib_doc_all(module: &str) -> DocModule {
-        stdlib_doc_with(module, true)
-    }
-
-    #[test]
-    fn all_view_includes_private_members() {
-        // `append_bytes` is a non-`pub` inherent helper on CborDeserializer.
-        let default = render_single(
-            &stdlib_doc("core:cbor"),
-            "simple",
-            "core:cbor",
-            OutputFormat::Simple,
-        );
-        let all = render_single(
-            &stdlib_doc_all("core:cbor"),
-            "simple",
-            "core:cbor",
-            OutputFormat::Simple,
-        );
-        assert!(
-            !default.contains("fn append_bytes"),
-            "default doc leaked a private method"
-        );
-        assert!(
-            all.contains("fn append_bytes"),
-            "--all doc must include private methods"
-        );
+        install_dev_stdlib();
+        block_on(load_doc(module, false)).unwrap_or_else(|_| panic!("{module} stdlib doc"))
     }
 
     fn assert_marl_stable(content: &str, label: &str) {
@@ -697,369 +644,24 @@ mod format_contract_tests {
         assert_marl_stable(&out, "simple single");
     }
 
-    fn markdown_of(source: &str) -> String {
-        markdown_importing(source, &[])
-    }
-
-    fn simple_all_of(source: &str) -> String {
-        let doc = page(source, &[], true);
-        render_single(&doc, "simple", "demo.wado", OutputFormat::Simple)
-    }
-
-    fn markdown_importing(source: &str, deps: &[(&str, &str)]) -> String {
-        let doc = page(source, deps, false);
-        render_single(&doc, "markdown", "demo.wado", OutputFormat::Markdown)
-    }
-
-    /// The page of `source`, as `./demo.wado` beside the `(name, source)` files
-    /// of `deps` it imports as `./name`.
-    fn page(source: &str, deps: &[(&str, &str)], include_private: bool) -> DocModule {
-        let paths: Vec<String> = deps.iter().map(|(name, _)| format!("./{name}")).collect();
-        let mut files = vec![("./demo.wado", source)];
-        files.extend(
-            paths
-                .iter()
-                .map(String::as_str)
-                .zip(deps.iter().map(|(_, s)| *s)),
-        );
-        let host = in_memory_host(&files);
-        let sem = block_on(semantics_for_world(
+    fn page(source: &str) -> DocModule {
+        let host = in_memory_host(&[]);
+        let sem = block_on(wado_doc::analyze(
             source,
             &host,
+            || host.has_errors(),
             Some("./demo.wado"),
-            None,
             InvocationIndex::new(),
         ));
-        assert!(
-            !host.has_errors(),
-            "a page's program has no errors: {:?}",
-            host.diagnostics()
-        );
-        let parsed = wado_compiler::parse(source)
-            .into_fail_fast()
-            .expect("parse");
-        extract_doc_with(
-            &parsed.ast,
-            &parsed.trivia,
-            source,
-            "demo",
-            include_private,
-            &DocScope::of_entry(&sem),
-        )
-    }
-
-    /// A newtype lists the impls written for it, as a struct does.
-    #[test]
-    fn a_newtype_lists_its_impls() {
-        let source = "//! Demo.\n\n/// Bytes.\npub type Bytes = List<u8>;\n\n\
-                      impl Bytes {\n    /// The first byte.\n    pub fn head(&self) -> u8 { return self[0]; }\n}\n\n\
-                      pub trait Sized2 with () {\n    fn size(&self) -> i32;\n}\n\n\
-                      impl Sized2 for Bytes {\n    fn size(&self) -> i32 { return self.len(); }\n}\n";
-        let md = markdown_of(source);
-        assert!(md.contains("#### `pub fn head(&self) -> u8`"), "got:\n{md}");
-        assert!(md.contains("#### `impl Sized2 for Bytes`"), "got:\n{md}");
-        let simple = simple_all_of(source);
-        assert!(
-            simple.contains("impl Bytes {\n    pub fn head(&self) -> u8;"),
-            "got:\n{simple}"
-        );
-        assert!(simple.contains("impl Sized2 for Bytes {"), "got:\n{simple}");
-    }
-
-    /// Every kind of type lists the impls written for it, as a struct does.
-    #[test]
-    fn a_variant_an_enum_and_flags_list_their_impls() {
-        let source = "//! Demo.\n\n\
-                      pub variant Shape {\n    Dot,\n    Disc(f64),\n}\n\n\
-                      impl Shape {\n    /// The area.\n    pub fn area(&self) -> f64 { return 0.0; }\n}\n\n\
-                      pub enum Hue {\n    Red,\n}\n\n\
-                      impl Hue {\n    pub const FIRST: Hue = Hue::Red;\n}\n\n\
-                      pub flags Mode {\n    Read,\n}\n\n\
-                      impl Mode {\n    pub fn readable(&self) -> bool { return true; }\n}\n";
-        let md = markdown_of(source);
-        for heading in [
-            "#### `pub fn area(&self) -> f64`",
-            "#### `pub const FIRST: Hue`",
-            "#### `pub fn readable(&self) -> bool`",
-        ] {
-            assert!(md.contains(heading), "missing {heading}:\n{md}");
-        }
-        let simple = simple_all_of(source);
-        for block in ["impl Shape {", "impl Hue {", "impl Mode {"] {
-            assert!(simple.contains(block), "missing {block}:\n{simple}");
-        }
-    }
-
-    /// A resource lists its trait impls and constants beside its operations.
-    #[test]
-    fn a_resource_lists_its_impls() {
-        let source = "//! Demo.\n\npub resource Conn {\n    fn close(&self);\n}\n\n\
-                      impl Conn {\n    pub const LIMIT: i32 = 4;\n}\n\n\
-                      pub trait Named with () {\n    fn label(&self) -> i32;\n}\n\n\
-                      impl Named for Conn {\n    fn label(&self) -> i32 { return 0; }\n}\n";
-        let md = markdown_of(source);
-        for heading in ["#### `pub const LIMIT: i32`", "#### `impl Named for Conn`"] {
-            assert!(md.contains(heading), "missing {heading}:\n{md}");
-        }
-        let simple = simple_all_of(source);
-        assert!(simple.contains("impl Named for Conn {"), "{simple}");
-    }
-
-    /// A resource's operations and its `impl` methods are two keys of its JSON
-    /// object: one key holding both would leave a parser one of them.
-    #[test]
-    fn a_resource_json_keeps_operations_and_methods_apart() {
-        let source = "pub resource Conn {\n    fn close(&self);\n}\n\n\
-                      impl Conn {\n    pub fn open() -> i32 { return 0; }\n}\n";
-        let json = serde_json::to_string(&page(source, &[], false)).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-        let conn = &value["resources"][0];
-        assert_eq!(conn["operations"][0]["name"], "close", "{json}");
-        assert_eq!(conn["methods"][0]["name"], "open", "{json}");
-    }
-
-    /// An associated type is listed as declared: its own parameters and its
-    /// bounds are part of what an impl owes.
-    #[test]
-    fn an_associated_type_keeps_its_parameters_and_bounds() {
-        let out = simple_all_of(
-            "//! Demo.\n\npub trait Elem {}\n\npub trait Len {}\n\npub trait Store {\n    type Buf<E: Elem>: Len;\n    affine type Plain;\n}\n",
-        );
-        assert!(
-            out.contains("    type Buf<E: Elem>: Len;\n    affine type Plain;\n"),
-            "an associated type must be listed as declared:\n{out}"
-        );
-    }
-
-    /// An impl owes each associated type as it owes each method, so the
-    /// reference documents both, `affine` included.
-    #[test]
-    fn a_trait_documents_its_associated_types() {
-        let out = markdown_of(
-            "//! Demo.\n\npub trait Len {}\n\npub trait Store {\n    /// What it holds.\n    affine type Buf<E>: Len;\n}\n",
-        );
-        assert!(
-            out.contains("#### `affine type Buf<E>: Len`\n\nWhat it holds.\n"),
-            "an associated type must be documented:\n{out}"
-        );
-    }
-
-    /// The `export(…)` targets parse ahead of the `fn`, yet the doc comment
-    /// above them is the function's.
-    #[test]
-    fn an_export_mapping_keeps_the_doc_comment_of_its_function() {
-        let out = markdown_of(
-            "//! Demo.\n\nuse { Command } from \"wasi:cli\";\n\n/// The entry.\nexport(Command::run) fn main() {}\n",
-        );
-        assert!(
-            out.contains("### `export(Command::run) fn main()`\n\nThe entry.\n"),
-            "the doc comment must stay on `main`:\n{out}"
-        );
-    }
-
-    /// `--all` documents a struct at every visibility.
-    #[test]
-    fn an_internal_struct_heads_its_impl_block_with_its_own_name() {
-        let out = simple_all_of(
-            "//! Demo.\n\ninternal struct Limit {\n    value: i32,\n}\n\nimpl Limit {\n    pub const MAX: i32 = 99;\n}\n",
-        );
-        assert!(
-            out.contains("impl Limit {"),
-            "an internal struct's impl block must name the struct:\n{out}"
-        );
-    }
-
-    const GAUGE_WITH_A_PRIVATE_TRAIT: &str = "//! Demo.\n\ntrait Hidden {\n    fn hidden(&self) -> i32;\n}\n\npub trait Shown {\n    fn shown(&self) -> i32;\n}\n\npub struct Gauge {\n    value: i32,\n}\n\nimpl Hidden for Gauge {\n    fn hidden(&self) -> i32 {\n        return self.value;\n    }\n}\n\nimpl Shown for Gauge {\n    fn shown(&self) -> i32 {\n        return self.value;\n    }\n}\n";
-
-    /// A reader who cannot name a trait cannot call its methods, so the page
-    /// lists no impl of one.
-    #[test]
-    fn an_impl_of_a_private_trait_is_left_out() {
-        let out = markdown_of(GAUGE_WITH_A_PRIVATE_TRAIT);
-        assert!(
-            out.contains("impl Shown for Gauge"),
-            "an impl of a pub trait must be documented:\n{out}"
-        );
-        assert!(
-            !out.contains("Hidden"),
-            "an impl of a private trait must be left out:\n{out}"
-        );
-    }
-
-    /// The trait and its impl reach the page from different modules, so the
-    /// page follows the `use` to the trait's declaration, under any spelling.
-    #[test]
-    fn an_impl_of_an_imported_internal_trait_is_left_out() {
-        let dep = "internal trait Hidden {\n    fn hidden(&self) -> i32;\n}\n\ninternal use { Hidden as Veiled } from \"./veiled.wado\";\n\npub trait Shown {\n    fn shown(&self) -> i32;\n}\n";
-        let source = "//! Demo.\n\nuse { Hidden, Veiled as Masked, Shown as Visible } from \"./dep.wado\";\nuse dep from \"./dep.wado\";\n\npub struct Gauge {\n    value: i32,\n}\n\npub struct Meter {\n    value: i32,\n}\n\nimpl Hidden for Gauge {\n    fn hidden(&self) -> i32 {\n        return self.value;\n    }\n}\n\nimpl Masked for Gauge {\n    fn hidden(&self) -> i32 {\n        return self.value;\n    }\n}\n\nimpl dep::Hidden for Meter {\n    fn hidden(&self) -> i32 {\n        return self.value;\n    }\n}\n\nimpl Visible for Gauge {\n    fn shown(&self) -> i32 {\n        return self.value;\n    }\n}\n\nimpl dep::Shown for Meter {\n    fn shown(&self) -> i32 {\n        return self.value;\n    }\n}\n";
-        let veiled = "internal trait Hidden {\n    fn hidden(&self) -> i32;\n}\n";
-        let out = markdown_importing(source, &[("dep.wado", dep), ("veiled.wado", veiled)]);
-        assert!(
-            out.contains("impl Visible for Gauge") && out.contains("impl dep::Shown for Meter"),
-            "an impl of an imported pub trait must be documented:\n{out}"
-        );
-        for hidden in ["Hidden", "Masked"] {
-            assert!(
-                !out.contains(hidden),
-                "an impl of an internal trait must be left out:\n{out}"
-            );
-        }
-    }
-
-    #[test]
-    fn all_view_includes_an_impl_of_a_private_trait() {
-        let out = simple_all_of(GAUGE_WITH_A_PRIVATE_TRAIT);
-        assert!(
-            out.contains("impl Hidden for Gauge"),
-            "--all documents every visibility:\n{out}"
-        );
-    }
-
-    /// A `pub const` is part of the type's API wherever it is declared.
-    #[test]
-    fn a_struct_documents_its_associated_constants() {
-        let out = markdown_of(
-            "//! Demo.\n\npub struct Limit {\n    value: i32,\n}\n\nimpl Limit {\n    pub const MAX: i32 = 99;\n\n    pub fn get(&self) -> i32 {\n        return self.value;\n    }\n}\n",
-        );
-        assert!(
-            out.contains("pub const MAX: i32"),
-            "a struct's associated constant must be documented:\n{out}"
-        );
-    }
-
-    /// A caller owes the contract, so the reference shows it.
-    #[test]
-    fn a_function_documents_its_contract() {
-        let out = markdown_of(
-            "//! Demo.\n\npub fn half(n: i32) -> i32\n    contract n % 2 == 0, \"n must be even\"\n{\n    return n / 2;\n}\n",
-        );
-        assert!(
-            out.contains("`contract n % 2 == 0, \"n must be even\"`"),
-            "a function's contract must be documented:\n{out}"
-        );
-    }
-
-    /// A trait method's clauses live in a hidden holder, not on the method.
-    #[test]
-    fn a_trait_method_documents_its_contract() {
-        let out = markdown_of(
-            "//! Demo.\n\npub trait Pick with () {\n    fn size(&self) -> i32;\n\n    fn pick(&self, i: i32) -> i32\n        contract 0 <= i < self.size();\n}\n",
-        );
-        assert!(
-            out.contains("`contract 0 <= i < self.size()`"),
-            "a trait method's contract must be documented:\n{out}"
-        );
-    }
-
-    /// A trait's clauses bind every impl of it, wherever the trait is declared.
-    #[test]
-    fn an_impl_method_documents_its_trait_methods_contract() {
-        let dep = "pub trait Pick with () {\n    fn pick(&self, i: i32) -> i32\n        contract i >= 0;\n}\n";
-        let source = "//! Demo.\n\nuse { Pick } from \"./dep.wado\";\nuse dep from \"./dep.wado\";\n\npub struct Deck {\n    top: i32,\n}\n\npub struct Hand {\n    top: i32,\n}\n\nimpl Pick for Deck {\n    fn pick(&self, i: i32) -> i32 {\n        return self.top + i;\n    }\n}\n\nimpl dep::Pick for Hand {\n    fn pick(&self, i: i32) -> i32 {\n        return self.top + i;\n    }\n}\n";
-        let out = markdown_importing(source, &[("dep.wado", dep)]);
-        assert_eq!(
-            out.matches("`contract i >= 0`").count(),
-            2,
-            "an impl's method must document its trait method's contract:\n{out}"
-        );
-    }
-
-    /// The trait's clause reads the impl's parameter names, so it names what
-    /// the signature beside it declares.
-    #[test]
-    fn an_impl_method_reads_its_trait_methods_contract_under_its_own_names() {
-        let source = "//! Demo.\n\npub trait Pick with () {\n    fn pick(&self, i: i32) -> i32\n        contract i >= 0;\n}\n\npub struct Deck {\n    top: i32,\n}\n\nimpl Pick for Deck {\n    fn pick(&self, j: i32) -> i32 {\n        let i = j;\n        return self.top + i;\n    }\n}\n";
-        let out = markdown_of(source);
-        assert!(
-            out.contains("`contract i >= 0`") && out.contains("`contract j >= 0`"),
-            "the trait reads its own name, the impl its own:\n{out}"
-        );
-    }
-
-    #[test]
-    fn a_type_parameter_renders_its_default() {
-        let out = markdown_of(
-            "//! Demo.\n\npub trait Combine<Rhs = Self> {\n    fn combine(&self, rhs: &Rhs) -> i32;\n}\n",
-        );
-        assert!(
-            out.contains("trait Combine<Rhs = Self>"),
-            "the default is what makes the argument optional:\n{out}"
-        );
-    }
-
-    #[test]
-    fn single_synopsis_renders_a_section() {
-        let out = markdown_of(
-            "//! Demo.\n\n#[synopsis]\ntest {\n    let x = 1;\n    assert x == 1;\n}\n",
-        );
-        assert!(out.contains("## Synopsis"), "missing heading:\n{out}");
-        assert!(
-            out.contains("```wado\nlet x = 1;\nassert x == 1;\n```"),
-            "body not dedented verbatim:\n{out}"
-        );
-    }
-
-    #[test]
-    fn multiple_synopses_render_in_source_order() {
-        let out = markdown_of(
-            "#[synopsis]\ntest {\n    let a = 1;\n}\n\n#[synopsis]\ntest {\n    let b = 2;\n}\n",
-        );
-        assert_eq!(
-            out.matches("## Synopsis").count(),
-            1,
-            "one heading expected:\n{out}"
-        );
-        let a = out.find("let a = 1;").expect("first body");
-        let b = out.find("let b = 2;").expect("second body");
-        assert!(a < b, "synopses must render in source order:\n{out}");
-    }
-
-    #[test]
-    fn synopsis_with_expect_trap_and_todo_still_renders() {
-        let out = markdown_of(
-            "#[synopsis]\n#[expect_trap]\ntest {\n    panic(\"boom\");\n}\n\n#[synopsis]\n#[TODO]\ntest {\n    let y = 3;\n}\n",
-        );
-        assert!(
-            out.contains("panic(\"boom\");"),
-            "expect_trap synopsis missing:\n{out}"
-        );
-        assert!(out.contains("let y = 3;"), "TODO synopsis missing:\n{out}");
-    }
-
-    #[test]
-    fn ordinary_test_produces_no_synopsis_section() {
-        let out = markdown_of("test {\n    let x = 1;\n}\n");
-        assert!(
-            !out.contains("## Synopsis"),
-            "plain test must not emit Synopsis:\n{out}"
-        );
+        let sem = sem.unwrap_or_else(|| panic!("{:?}", host.diagnostics()));
+        extract_doc(source, "demo", false, &sem)
     }
 
     #[test]
     fn synopsis_output_is_marl_stable() {
-        let out = markdown_of(
-            "//! Demo.\n\n#[synopsis]\ntest {\n    let x = 1;\n    assert x == 1;\n}\n",
-        );
+        let doc = page("//! Demo.\n\n#[synopsis]\ntest {\n    let x = 1;\n    assert x == 1;\n}\n");
+        let out = render_single(&doc, "markdown", "demo.wado", OutputFormat::Markdown);
         assert_marl_stable(&out, "markdown synopsis");
-    }
-
-    #[test]
-    fn doc_text_keeps_every_bullet_list() {
-        for marker in ["-", "*", "+"] {
-            let out = markdown_of(&format!(
-                "//! Notes:\n//! {marker} first\n//!   continued\n//!   {marker} nested\n"
-            ));
-            assert!(
-                out.contains("Notes:\n\n- first\n  continued\n  - nested\n"),
-                "{marker}: {out}"
-            );
-        }
-    }
-
-    #[test]
-    fn doc_text_keeps_a_lone_asterisk() {
-        let out = markdown_of("//! Scales a * b.\n");
-        assert!(out.contains("Scales a * b."), "{out}");
     }
 
     #[test]
@@ -1109,7 +711,7 @@ mod format_contract_tests {
 
     #[test]
     fn a_variant_case_hit_shows_its_payload() {
-        let doc = page("pub variant Shape {\n    Disc(f64),\n}\n", &[], false);
+        let doc = page("pub variant Shape {\n    Disc(f64),\n}\n");
         let out = search_docs(&[("demo.wado".to_string(), doc)], "disc").unwrap();
         assert_eq!(out, "demo.wado  Shape::Disc\n    Disc(f64)\n");
     }
@@ -1167,631 +769,12 @@ fn render_auto_generated_header(
     out.push('\n');
 }
 
-fn h(level: usize) -> &'static str {
-    match level {
-        1 => "#",
-        2 => "##",
-        3 => "###",
-        4 => "####",
-        5 => "#####",
-        _ => "######",
-    }
-}
-
-fn render_markdown(doc: &DocModule, h_offset: usize) -> String {
-    let h1 = h(1 + h_offset);
-    let h2 = h(2 + h_offset);
-    let h3 = h(3 + h_offset);
-    let h4 = h(4 + h_offset);
-
-    let mut out = format!("{h1} {}\n", doc.name);
-
-    if let Some(ref module_doc) = doc.doc {
-        out.push('\n');
-        render_md_doc(&mut out, module_doc);
-    }
-
-    render_md_synopsis_section(&mut out, doc, h2);
-    render_md_globals_section(&mut out, doc, h2, h3);
-    render_md_functions_section(&mut out, doc, h2, h3);
-    render_md_traits_section(&mut out, doc, h2, h3, h4);
-    render_md_effects_section(&mut out, doc, h2, h3, h4);
-    render_md_resources_section(&mut out, doc, h2, h3, h4);
-    render_md_types_section(&mut out, doc, h2, h3);
-    render_md_primitive_types_section(&mut out, doc, h2, h3, h4);
-    render_md_structs_section(&mut out, doc, h2, h3, h4);
-    render_md_variants_section(&mut out, doc, h2, h3, h4);
-    render_md_enums_section(&mut out, doc, h2, h3, h4);
-    render_md_flags_section(&mut out, doc, h2, h3, h4);
-
-    out
-}
-
-fn render_md_synopsis_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.synopsis.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Synopsis").unwrap();
-    for body in &doc.synopsis {
-        writeln!(out, "\n```wado\n{body}\n```").unwrap();
-    }
-}
-
-fn render_md_types_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str) {
-    if doc.types.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Types").unwrap();
-    let h4 = h(heading_level(h3) + 1);
-    for t in &doc.types {
-        writeln!(out, "\n{h3} `{}`", t.signature).unwrap();
-        if let Some(ref d) = t.doc {
-            out.push('\n');
-            render_md_doc(out, d);
-        }
-        render_md_impl_members(out, &t.impls, h4);
-    }
-}
-
-/// The constants, methods and trait impls a type's `impl` blocks declare.
-fn render_md_impl_members(out: &mut String, impls: &DocImplMembers, h4: &str) {
-    for m in impls.inherent() {
-        render_md_function(out, m, h4);
-    }
-    for ti in &impls.trait_impls {
-        writeln!(out, "\n{h4} `{}`", ti.signature).unwrap();
-        let h5 = h(heading_level(h4) + 1);
-        for m in &ti.methods {
-            render_md_function(out, m, h5);
-        }
-    }
-}
-
-fn render_md_globals_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str) {
-    if doc.globals.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Globals").unwrap();
-    for g in &doc.globals {
-        writeln!(out, "\n{h3} `{}`", g.signature).unwrap();
-        if let Some(ref d) = g.doc {
-            out.push('\n');
-            render_md_doc(out, d);
-        }
-    }
-}
-
-fn render_md_flags_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str, h4: &str) {
-    if doc.flags.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Flags").unwrap();
-    for f in &doc.flags {
-        render_md_flags(out, f, h3, h4);
-    }
-}
-
-fn render_md_enums_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str, h4: &str) {
-    if doc.enums.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Enums").unwrap();
-    for e in &doc.enums {
-        render_md_enum(out, e, h3, h4);
-    }
-}
-
-fn render_md_effects_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str, h4: &str) {
-    if doc.effects.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Effects").unwrap();
-    for e in &doc.effects {
-        render_md_effect(out, e, h3, h4);
-    }
-}
-
-fn render_md_resources_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str, h4: &str) {
-    if doc.resources.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Resources").unwrap();
-    for r in &doc.resources {
-        render_md_resource(out, r, h3, h4);
-    }
-}
-
-fn render_md_traits_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str, h4: &str) {
-    if doc.traits.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Traits").unwrap();
-    for t in &doc.traits {
-        render_md_trait(out, t, h3, h4);
-    }
-}
-
-fn render_md_structs_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str, h4: &str) {
-    if doc.structs.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Structs").unwrap();
-    for s in &doc.structs {
-        render_md_struct(out, s, h3, h4);
-    }
-}
-
-fn render_md_primitive_types_section(
-    out: &mut String,
-    doc: &DocModule,
-    h2: &str,
-    h3: &str,
-    h4: &str,
-) {
-    if doc.primitive_types.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Primitive Types").unwrap();
-    for p in &doc.primitive_types {
-        render_md_primitive_impl(out, p, h3, h4);
-    }
-}
-
-fn render_md_primitive_impl(out: &mut String, p: &DocPrimitiveType, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", p.name).unwrap();
-    if let Some(ref d) = p.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    render_md_impl_members(out, &p.impls, h4);
-}
-
-fn render_md_variants_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str, h4: &str) {
-    if doc.variants.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Variants").unwrap();
-    for v in &doc.variants {
-        render_md_variant(out, v, h3, h4);
-    }
-}
-
-fn render_md_functions_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str) {
-    if doc.functions.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Functions").unwrap();
-    for f in &doc.functions {
-        render_md_function(out, f, h3);
-    }
-}
-
-fn render_md_trait(out: &mut String, t: &DocTrait, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", t.signature).unwrap();
-    if let Some(ref d) = t.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    for assoc in &t.associated_types {
-        render_md_entity(out, &assoc.signature, assoc.doc.as_deref(), h4);
-    }
-    for m in &t.methods {
-        render_md_function(out, m, h4);
-    }
-}
-
-fn render_md_struct(out: &mut String, s: &DocStruct, h3: &str, h4: &str) {
-    let name = sig_name_part(&s.signature);
-    writeln!(out, "\n{h3} `{name}`").unwrap();
-    if let Some(ref d) = s.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    if s.fields.is_empty() && s.has_private_fields {
-        writeln!(out, "\n_Fields are private._").unwrap();
-    }
-    for f in &s.fields {
-        render_md_entity(out, &format!("{}: {}", f.name, f.ty), f.doc.as_deref(), h4);
-    }
-    render_md_impl_members(out, &s.impls, h4);
-}
-
-fn render_md_enum(out: &mut String, e: &DocEnum, h3: &str, h4: &str) {
-    let name = sig_name_part(&e.signature);
-    writeln!(out, "\n{h3} `{name}`").unwrap();
-    if let Some(ref d) = e.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    for case in &e.cases {
-        render_md_entity(out, &case.name, case.doc.as_deref(), h4);
-    }
-    render_md_impl_members(out, &e.impls, h4);
-}
-
-fn render_md_variant(out: &mut String, v: &DocVariant, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", v.signature).unwrap();
-    if let Some(ref d) = v.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    for case in &v.cases {
-        render_md_entity(out, &case.signature, case.doc.as_deref(), h4);
-    }
-    render_md_impl_members(out, &v.impls, h4);
-}
-
-fn render_md_flags(out: &mut String, f: &DocFlags, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", f.signature).unwrap();
-    if let Some(ref d) = f.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    for member in &f.members {
-        render_md_entity(out, &member.name, member.doc.as_deref(), h4);
-    }
-    render_md_impl_members(out, &f.impls, h4);
-}
-
-fn render_md_effect(out: &mut String, e: &DocEffect, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", e.signature).unwrap();
-    if let Some(ref d) = e.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    for m in &e.methods {
-        render_md_function(out, m, h4);
-    }
-}
-
-fn render_md_resource(out: &mut String, r: &DocResource, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", r.signature).unwrap();
-    if let Some(ref d) = r.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-    for m in &r.operations {
-        render_md_function(out, m, h4);
-    }
-    render_md_impl_members(out, &r.impls, h4);
-}
-
-fn render_md_entity(out: &mut String, sig: &str, doc: Option<&str>, h: &str) {
-    render_md_member(out, sig, &[], &[], doc, h);
-}
-
-fn render_md_function(out: &mut String, f: &DocFunction, h: &str) {
-    render_md_member(
-        out,
-        &f.signature,
-        &f.attrs,
-        &f.contracts,
-        f.doc.as_deref(),
-        h,
-    );
-}
-
-/// `text` as a code span. Text holding a backtick would close a plain span
-/// early, so the delimiter outruns the longest run inside and pads the ends.
-fn code_span(text: &str) -> String {
-    let mut longest = 0;
-    let mut run = 0;
-    for c in text.chars() {
-        run = if c == '`' { run + 1 } else { 0 };
-        longest = longest.max(run);
-    }
-    let fence = "`".repeat(longest + 1);
-    let pad = if text.starts_with('`') || text.ends_with('`') {
-        " "
-    } else {
-        ""
-    };
-    format!("{fence}{pad}{text}{pad}{fence}")
-}
-
-/// A member's heading, the attributes its declaration carries, its `contract`
-/// clauses, and its doc. The heading is one line, so the attributes go on a
-/// line of their own under it, and the clauses in a list, one item each.
-fn render_md_member(
-    out: &mut String,
-    sig: &str,
-    attrs: &[String],
-    contracts: &[String],
-    doc: Option<&str>,
-    h: &str,
-) {
-    writeln!(out, "\n{h} {}", code_span(sig)).unwrap();
-    if !attrs.is_empty() {
-        let rendered: Vec<String> = attrs.iter().map(|a| code_span(a)).collect();
-        writeln!(out, "\n{}", rendered.join(" ")).unwrap();
-    }
-    if !contracts.is_empty() {
-        out.push('\n');
-        for clause in contracts {
-            writeln!(out, "- {}", code_span(clause)).unwrap();
-        }
-    }
-    if let Some(d) = doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
-}
-
-fn heading_level(h: &str) -> usize {
-    h.chars().take_while(|&c| c == '#').count()
-}
-
-fn sig_name_part(sig: &str) -> &str {
-    sig.find(" { ").map_or(sig, |i| &sig[..i])
-}
-
-fn render_md_doc(out: &mut String, doc: &str) {
-    out.push_str(doc);
-    out.push('\n');
-}
-
-fn render_simple(doc: &DocModule, h_offset: usize) -> String {
-    let h1 = h(1 + h_offset);
-    let h2 = h(2 + h_offset);
-
-    let mut out = format!("{h1} {}\n", doc.name);
-
-    if let Some(ref module_doc) = doc.doc {
-        out.push('\n');
-        out.push_str(module_doc);
-        out.push('\n');
-    }
-
-    render_md_synopsis_section(&mut out, doc, h2);
-    render_simple_globals_section(&mut out, doc, h2);
-    render_simple_functions_section(&mut out, doc, h2);
-    render_simple_traits_section(&mut out, doc, h2);
-    render_simple_effects_section(&mut out, doc, h2);
-    render_simple_resources_section(&mut out, doc, h2);
-    render_simple_types_section(&mut out, doc, h2);
-    render_simple_primitive_types_section(&mut out, doc, h2);
-    render_simple_structs_section(&mut out, doc, h2);
-    render_simple_variants_section(&mut out, doc, h2);
-    render_simple_enums_section(&mut out, doc, h2);
-    render_simple_flags_section(&mut out, doc, h2);
-
-    out
-}
-
-fn render_simple_types_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.types.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Types\n\n```wado").unwrap();
-    for t in &doc.types {
-        writeln!(out, "{};", t.signature).unwrap();
-        render_simple_impls(out, &t.name, &t.impls);
-    }
-    out.push_str("```\n");
-}
-
-/// A type's `impl` blocks: the inherent one, where it declares anything, then
-/// each trait impl.
-fn render_simple_impls(out: &mut String, name: &str, impls: &DocImplMembers) {
-    if impls.inherent().next().is_some() {
-        out.push('\n');
-        render_simple_impl_block(out, &format!("impl {name}"), impls.inherent());
-    }
-    render_simple_trait_impls(out, &impls.trait_impls);
-}
-
-fn render_simple_trait_impls(out: &mut String, trait_impls: &[DocTraitImpl]) {
-    for ti in trait_impls {
-        out.push('\n');
-        render_simple_impl_block(out, &ti.signature, &ti.methods);
-    }
-}
-
-fn render_simple_impl_block<'a>(
-    out: &mut String,
-    head: &str,
-    members: impl IntoIterator<Item = &'a DocFunction>,
-) {
-    writeln!(out, "{head} {{").unwrap();
-    for m in members {
-        write_simple_decl(out, m, "    ");
-    }
-    out.push_str("}\n");
-}
-
-fn render_simple_globals_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.globals.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Globals\n\n```wado").unwrap();
-    for g in &doc.globals {
-        writeln!(out, "{};", g.signature).unwrap();
-    }
-    out.push_str("```\n");
-}
-
-fn render_simple_flags_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.flags.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Flags").unwrap();
-    for f in &doc.flags {
-        writeln!(out, "\n```wado\n{} {{", f.signature).unwrap();
-        for member in &f.members {
-            writeln!(out, "    {},", member.name).unwrap();
-        }
-        out.push_str("}\n");
-        render_simple_impls(out, &f.name, &f.impls);
-        out.push_str("```\n");
-    }
-}
-
-fn render_simple_enums_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.enums.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Enums").unwrap();
-    for e in &doc.enums {
-        writeln!(out, "\n```wado\n{} {{", sig_name_part(&e.signature)).unwrap();
-        for case in &e.cases {
-            writeln!(out, "    {},", case.name).unwrap();
-        }
-        out.push_str("}\n");
-        render_simple_impls(out, &e.name, &e.impls);
-        out.push_str("```\n");
-    }
-}
-
-fn render_simple_effects_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.effects.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Effects").unwrap();
-    for e in &doc.effects {
-        writeln!(out, "\n```wado\n{} {{", e.signature).unwrap();
-        for m in &e.methods {
-            write_simple_decl(out, m, "    ");
-        }
-        out.push_str("}\n```\n");
-    }
-}
-
-fn render_simple_resources_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.resources.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Resources").unwrap();
-    for r in &doc.resources {
-        out.push_str("\n```wado\n");
-        if r.operations.is_empty() {
-            writeln!(out, "{};", r.signature).unwrap();
-        } else {
-            writeln!(out, "{} {{", r.signature).unwrap();
-            for m in &r.operations {
-                write_simple_decl(out, m, "    ");
-            }
-            out.push_str("}\n");
-        }
-        render_simple_impls(out, &r.name, &r.impls);
-        out.push_str("```\n");
-    }
-}
-
-fn render_simple_traits_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.traits.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Traits\n\n```wado").unwrap();
-    for (i, t) in doc.traits.iter().enumerate() {
-        if i > 0 {
-            out.push('\n');
-        }
-        writeln!(out, "{} {{", t.signature).unwrap();
-        for assoc in &t.associated_types {
-            writeln!(out, "    {};", assoc.signature).unwrap();
-        }
-        for m in &t.methods {
-            write_simple_decl(out, m, "    ");
-        }
-        out.push_str("}\n");
-    }
-    out.push_str("```\n");
-}
-
-fn render_simple_structs_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.structs.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Structs").unwrap();
-    for s in &doc.structs {
-        out.push_str("\n```wado\n");
-        render_simple_struct(out, s);
-        render_simple_impls(out, &s.name, &s.impls);
-        out.push_str("```\n");
-    }
-}
-
-fn render_simple_primitive_types_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.primitive_types.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Primitive Types").unwrap();
-    for p in &doc.primitive_types {
-        out.push_str("\n```wado\n");
-        render_simple_impl_block(out, &format!("impl {}", p.name), p.impls.inherent());
-        render_simple_trait_impls(out, &p.impls.trait_impls);
-        out.push_str("```\n");
-    }
-}
-
-fn render_simple_variants_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.variants.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Variants").unwrap();
-    for v in &doc.variants {
-        writeln!(out, "\n```wado\n{} {{", v.signature).unwrap();
-        for case in &v.cases {
-            writeln!(out, "    {},", case.signature).unwrap();
-        }
-        out.push_str("}\n");
-        render_simple_impls(out, &v.name, &v.impls);
-        out.push_str("```\n");
-    }
-}
-
-fn render_simple_functions_section(out: &mut String, doc: &DocModule, h2: &str) {
-    if doc.functions.is_empty() {
-        return;
-    }
-    writeln!(out, "\n{h2} Functions\n\n```wado").unwrap();
-    for f in &doc.functions {
-        write_simple_decl(out, f, "");
-    }
-    out.push_str("```\n");
-}
-
-/// A function declaration as source: its signature, then each `contract`
-/// clause on a line of its own, as the formatter writes them.
-fn write_simple_decl(out: &mut String, f: &DocFunction, indent: &str) {
-    write!(out, "{indent}{}", f.signature).unwrap();
-    for clause in &f.contracts {
-        write!(out, "\n{indent}    {clause}").unwrap();
-    }
-    out.push_str(";\n");
-}
-
-/// Render a struct in simple format with fields on separate lines.
-fn render_simple_struct(out: &mut String, s: &DocStruct) {
-    // Extract the prefix: "pub struct Name<T>" (everything before " { ")
-    let prefix = s
-        .signature
-        .find(" { ")
-        .map_or(s.signature.as_str(), |i| &s.signature[..i]);
-
-    if s.fields.is_empty() && !s.has_private_fields {
-        // No fields at all: `pub struct Foo {}`
-        writeln!(out, "{prefix} {{}}").unwrap();
-    } else {
-        writeln!(out, "{prefix} {{").unwrap();
-        for f in &s.fields {
-            writeln!(out, "    {}: {},", f.name, f.ty).unwrap();
-        }
-        if s.has_private_fields {
-            out.push_str("    ..\n");
-        }
-        out.push_str("}\n");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn render(input: &str) -> String {
-        let mut out = String::new();
-        render_md_doc(&mut out, input);
-        format_markdown(&out)
+        format_markdown(&format!("{input}\n"))
     }
 
     /// `{module}` fills a filename, so the stem must be one path component.
