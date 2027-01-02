@@ -391,8 +391,8 @@ Work no roadmap item holds yet. It is unordered.
   embedding graph, each refusal naming the operator it stops at.
 - A `Scan` runs fast on WebGPU. The host works out each step's commands anew, so
   a prompt through a recurrent layer takes time on the host for every token.
-  Qwen 3.5 (0.8B) takes 1.1 s over a prompt of 256 tokens on an RTX 4060 Ti, and
-  10.6 ms over a token after it. Finished when that prompt takes 0.3 s.
+  Finished when Qwen 3.5 (0.8B) takes at most 30 times as long over a prompt of
+  256 tokens as over a token after it.
 - A table stays where it is stored. A weight that only a `Gather` reads,
   as an embedding is, is prepared as a table whose storage the backend
   chooses, and a pass reads only the rows it gathers. Finished when Gemma 4

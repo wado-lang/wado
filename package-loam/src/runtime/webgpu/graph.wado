@@ -745,12 +745,12 @@ impl Graph for WebGpuBackend {
         return hosted(self.cpu.gather(&self.on_cpu(&data), &CpuTensor::Value(index), &dims));
     }
 
-    /// A copy of the operand, then each update window copied over it, cut to
-    /// the operand where it reaches past it. One that writes whole slices along
-    /// the first axis gathers each slice from the operand's and the updates',
-    /// so it takes one dispatch rather than one for each slice. An operand
-    /// nothing reads further is written in place of a copy. One that folds runs
-    /// on the host.
+    /// A copy of the operand, or the operand itself where nothing reads it
+    /// further, then each update window copied over it, cut to the operand
+    /// where it reaches past it. One that writes several whole slices along the
+    /// first axis gathers each slice from the operand's and the updates', so it
+    /// takes one dispatch rather than one for each slice. One that folds runs on
+    /// the host.
     fn scatter<E: Element, D, I, U>(
         &mut self,
         base: &Placed<E, D>,
@@ -765,15 +765,8 @@ impl Graph for WebGpuBackend {
                 self.cpu.scatter(&self.on_cpu(&base), &CpuTensor::Value(index), &self.on_cpu(&updates), fold, &dims),
             );
         }
-        if let Device(d) = &base && self.taken_spent(&d) {
-            let update = self.device_view(&updates);
-            for let [from, to] of scatter_windows(&d, &update, &index, &dims) {
-                self.copy(&from, &to);
-            }
-            return base;
-        }
         let extents = self.extents_of(&base);
-        if let Some(sources) = slice_sources(extents[0], &index, &dims) {
+        if index.data.len() > 1 && let Some(sources) = slice_sources(extents[0], &index, &dims) {
             let slice = extents[1..<extents.len()].to_list();
             let mut listed = slice;
             listed.insert(0, index.data.len());
@@ -795,8 +788,13 @@ impl Graph for WebGpuBackend {
         }
         let source = self.device_view(&base);
         let update = self.device_view(&updates);
-        let out = self.new_tensor(source.extents, E::kind() matches { _::F16 });
-        self.copy(&source, &out);
+        let out = if self.taken_spent(&source) {
+            source;
+        } else {
+            let copied = self.new_tensor(source.extents, E::kind() matches { _::F16 });
+            self.copy(&source, &copied);
+            copied;
+        };
         for let [from, to] of scatter_windows(&out, &update, &index, &dims) {
             self.copy(&from, &to);
         }

@@ -972,6 +972,47 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         &cpu.upload(&square),
     ))}`);
 
+    // Each run writes 32 rows, in no more dispatches than one row takes.
+    let of_rows = Tensor::<f32, [cases::A, cases::B]> {
+        data: noise(80, 3, 1.0),
+        extents: [40, 2],
+    };
+    let row_ids = Tensor::<i64, [cases::C]> {
+        data: (0..<32).into_iter().map(|i| i as i64).collect(),
+        extents: [32],
+    };
+    let new_rows = Tensor::<f32, [cases::C, cases::B]> {
+        data: noise(64, 4, 1.0),
+        extents: [32, 2],
+    };
+    let writing = cases::compiled_from(&mut gpu, |r| {
+        let rfour = r.parameter::<i64, []>([]);
+        let rx = r.parameter::<f32, [cases::A, cases::B]>(of_rows.extents);
+        let rids = r.parameter::<i64, [cases::C]>(row_ids.extents);
+        let rnew = r.parameter::<f32, [cases::C, cases::B]>(new_rows.extents);
+        return r.finished([cases::repeating_rows(&mut r, &rfour, &rx, &rids, &rnew).id]);
+    }, &[], &[]);
+    let four = Tensor::<i64, []> {
+        data: [4],
+        extents: [],
+    };
+    let before_rows = gpu.dispatches();
+    let rewritten = gpu.executed(&writing, &[
+        Any::I64(gpu.relabeled::<i64, [], Untyped>(&gpu.upload(&four))),
+        Any::F32(gpu.relabeled::<f32, [cases::A, cases::B], Untyped>(&gpu.upload(&of_rows))),
+        Any::I64(gpu.relabeled::<i64, [cases::C], Untyped>(&gpu.upload(&row_ids))),
+        Any::F32(gpu.relabeled::<f32, [cases::C, cases::B], Untyped>(&gpu.upload(&new_rows))),
+    ], &[]);
+    println(`repeated rows by the row ${if gpu.dispatches() - before_rows >= 32 { 1.0 } else { 0.0 }}`);
+    let rows_written = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &rewritten[0]);
+    println(`repeated rows ${apart(&mut gpu, &rows_written, &cases::repeating_rows(
+        &mut cpu,
+        &cpu.upload(&four),
+        &cpu.upload(&of_rows),
+        &cpu.upload(&row_ids),
+        &cpu.upload(&new_rows),
+    ))}`);
+
     let [runs, query, key, value, looped_past] = cases::repeating_attention_inputs(3);
     let attending = cases::compiled_from(&mut gpu, |r| {
         let rruns = r.parameter::<i64, []>(runs.extents);

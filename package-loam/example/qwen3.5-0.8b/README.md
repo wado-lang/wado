@@ -16,8 +16,7 @@ the tokens onnxruntime picks. A pass picks its token on the device and reads
 back that token alone.
 
 `-f no-contract-checks` drops the checks the default `-O1` makes of each load a
-product does. `-O2` takes four minutes to compile and runs 1.07 times as fast on
-WebGPU.
+product does. `-O2` takes minutes to compile and runs little faster on WebGPU.
 
 On an AMD Ryzen 7 5700X with an NVIDIA RTX 4060 Ti over Vulkan, both pick
 onnxruntime's tokens. Each figure is a first run, which compiles the programs as

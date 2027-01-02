@@ -1173,6 +1173,35 @@ pub fn repeating_view<affine G: Graph>(
     return typed::<G, f32, [A, A]>(&g, &last[0]);
 }
 
+/// A loop of `count` runs, each writing `updates` over the rows `ids` names of
+/// the value it carries.
+pub fn repeating_rows<affine G: Graph>(
+    g: &mut G,
+    count: &G::Tensor<i64, []>,
+    x: &G::Tensor<f32, [A, B]>,
+    ids: &G::Tensor<i64, [C]>,
+    updates: &G::Tensor<f32, [C, B]>,
+) -> G::Tensor<f32, [A, B]> with _ {
+    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [A, B], Untyped>(&x))];
+    let last = g.repeated(&count, &start, &mut |g, _, state| {
+        let held = typed::<G, f32, [A, B]>(&g, &state[0]);
+        let written = g.scatter(
+            &held,
+            &ids,
+            &updates,
+            null,
+            &ScatterDims {
+                update_window_dims: [1],
+                inserted_window_dims: [0],
+                scatter_dims_to_operand_dims: [0],
+                index_vector_dim: 1,
+            },
+        );
+        return [Any::F32(g.relabeled::<f32, [A, B], Untyped>(&written))];
+    });
+    return typed::<G, f32, [A, B]>(&g, &last[0]);
+}
+
 /// A loop of `count` runs, each writing tens over the row of its value it
 /// counts and carrying the sum everywhere, so what the next one writes over is
 /// one element stretched.
