@@ -13,7 +13,7 @@ use super::sem::{ModuleBindings, TypeAnnotations};
 use crate::ast::{self, AstId, Block, Expr, IdCollector};
 use crate::defs::DefTable;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::tir::{FunctionRef, TypeId};
+use crate::tir::TypeId;
 
 /// Source an item's node holds.
 #[derive(Clone, Copy)]
@@ -76,7 +76,7 @@ impl ReadCache {
         for id in &collector.ids {
             names.extend(bindings.references.get(id));
             names.extend(callees.get(id).into_iter().flatten());
-            types_at(&types.body, *id, &mut found);
+            types.body.add_types_at(*id, &mut found);
         }
         if !types.tuple_overlays.is_empty() {
             let overlays: Vec<&BodyFacts> = (collector.ids.iter())
@@ -86,7 +86,7 @@ impl ReadCache {
                 .collect();
             for facts in overlays {
                 for id in &collector.ids {
-                    types_at(facts, *id, &mut found);
+                    facts.add_types_at(*id, &mut found);
                 }
             }
         }
@@ -116,75 +116,4 @@ fn callees_of(defs: &DefTable, types: &TypeAnnotations) -> Callees {
             .extend(defs.members(impl_def).iter().map(|&m| defs.ast_id(m)));
     }
     callees
-}
-
-/// The types `facts` records at the node `id`.
-fn types_at(facts: &BodyFacts, id: AstId, found: &mut Vec<TypeId>) {
-    fn callee(func: &FunctionRef, found: &mut Vec<TypeId>) {
-        if let Some(info) = &func.monomorph_info {
-            found.extend(&info.impl_type_args);
-            found.extend(&info.method_type_args);
-        }
-    }
-    found.extend(facts.expression_types.get(&id));
-    found.extend(facts.local_types.get(&id));
-    found.extend(facts.widenings.get(&id));
-    found.extend(facts.let_annotated_types.get(&id));
-    found.extend(facts.pattern_ascriptions.get(&id));
-    found.extend(facts.tagged_templates.get(&id));
-    found.extend(facts.coercions.get(&id).map(|choice| choice.target_type));
-    found.extend(facts.call_param_types.get(&id).into_iter().flatten());
-    if let Some(conversion) = facts.list_view_conversions.get(&id) {
-        found.extend([conversion.view, conversion.answering]);
-    }
-    if let Some(instance) = facts.generic_instantiations.get(&id) {
-        found.extend(&instance.type_args);
-        found.push(instance.instance_type);
-    }
-    if let Some(dispatch) = facts.method_dispatch.get(&id) {
-        callee(&dispatch.function_ref, found);
-        found.extend(&dispatch.method_type_args);
-        found.extend(&dispatch.param_types);
-        found.push(dispatch.return_type);
-    }
-    if let Some(dispatch) = facts.static_method_dispatch.get(&id) {
-        callee(&dispatch.function_ref, found);
-        found.extend(dispatch.reflects);
-        found.extend(&dispatch.type_args);
-    }
-    let operators = [
-        &facts.operator_dispatch,
-        &facts.index_assign_dispatch,
-        &facts.index_swap_dispatch,
-    ];
-    for dispatch in operators.into_iter().filter_map(|map| map.get(&id)) {
-        callee(&dispatch.function_ref, found);
-        found.push(dispatch.return_type);
-    }
-    if let Some(walk) = facts.for_of_iterator.get(&id) {
-        found.extend([walk.item_type, walk.iter_type]);
-    }
-    if let Some(walk) = facts.for_of_index_walks.get(&id) {
-        found.push(walk.item_type);
-    }
-    if let Some(call) = facts.from_call_facts.get(&id) {
-        found.push(call.from_type);
-        found.extend(&call.receiver_args);
-        found.extend(&call.impl_type_args);
-    }
-    let literals = [
-        facts.sequence_coercions.get(&id).map(|facts| &facts.call),
-        facts.key_value_coercions.get(&id).map(|facts| &facts.call),
-        (facts.literal_conversions.get(&id)).and_then(|conversion| conversion.call.as_ref()),
-    ];
-    for call in literals.into_iter().flatten() {
-        found.extend([call.from_type, call.output_type]);
-    }
-    if let Some(site) = facts.default_sites.get(&id) {
-        found.extend(site.self_type);
-        found.extend(site.settled.iter().map(|(.., ty)| *ty));
-    }
-    if let Some(binding) = facts.handler_bindings.get(&id) {
-        found.push(binding.handler_type);
-    }
 }

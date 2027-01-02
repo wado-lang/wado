@@ -2395,7 +2395,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         called_by(
             expr.past_vouched(),
             |id| types.method_dispatch.get(&id)?.method_def,
-            |id| types.static_method_dispatch.get(&id)?.method_def,
+            |id| types.static_method_dispatch.get(&id)?.answer.def(),
         )
         .filter(|&callee| self.tysys.callee_walks(callee))
     }
@@ -2407,7 +2407,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expr,
             |id| types.lent_names.get(&id).copied(),
             |id| types.method_dispatch.get(&id)?.method_def,
-            |id| types.static_method_dispatch.get(&id)?.method_def,
+            |id| types.static_method_dispatch.get(&id)?.answer.def(),
         )
     }
 

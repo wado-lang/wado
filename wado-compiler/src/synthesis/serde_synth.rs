@@ -16,6 +16,7 @@ use crate::compiler_item::CompilerItems;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName, TypeHead, minted_name};
 use crate::package::Package;
+use crate::synthesis::held_module::HeldModule;
 use crate::tir;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, ResolvedType, StructDef, TirBinaryOp, TirExpr,
@@ -100,6 +101,7 @@ pub fn synthesize_serde(project: &mut Package) {
         let Some(module) = project.tir_modules.get_mut(module_source) else {
             continue;
         };
+        let module = HeldModule::of(module, &project.held_types);
         // An impl reaching only some instances leaves the rest to the
         // derivation.
         let written = traits.iter().any(|&trait_| {
@@ -110,7 +112,7 @@ pub fn synthesize_serde(project: &mut Package) {
         if written {
             continue;
         }
-        let Some(target) = module.struct_of(*def) else {
+        let Some(target) = module.structs.iter().find(|s| s.def == *def) else {
             continue;
         };
         let schema = generate_field_schema(target, name, &field_schema, &type_table);

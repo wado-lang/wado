@@ -791,7 +791,8 @@ impl Semantics {
             |id| self.method_dispatch_at(id)?.method_def,
             |id| {
                 self.fact_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id)?
-                    .method_def
+                    .answer
+                    .def()
             },
         )
     }

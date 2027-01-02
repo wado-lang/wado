@@ -15,6 +15,8 @@ use super::types::FunctionContext;
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::sem::ModuleSemantics;
 use crate::elaborator::sem::types::{AssertCaptureInfo, AssertSlot, DesugarKind};
+use crate::elaborator::template::RenderedTemplate;
+use crate::token::Quote;
 use crate::type_table::TypeTable;
 
 impl<H: CompilerHost> Elaborator<'_, H> {
@@ -69,6 +71,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Walk the assert message for fact recording too.
         if let Some(msg) = &assert_stmt.message {
             self.resolve_expr(msg, ctx, None);
+            self.infer_holes.rendered.push(RenderedTemplate {
+                id: assert_stmt.id,
+                holes: vec![(msg.id(), None)],
+                has_text: false,
+                quote: Quote::Cooked,
+                span: assert_stmt.span,
+            });
         }
 
         let AssertCaptureContext {

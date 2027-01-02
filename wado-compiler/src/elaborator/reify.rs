@@ -102,7 +102,7 @@ use crate::tir::{
     impl_slot_end, reinterpret,
 };
 use crate::tir::{
-    FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
+    FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     bool_block, bool_op, deref_to_held, hold_hole, lent_as,
 };
@@ -111,16 +111,14 @@ use crate::tir_place::{
     reads_alike_later, source_root, strip_casts,
 };
 use crate::tir_visitor::{TirMutVisitor, remap_pattern_locals};
-use crate::token::{Quote, Span};
+use crate::token::Span;
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
 
 /// A template's text and holes as reify assembles it: one segment more than
-/// holes, each segment cooked and raw, each hole with its specifier as
-/// written, and how the raw text is delimited.
+/// holes, each segment cooked and raw.
 struct TemplatePieces {
     segments: Vec<[String; 2]>,
-    holes: Vec<(TirExpr, Option<String>)>,
-    quote: Quote,
+    holes: Vec<TirExpr>,
 }
 
 impl Default for TemplatePieces {
@@ -128,7 +126,6 @@ impl Default for TemplatePieces {
         Self {
             segments: vec![Default::default()],
             holes: Vec::new(),
-            quote: Quote::Cooked,
         }
     }
 }
@@ -178,8 +175,8 @@ impl TemplatePieces {
         r.push_str(raw);
     }
 
-    fn hole(&mut self, value: TirExpr, spec: Option<String>) {
-        self.holes.push((value, spec));
+    fn hole(&mut self, value: TirExpr) {
+        self.holes.push(value);
         self.segments.push(Default::default());
     }
 }
@@ -572,9 +569,6 @@ pub(crate) struct Reify<'a> {
     /// Local newtype declarations (`Stmt::Item`) — same reasoning as
     /// `pending_local_structs`.
     pub(crate) pending_local_newtypes: IndexMap<DefId, TirNewtype>,
-    /// The template shapes reify mints (`reify_template_type`), flushed with
-    /// `pending_local_structs` and reify-owned for the same reason.
-    pub(crate) pending_template_structs: Vec<TirStruct>,
     /// The holders of the field defaults of the structs reify emits, a local
     /// struct's included, flushed with `pending_local_structs`.
     pub(crate) pending_field_defaults_holders: Vec<TirFunction>,
@@ -672,7 +666,6 @@ impl<'a> Reify<'a> {
             arm_through_mut: false,
             held_bindings: Vec::new(),
             pending_local_structs: IndexMap::default(),
-            pending_template_structs: Vec::new(),
             pending_local_newtypes: IndexMap::default(),
             pending_field_defaults_holders: Vec::new(),
             coverage: None,
@@ -1017,9 +1010,6 @@ impl<'a> Reify<'a> {
         }
         for local_newtype in std::mem::take(&mut self.pending_local_newtypes).into_values() {
             tir_module.add_newtype(local_newtype);
-        }
-        for template_struct in std::mem::take(&mut self.pending_template_structs) {
-            tir_module.add_struct(template_struct);
         }
         for holder in std::mem::take(&mut self.pending_field_defaults_holders) {
             tir_module.add_function(holder);
@@ -3579,8 +3569,8 @@ impl<'a> Reify<'a> {
         if let Some(msg) = &assert_stmt.message {
             report.text(": ");
             let mut pieces = TemplatePieces::default();
-            pieces.hole(self.reify_expr(msg, ctx, None), None);
-            report.slot(self.reify_string_format(pieces, span, ctx));
+            pieces.hole(self.reify_expr(msg, ctx, None));
+            report.slot(self.reify_string_format(assert_stmt.id, pieces, span, ctx));
         }
 
         let condition_source = info.as_ref().map_or_else(
@@ -4884,30 +4874,27 @@ impl<'a> Reify<'a> {
         template: &ast::TemplateStringExpr,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let mut pieces = TemplatePieces {
-            quote: template.quote,
-            ..TemplatePieces::default()
-        };
+        let mut pieces = TemplatePieces::default();
         for part in &template.parts {
             match part {
                 ast::TemplatePart::String(raw) => {
                     pieces.text(&lowered_template_segment(raw, template.quote), raw);
                 }
-                ast::TemplatePart::Interpolation { expr, format, .. } => {
-                    let value = self.reify_expr(expr, ctx, None);
-                    pieces.hole(value, format.as_ref().map(|f| f.spec.clone()));
+                ast::TemplatePart::Interpolation { expr, .. } => {
+                    pieces.hole(self.reify_expr(expr, ctx, None));
                 }
             }
         }
-        self.reify_string_format(pieces, template.span, ctx)
+        self.reify_string_format(template.id, pieces, template.span, ctx)
     }
 
-    /// `` String::format`…` `` over `pieces`, resolved here rather than by
-    /// name, so it reaches the prelude's `String` wherever an import or
-    /// `#![no_prelude]` takes the name. A template with no hole is its text,
-    /// and one that is a lone `String` hole is that value.
+    /// `` String::format`…` `` over `pieces`, the template at `id`, resolved here
+    /// rather than by name, so it reaches the prelude's `String` wherever an
+    /// import or `#![no_prelude]` takes the name. A template with no hole is its
+    /// text, and one annotate gives no type is a lone `String` hole's value.
     fn reify_string_format(
         &mut self,
+        id: AstId,
         pieces: TemplatePieces,
         span: Span,
         ctx: &mut FunctionContext,
@@ -4915,7 +4902,6 @@ impl<'a> Reify<'a> {
         let TemplatePieces {
             mut segments,
             mut holes,
-            quote,
         } = pieces;
         let string_type = self
             .tysys
@@ -4928,25 +4914,15 @@ impl<'a> Reify<'a> {
                 .expect("a template has one segment more than holes");
             return TirExpr::new(TirExprKind::StringLiteral(cooked), string_type, span);
         }
-        let lone_string = matches!(holes.as_slice(), [(value, None)]
-                if value.type_id == string_type)
-            && segments
-                .iter()
-                .all(|[cooked, raw]| cooked.is_empty() && raw.is_empty());
-        if lone_string {
-            return holes.pop().expect("matched one hole").0;
-        }
-
-        let (values, holes): (Vec<TirExpr>, Vec<TemplateHole>) = holes
-            .into_iter()
-            .map(|(value, spec)| {
-                let ty = value.type_id;
-                (value, TemplateHole { ty, spec })
-            })
-            .unzip();
-        let shape = TemplateShape { holes, quote };
-        let template_ty = self.reify_template_type(shape, span);
-        let literal = self.reify_template_literal(template_ty, values, &segments, span, ctx);
+        let Some(template_ty) = self.ann_template_type(id) else {
+            let value = holes.pop().expect("a template with no hole is its text");
+            assert!(
+                holes.is_empty() && value.type_id == string_type,
+                "annotate types a template unless it is a lone `String`"
+            );
+            return value;
+        };
+        let literal = self.reify_template_literal(template_ty, holes, &segments, span, ctx);
         let (func, type_args) = {
             let mut tt = self.tysys.type_table.borrow_mut();
             let mut func = method_ref(&tt, CompilerItem::StringFormat);
@@ -4971,32 +4947,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// The anonymous type `shape` denotes, minted on its first sighting in this
-    /// module. Annotate mints a tagged template's; this mints the shapes only
-    /// reify sees, whose hole types it alone settles.
-    fn reify_template_type(&mut self, shape: TemplateShape, span: Span) -> TypeId {
-        let mut tt = self.tysys.type_table.borrow_mut();
-        let id = tt.intern_template_shape(self.emitted_module_source.clone(), shape);
-        let def = StructDef::Anon(id);
-        if let Some(ty) = tt.find_struct_type(def) {
-            return ty;
-        }
-        let name = tt.anon_struct_mangle(id);
-        let fields = tt.anon_shape_struct_fields(id);
-        let ty = tt.make_struct(def);
-        if self.in_trait_frame {
-            return ty;
-        }
-        self.pending_template_structs.push(TirStruct::anonymous(
-            id,
-            name,
-            self.emitted_module_source.clone(),
-            &fields,
-            span,
-        ));
-        ty
-    }
-
     /// Reify a tagged template as the call annotate resolved it: the tag on a
     /// literal of the template's anonymous type (WEP 2026-01-10).
     fn reify_tagged_template(
@@ -5007,7 +4957,7 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let span = tagged.span;
         let (Some(template_ty), Some(dispatch)) = (
-            self.ann_tagged_template(tagged.id),
+            self.ann_template_type(tagged.id),
             self.ann_static_method_dispatch(tagged.id),
         ) else {
             // Annotate diagnosed the template or the tag.
@@ -5066,7 +5016,7 @@ impl<'a> Reify<'a> {
                 ..
             } = tt.get(template_ty)
             else {
-                panic!("annotate records an anonymous struct type for a tagged template");
+                panic!("annotate records an anonymous struct type for a template");
             };
             let shape = tt
                 .template_shape_of_type(template_ty)
@@ -5075,7 +5025,16 @@ impl<'a> Reify<'a> {
             (shape, tt.anon_shape_is_open(*id))
         };
         let hole_types = shape.hole_types();
-        assert_eq!(values.len(), hole_types.len());
+        {
+            let mut table = self.tysys.type_table.borrow_mut();
+            for (value, &hole) in values.iter().zip(&hole_types) {
+                assert_eq!(
+                    table.peek_effect_rows_in(value.type_id),
+                    table.peek_effect_rows_in(hole),
+                    "a template's type holds its holes' types"
+                );
+            }
+        }
         assert_eq!(segments.len(), hole_types.len() + 1);
 
         let serial = ctx.fresh_serial();
@@ -6263,7 +6222,7 @@ impl<'a> Reify<'a> {
             expr,
             |id| self.ann_lent_name(id),
             |id| self.ann_method_dispatch(id)?.method_def,
-            |id| self.ann_static_method_dispatch(id)?.method_def,
+            |id| self.ann_static_method_dispatch(id)?.answer.def(),
         );
         let Some(kind) = lends else {
             return reify(self, recorded_type);
@@ -6395,9 +6354,7 @@ impl<'a> Reify<'a> {
         let mut params = closure_ctx.locals;
         let body_locals = params.split_off(closure.params.len());
         let param_types: Vec<TypeId> = params.iter().map(|p| p.type_id).collect();
-        // Solved where the body walk solved it: a template shape keeps the
-        // rows of its holes, so a variable there would part each closure's
-        // shape from every other's.
+        // Solved where the body walk solved it, as a template shape holds it.
         let mut table = self.tysys.type_table.borrow_mut();
         let effects = table.peek_effect_row(&cap_info.effects);
         let func_type = table.make_function(param_types, cap_info.return_type, effects);

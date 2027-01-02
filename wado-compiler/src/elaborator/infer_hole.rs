@@ -30,8 +30,9 @@ use crate::elaborator::sem::TypeAnnotations;
 use crate::elaborator::sem::types::{
     BodyFacts, BodyFactsLens, CaptureMode, ClosureCaptureInfo, ForOfIteratorInfo,
     GenericInstantiation, KeyValueCoercionFacts, LiteralCallee, LiteralFromCall, MethodDispatch,
-    OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
+    OperatorDispatch, SequenceCoercionFacts, StaticAnswer, StaticMethodDispatch,
 };
+use crate::elaborator::template::RenderedTemplate;
 use crate::elaborator::typecheck::{MeetRules, NeverMeets, TypeMismatchPayload, equations};
 use crate::tir;
 
@@ -61,6 +62,8 @@ pub(crate) struct InferHoleTable {
     reports: std::cell::RefCell<Vec<Report>>,
     /// The innermost statement being walked.
     pub(super) statement: Option<Span>,
+    /// The untagged templates walked, whose types wait for the body's end.
+    pub(super) rendered: Vec<RenderedTemplate>,
     /// Whether a body is being walked, which settles everything here when it
     /// ends.
     pub(super) in_body: bool,
@@ -1375,7 +1378,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let errors_before = self.logger.offered_error_count();
         let walked = walk(self);
+        let templates = std::mem::take(&mut self.infer_holes.rendered);
         self.finalize_infer_holes(&mark);
+        self.type_rendered_templates(templates);
         let errors = self.logger.offered_error_count() - errors_before;
         let typed_an_error = std::mem::take(&mut self.body_faults.typed_an_error);
         match body {
@@ -2111,7 +2116,9 @@ fn sub_static_dispatch(
     sd: &mut StaticMethodDispatch,
     subst: &IndexMap<InferVarId, TypeId>,
 ) {
-    sd.reflects = sd.reflects.map(|ty| sub(tt, ty, subst));
+    if let StaticAnswer::Reflection(ty) = &mut sd.answer {
+        *ty = sub(tt, *ty, subst);
+    }
     sub_vec(tt, &mut sd.type_args, subst);
     sub_vec(tt, &mut sd.param_types, subst);
     sub_monomorph(tt, &mut sd.function_ref, subst);

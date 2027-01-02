@@ -75,7 +75,7 @@ impl Finder<'_> {
                 .collect(),
             Expr::StaticMethodCall(call) => types
                 .all(|facts| &facts.static_method_dispatch, call.id)
-                .filter_map(|dispatch| dispatch.method_def)
+                .filter_map(|dispatch| dispatch.answer.def())
                 .collect(),
             Expr::Index(index) => types
                 .all(|facts| &facts.operator_dispatch, index.id)
@@ -83,7 +83,7 @@ impl Finder<'_> {
                 .collect(),
             Expr::Call(call) => types
                 .all(|facts| &facts.static_method_dispatch, call.id)
-                .filter_map(|dispatch| dispatch.method_def)
+                .filter_map(|dispatch| dispatch.answer.def())
                 .collect(),
             _ => return None,
         };

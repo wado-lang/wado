@@ -408,7 +408,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .types
                 .static_method_dispatch
                 .get(&pending.call)
-                .and_then(|dispatch| dispatch.method_def)
+                .and_then(|dispatch| dispatch.answer.def())
         {
             self.record_reference_to_decl(method_id, def, pending.span);
         }

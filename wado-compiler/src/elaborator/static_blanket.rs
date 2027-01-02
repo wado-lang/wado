@@ -13,7 +13,7 @@ use super::instantiate::InstanceKind;
 use super::method_call::UnappliedStatic;
 use super::method_lookup::MethodInferenceInput;
 use super::method_lookup::settled_args;
-use super::sem::types::StaticMethodDispatch;
+use super::sem::types::{StaticAnswer, StaticMethodDispatch};
 use super::sig::HeaderFill;
 use super::sig::MethodSig;
 use super::sig::Param;
@@ -489,8 +489,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.sem.types.static_method_dispatch.insert(
             call_id,
             StaticMethodDispatch {
-                method_def: Some(method_def),
-                reflects: None,
+                answer: StaticAnswer::Declared(method_def),
                 function_ref: func_ref,
                 param_is_mut: Vec::new(),
                 type_args: method_type_args,

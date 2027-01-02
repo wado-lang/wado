@@ -136,8 +136,7 @@ compile each fixture both ways and compare the bytes.
 Each step stands alone, and each is measured before the next starts.
 
 1. Name each function as § Names says. Done.
-2. Synthesize reflection, `Inspect` and `Display` only for the types the program
-   holds. Done.
+2. Synthesize derived impls only for the types the program holds. Done.
 3. Layer the type table, so that a type beneath is erased once and an id means
    the same type in both layers.
 4. Hold the monomorphized functions in the layer, with the impls derived for the

@@ -15,12 +15,30 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::layered::LayeredMap;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, StructDef, TypeId};
+use crate::type_table::AnonStructId;
 
 /// The head of a type an impl is written or derived for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Head {
     Decl(DefId),
+    /// The shape of a struct or template literal, which names no type.
+    Anon(AnonStructId),
     Primitive(PrimitiveType),
+}
+
+impl From<DefId> for Head {
+    fn from(def: DefId) -> Self {
+        Self::Decl(def)
+    }
+}
+
+impl From<StructDef> for Head {
+    fn from(def: StructDef) -> Self {
+        match def {
+            StructDef::Decl(def) => Self::Decl(def),
+            StructDef::Anon(shape) => Self::Anon(shape),
+        }
+    }
 }
 
 impl Head {
@@ -96,7 +114,7 @@ impl<'a> HeldTypes<'a> {
     pub(super) fn declaration(&self, head: Head) -> Option<AstId> {
         match head {
             Head::Decl(def) => Some(self.state.tysys.resolutions.defs().ast_id(def)),
-            Head::Primitive(_) => None,
+            Head::Anon(_) | Head::Primitive(_) => None,
         }
     }
 
@@ -152,16 +170,11 @@ impl<'a> HeldTypes<'a> {
                 }
             } else if let ResolvedType::Newtype { base_type, .. } = ty {
                 work.push(*base_type);
-            } else if let ResolvedType::Struct {
-                def: StructDef::Anon(shape),
-                ..
-            } = ty
-            {
-                let fields = table.anon_struct_fields(*shape);
-                work.extend(fields.iter().map(|(_, ty)| *ty));
             }
             let head = if let ResolvedType::Primitive(primitive) = ty {
                 Some(Head::Primitive(*primitive))
+            } else if let ResolvedType::Struct { def, .. } = ty {
+                Some(Head::from(*def))
             } else {
                 table.nominal_def(id).map(Head::Decl)
             };

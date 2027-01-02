@@ -271,12 +271,13 @@ macro_rules! with_body_facts {
             /// The declaration holding the case a case path constructs, through
             /// any newtype its prefix names: `Some(x)`, `Self::Some`, `ns::V::C`.
             ann_case_owner => case_owners: $crate::defs::DefId,
-            /// The anonymous type a tagged template literal denotes, keyed
-            /// by the [`crate::ast::TaggedTemplateExpr`]'s [`AstId`]. The
-            /// tag call's own facts sit under the same key in
+            /// The anonymous type a template literal denotes, keyed by its
+            /// [`AstId`], or by the `assert`'s whose message it renders. None
+            /// for an untagged one that renders nothing: no hole, or a lone
+            /// `String`. A tag call's own facts sit under the same key in
             /// `static_method_dispatch` / `generic_instantiations`, as a
             /// call's would.
-            ann_tagged_template => tagged_templates: $crate::tir::TypeId,
+            ann_template_type => template_types: $crate::tir::TypeId,
             /// The trait method a template hole renders through, as its
             /// specifier selects, keyed by the hole expression's [`AstId`].
             /// Synthesis writes the call.
@@ -545,7 +546,7 @@ impl BodyFacts {
         let statics = self
             .static_method_dispatch
             .iter()
-            .filter_map(|(id, d)| Some((*id, d.method_def?)));
+            .filter_map(|(id, d)| Some((*id, d.answer.def()?)));
         let operators = self
             .operator_dispatch
             .iter()
@@ -936,17 +937,39 @@ pub(crate) struct KeyValueCoercionFacts {
     pub(crate) spread: Option<LiteralCallee>,
 }
 
+/// What answers a static call.
+#[derive(Clone, Copy)]
+pub(crate) enum StaticAnswer {
+    /// The declaration dispatch selected. A static call through a blanket
+    /// (`Point::tag()` answered by `impl<T: Marker> Tag for T`) names it here
+    /// and nowhere else.
+    Declared(DefId),
+    /// The reflection synthesized for this type.
+    Reflection(tir::TypeId),
+    /// A body the compiler supplies for the callee as named: a variant's case, a
+    /// builtin, a derived `default`.
+    Supplied,
+}
+
+impl StaticAnswer {
+    /// The declaration `def`, or a supplied body where there is none.
+    pub(crate) fn declared(def: Option<DefId>) -> Self {
+        def.map_or(Self::Supplied, Self::Declared)
+    }
+
+    pub(crate) fn def(self) -> Option<DefId> {
+        match self {
+            Self::Declared(def) => Some(def),
+            Self::Reflection(_) | Self::Supplied => None,
+        }
+    }
+}
+
 /// Static-method call dispatch decision. See
 /// [`TypeAnnotations::static_method_dispatch`].
 #[derive(Clone)]
 pub(crate) struct StaticMethodDispatch {
-    /// The declaration dispatch selected. A static call through a blanket
-    /// (`Point::tag()` answered by `impl<T: Marker> Tag for T`) names it here
-    /// and nowhere else.
-    pub(crate) method_def: Option<DefId>,
-    /// The type a reflect call asks about. Its impl is synthesized, so no
-    /// declaration leads to it.
-    pub(crate) reflects: Option<tir::TypeId>,
+    pub(crate) answer: StaticAnswer,
     /// The resolved callee — `module_source`, mangled `name`,
     /// `method_info`, `monomorph_info` — as the elaborator constructed
     /// it after impl lookup and mangling.
@@ -1041,8 +1064,7 @@ impl StaticMethodDispatch {
         params: CalleeParams,
     ) -> Self {
         Self {
-            method_def,
-            reflects: None,
+            answer: StaticAnswer::declared(method_def),
             function_ref,
             type_args,
             param_is_mut: params.param_is_mut,

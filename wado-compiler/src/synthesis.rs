@@ -11,6 +11,7 @@ pub mod cm_binding;
 pub mod common;
 pub mod effect_dispatch;
 pub mod handler_context;
+pub(crate) mod held_module;
 mod host_calls;
 pub mod list_view;
 pub mod reflect_bridge;
@@ -23,6 +24,7 @@ pub mod worker_entries;
 use crate::compiler_host::Code;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
+use crate::synthesis::held_module::HeldModule;
 use crate::token::Span;
 use cm_binding::CmCallSites;
 
@@ -84,7 +86,7 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // passes produce — the targets come from the declarations.
     traits::synthesize_reflect_metadata(&mut project);
 
-    let mut project = traits::synthesize_traits(project);
+    traits::synthesize_traits(&mut project);
 
     serde_synth::synthesize_serde(&mut project);
 
@@ -97,7 +99,8 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     let trait_env = project.trait_env.clone();
     for module in project.tir_modules.values_mut() {
         let tt = module.type_table.clone();
-        template::synthesize_hole_fmt_helpers(module, &tt, &trait_env);
+        let held = &mut HeldModule::of(module, &project.held_types);
+        template::synthesize_hole_fmt_helpers(held, &trait_env);
         list_view::expand_list_views(module, &tt, &trait_env);
     }
 

@@ -14,7 +14,7 @@ use super::scope::BoundsOf;
 use super::trait_query::OnBoundTrait;
 use super::types::{FunctionContext, StructClosure, TypeError};
 use super::tysys::TypeSystem;
-use crate::elaborator::sem::types::StaticMethodDispatch;
+use crate::elaborator::sem::types::{StaticAnswer, StaticMethodDispatch};
 use crate::module_source::ModuleSource;
 use crate::name::FqTraitName;
 use crate::synthesis::template::has_reflect_kind;
@@ -436,10 +436,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.sem.types.static_method_dispatch.insert(
             call_id,
             StaticMethodDispatch {
-                // Reflection dispatches to an impl the reflect-bridge
-                // synthesis mints; there is no declaration to name.
-                method_def: None,
-                reflects: Some(subject),
+                answer: StaticAnswer::Reflection(subject),
                 function_ref,
                 param_is_mut,
                 param_types: Vec::new(),

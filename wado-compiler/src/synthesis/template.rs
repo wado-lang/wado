@@ -22,10 +22,11 @@ use crate::synthesis::common::{
     alloc_named_local, assign, expr_stmt, int_literal, let_mut_stmt, let_taken_stmt, local_ref,
     locals_from_params, make_synthetic_free_function, mut_ref_expr, ref_expr,
 };
+use crate::synthesis::held_module::HeldModule;
 use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
     CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock, TirExpr,
-    TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirStructField,
+    TirExprKind, TirFunction, TirParam, TirStmt, TirStmtKind, TirStruct, TirStructField,
     TypeArgMap, TypeId, TypeParamId, deref_to_held, field_access, reinterpret,
 };
 use crate::token::Span;
@@ -77,12 +78,9 @@ impl FormatStdlibNames {
 /// Mint `$hole_fmt$<shape>(t: &S, index: i32, f: &mut Formatter)` for every
 /// template shape in `module`, arm `index` rendering hole `index` through the
 /// trait method its specifier selects.
-pub fn synthesize_hole_fmt_helpers(
-    module: &mut TirModule,
-    tt: &Rc<RefCell<TypeTable>>,
-    trait_env: &Arc<TraitEnv>,
-) {
-    let helpers = hole_fmt_helpers(&module.structs, tt, trait_env);
+pub(crate) fn synthesize_hole_fmt_helpers(module: &mut HeldModule<'_>, trait_env: &Arc<TraitEnv>) {
+    let structs = module.structs.iter().copied();
+    let helpers = hole_fmt_helpers(structs, module.type_table, trait_env);
     module
         .functions
         .extend(helpers.into_iter().map(|f| Rc::new(RefCell::new(f))));
@@ -92,14 +90,14 @@ pub fn synthesize_hole_fmt_helpers(
 /// gets none: it holds a hole of type `X` by `&`, and the shape `X = i32`
 /// reaches holds the `i32` by value, so monomorphization builds one for each
 /// concrete shape a substitution reaches.
-pub(crate) fn hole_fmt_helpers(
-    structs: &[TirStruct],
+pub(crate) fn hole_fmt_helpers<'s>(
+    structs: impl IntoIterator<Item = &'s TirStruct>,
     tt: &Rc<RefCell<TypeTable>>,
     trait_env: &Arc<TraitEnv>,
 ) -> Vec<TirFunction> {
     let names = FormatStdlibNames::from_type_table(&tt.borrow());
     structs
-        .iter()
+        .into_iter()
         .filter_map(|s| hole_fmt_helper(s, tt, trait_env, &names))
         .collect()
 }

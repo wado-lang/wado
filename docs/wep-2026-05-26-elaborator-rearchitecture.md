@@ -771,9 +771,10 @@ to, once a held type projects that associated type. An impl whose target any
 type may match, a blanket or one for a reference, a tuple or a function, does not
 wait. The closures behind the diagnostics do not wait either.
 
-Synthesis asks the same set before it derives reflection, `Inspect` or `Display`
-for a declared type. The type of a template literal is exempt: reify makes it
-after this pass.
+A derived impl waits as a written one does. Every derive reads its module through
+`synthesis::held_module::HeldModule`, which shows it only the declarations this
+set holds. So each type the program uses is made before this pass, the type of a
+template literal included: annotate makes it once the body has settled its holes.
 
 A type is told by its head alone, so `impl Tag for Box<i32>` waits for any
 `Box`.
