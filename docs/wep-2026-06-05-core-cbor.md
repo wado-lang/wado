@@ -349,7 +349,8 @@ instead); the benefit is that `Value` stays a clean, format-neutral model.
 
 #### Numbers
 
-Every number is a `Number`, exact at any size. Canonical re-encoding is
+Every finite number is a `Number`, held exactly. An integer or a mantissa of more
+than 1024 bytes is an error, to read or to write. Canonical re-encoding is
 shortest-form, since an integer's width is not part of the value.
 [WEP: Exact Numbers in Serde](./wep-2027-01-02-exact-numbers-in-serde.md) has the
 reasons.

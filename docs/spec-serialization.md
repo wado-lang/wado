@@ -41,9 +41,9 @@ The data model a `Serializer` accepts is:
 - a variant case, written as its type name, its case name, and its
   discriminant, either alone or with one payload.
 
-A format writes a `NumberLiteral` exactly or refuses it, and reads one without
-rounding. Every other number type is read at its own precision, which loses
-what the type cannot hold.
+A format reads a `NumberLiteral` without rounding. It writes one exactly or
+refuses it, except where its section below says that it rounds. Every other
+number type is read at its own precision, which loses what the type cannot hold.
 
 Failure is one of two fixed error types, whichever direction failed.
 `SerializeError` carries a kind (`UnsupportedValue`, `Custom`) and a message.
@@ -248,8 +248,8 @@ JSON string of decimal digits beyond it. It writes `i128` and `u128` as such a
 string whatever the value. Reading any number type, integer or float, accepts a
 string holding exactly one number token as well as the bare number.
 
-A `NumberLiteral` is read as it is spelled and written as its text, bare
-whatever its size:
+A `NumberLiteral` is read as it is spelled, but for an `E`, which becomes `e`. It
+is written as its text, bare whatever its size:
 
 <!-- {"fixture":"spec_serialization_numbers.wado"} -->
 

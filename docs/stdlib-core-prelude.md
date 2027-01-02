@@ -4770,7 +4770,7 @@ spelling, so `1.50` and `1.5` stay apart.
 
 A type takes a literal by implementing `From<NumberLiteral>`. At run time one
 comes from `from_str`, or from a number: an integer, or a finite float as its
-shortest decimal, which always has a point or an exponent.
+shortest decimal (a half's as an `f32`), with a point or an exponent.
 
 It has no `Eq` and no `Ord`: texts compare as no number does. `cmp_value`
 compares two as numbers.

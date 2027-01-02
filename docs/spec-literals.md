@@ -505,7 +505,8 @@ A program makes one at run time from text or from a number:
   an `Err`.
 - Every integer type converts with `From`, as its decimal.
 - Every float type converts with `TryFrom`, as its shortest decimal, which always
-  has a point or an exponent: `1.0`. A NaN or an infinity is an `Err`.
+  has a point or an exponent: `1.0`. An `f16` or a `bf16` takes that of the `f32`
+  it widens to. A NaN or an infinity is an `Err`.
 
 It [serializes](./spec-serialization.md#serialized-shapes) as a number.
 

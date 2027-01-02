@@ -432,7 +432,7 @@ test "deserialize a float past the format's range errors rather than reading inf
     assert brain matches { Err(e) && e.kind == DeserializeErrorKind::Overflow };
     // A visitor that knows only an f64 meets the same range.
     let instant: Result<Instant, DeserializeError> = from_string("[1e400]").map(&|xs: List<Instant>| xs[0]);
-    assert instant matches { Err(e) && e.kind == DeserializeErrorKind::Overflow };
+    assert instant matches { Err(e) && e.message == "value out of range for f64" };
     // The largest finite value of each format still reads.
     let max: Result<f64, DeserializeError> = from_string("1.7976931348623157e308");
     assert max matches { Ok(v) && v == f64::MAX };

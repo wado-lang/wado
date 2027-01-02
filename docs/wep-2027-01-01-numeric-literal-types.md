@@ -267,8 +267,7 @@ Each step writes its rules into the specification in the same change.
   passes. A written `T::from(lit)` still prefers an impl for a number, which
   converts the literal at compile time.
 - [x] `from_str` and `from_str_lenient` on a float type are an `Err` past the
-  type's range. Each caller that reads an infinity from them builds it itself,
-  as Jade's `Number` does for a number past `f64`.
+  type's range. Each caller that reads an infinity from them builds it itself.
 - [ ] `T::from(lit)` and `let x: T = lit` take one path, and the literal's own
   type comes first. The table in [Context](#tfromlit-and-let-x-t--lit-disagree)
   has one column. The compiler's conversion takes `1.0` at an integer, as the

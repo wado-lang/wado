@@ -201,7 +201,7 @@ call. So are those of a map, a struct and a variant.
 
 #### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
 
-Writes the number exactly, or is an error where the format cannot.
+Writes the number exactly, or is an error, unless the format says it rounds.
 
 #### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 

@@ -179,7 +179,8 @@ the two were unequal. Each reader of a `Value` had to know all five.
 - Two `Number`s are equal when `cmp_value` says so, so `1`, `1.0` and `1e0` are
   equal. A `NonFinite` is equal to itself, a NaN included, as `==` on a float has
   it.
-- A `Value` read from JSON and written back has every number as it was spelled.
+- A `Value` read from JSON and written back has every number as it was spelled,
+  but for an `E`, which becomes `e`.
 - `from_value` reads a `Number` into a number type by the rules by which
   `core:json` reads a JSON number.
 - `NonFinite` keeps CBOR's NaN and infinities. JSON refuses to write one, as it
