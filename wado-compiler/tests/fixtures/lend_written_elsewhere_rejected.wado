@@ -53,6 +53,26 @@ test "what is lent is written elsewhere" {
     if let Point { x, .. } = &ORIGIN { assert look(&mut ORIGIN) == x; }
     // A projection is lent the whole of its receiver.
     read_and_reset(&c.value.itself(), c);
+    // So is a handler, once every one of its `with` is evaluated.
+    install(&COUNT);
+    install_then(&COUNT);
+}
+
+interface Ping { fn ping() -> i32; }
+
+struct Count { n: i32 }
+
+impl Ping for Count { fn ping(&mut self) -> i32 { resume self.n } }
+
+global mut COUNT: Count = Count { n: 1 };
+
+fn install(c: &Count) -> i32 {
+    with Ping => &mut COUNT do { return Ping::ping() + c.n; }
+}
+
+fn install_then(c: &Count) -> i32 {
+    with Ping => &Count { n: 0 } do { COUNT.n = Ping::ping(); }
+    return c.n;
 }
 
 impl Point {
@@ -77,6 +97,8 @@ __DATA__
     ":50:34: analysis error: this call writes what `&h.cell.value` lends, until the arm ends",
     ":52:5: analysis error: this call is lent `&c.value`, and writes there by another route",
     ":53:57: analysis error: `ORIGIN` is written while `&ORIGIN` is lent, until the arm ends",
-    ":55:5: analysis error: this call is lent `&c.value`, and writes there by another route"
+    ":55:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":57:5: analysis error: this call is lent `&COUNT`, and writes there by another route",
+    ":58:5: analysis error: this call is lent `&COUNT`, and writes there by another route"
   ]
 }

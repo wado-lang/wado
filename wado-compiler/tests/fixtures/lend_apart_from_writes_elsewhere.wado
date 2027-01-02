@@ -93,8 +93,68 @@ fn raise_by(p: &Point, by: Option<i32>) -> Option<i32> {
     return Option::Some(p.x);
 }
 
-test "a lend that a later argument leaves before" {
+interface Ping { fn ping() -> i32; }
+interface Pong { fn pong() -> i32; }
+
+struct Count { n: i32 }
+
+impl Ping for Count { fn ping(&mut self) -> i32 { self.n += 1; resume self.n } }
+impl Pong for Count { fn pong(&mut self) -> i32 { resume self.n } }
+
+global mut COUNT: Count = Count { n: 1 };
+
+fn install(c: &Count, n: Option<i32>) -> Option<i32> {
+    with Ping => &mut COUNT, Pong => &mut count(n?) do { Ping::ping(); Pong::pong(); }
+    return Option::Some(c.n);
+}
+
+fn count(n: i32) -> Count { return Count { n }; }
+
+fn assign(p: &Point, at: Option<i32>) -> Option<i32> {
+    let mut xs: List<i32> = [0, 0];
+    xs[at?] = bump();
+    return Option::Some(p.x);
+}
+
+fn assign_global(p: &Point, by: Option<i32>) -> Option<i32> {
+    ORIGIN.x = by?;
+    return Option::Some(p.x);
+}
+
+fn add_global(p: &Point, by: Option<i32>) -> Option<i32> {
+    ORIGIN.x += by?;
+    return Option::Some(p.x);
+}
+
+fn destructure(p: &Point, at: Option<i32>) -> Option<i32> {
+    let mut xs: List<i32> = [0, 0];
+    [xs[at?], ORIGIN.x] = [1, 2];
+    return Option::Some(p.x);
+}
+
+fn fill(p: &Point, base: Option<Point>) -> Option<i32> {
+    let q = Point { ..base?, x: bump() };
+    return Option::Some(p.x + q.x);
+}
+
+fn matched(p: &Point, by: Option<i32>) -> Option<i32> {
+    match &mut pair(&mut ORIGIN, by?) { q => { q.x = 0; } }
+    return Option::Some(p.x);
+}
+
+fn pair(p: &mut Point, by: i32) -> Point { return Point { x: p.x, y: by }; }
+
+test "a lend or a write that an operand leaves before" {
+    ORIGIN = Point { x: 1, y: 2 };
     assert raise_by(&ORIGIN, null) == null;
+    assert install(&COUNT, null) == null;
+    assert assign(&ORIGIN, null) == null;
+    assert assign_global(&ORIGIN, null) == null;
+    assert add_global(&ORIGIN, null) == null;
+    assert destructure(&ORIGIN, null) == null;
+    assert fill(&ORIGIN, null) == null;
+    assert matched(&ORIGIN, null) == null;
+    assert ORIGIN.x == 1 && COUNT.n == 1;
 }
 
 fn described() -> String {

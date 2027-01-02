@@ -7,19 +7,19 @@
 //! `docs/wep-2026-12-22-second-class-references.md`.
 
 mod certain_writes;
+mod evaluation;
 mod place;
 
 use self::certain_writes::CertainWrites;
+use self::evaluation::{Access, Given, Hold, Rest, Run, arguments};
 use self::place::{Named, Place, named};
 use crate::ast::{
-    AstId, AstVisitor, Block, ClosureExpr, Condition, ConditionElement, Expr, IfExpr, MatchExpr,
-    Pattern, SelfKind, Stmt, UnaryOp, walk_expr, walk_pattern, walk_stmt,
+    AstId, AstVisitor, Block, ClosureExpr, Expr, Item, Pattern, UnaryOp, walk_pattern,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
-use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place;
 use crate::token::Span;
@@ -45,15 +45,6 @@ pub(crate) fn exclusive_lend_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
         }
     }
     out
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Access {
-    /// A read, or a lend by `&`.
-    Read,
-    /// A write, a move, or a lend by `&mut`, which counts as a write there and
-    /// then.
-    Write,
 }
 
 impl Access {
@@ -235,65 +226,43 @@ impl<'a> Checker<'_, 'a> {
     /// What the call `expr` holds while it runs.
     fn operands(&self, expr: &'a Expr) -> Vec<Operand<'a>> {
         let mut out = Vec::new();
-        let args = match expr {
-            Expr::Call(call) => {
-                self.closure_operands(&call.callee, &mut out);
-                &call.args
+        if let Expr::Call(call) = expr {
+            out.push(self.closure_operand(&call.callee));
+        }
+        for given in arguments(self.sem, expr) {
+            if let Some(access) = given.lent {
+                out.push(Operand {
+                    held: Held::Lent,
+                    uses: self.lent(given.expr, access),
+                });
+            } else if let Some(from) = moved(given.expr)
+                && let Some(Named::Variable(place)) = named(self.sem, from)
+                && !place.element
+            {
+                let used = Use {
+                    place,
+                    access: Access::Write,
+                    named: from,
+                };
+                out.push(Operand {
+                    held: Held::Moved,
+                    uses: vec![used],
+                });
             }
-            Expr::StaticMethodCall(call) => &call.args,
-            Expr::MethodCall(call) => {
-                match self.receiver_access(call.id) {
-                    Some(access) if lend(&call.receiver).is_none() => {
-                        out.push(Operand {
-                            held: Held::Lent,
-                            uses: self.lent(&call.receiver, access),
-                        });
-                    }
-                    _ => self.operand(&call.receiver, &mut out),
-                }
-                &call.args
-            }
-            _ => return out,
-        };
-        for arg in args {
-            self.operand(arg, &mut out);
+            out.push(self.closure_operand(given.expr));
         }
         out
     }
 
-    fn operand(&self, arg: &'a Expr, out: &mut Vec<Operand<'a>>) {
-        if let Some((access, named)) = lend(arg) {
-            out.push(Operand {
-                held: Held::Lent,
-                uses: self.lent(named, access),
-            });
-        } else if let Some(given) = moved(arg)
-            && let Some(Named::Variable(place)) = named(self.sem, given)
-            && !place.element
-        {
-            let used = Use {
-                place,
-                access: Access::Write,
-                named: given,
-            };
-            out.push(Operand {
-                held: Held::Moved,
-                uses: vec![used],
-            });
-        }
-        self.closure_operands(arg, out);
-    }
-
-    fn closure_operands(&self, arg: &'a Expr, out: &mut Vec<Operand<'a>>) {
-        out.push(Operand {
+    fn closure_operand(&self, expr: &Expr) -> Operand<'a> {
+        Operand {
             held: Held::Closure,
-            uses: self.closure_uses(arg).to_vec(),
-        });
+            uses: self.closure_uses(expr).to_vec(),
+        }
     }
 
     /// What calling or lending the closure `expr` is, or names, uses.
     fn closure_uses(&self, expr: &Expr) -> &[Use<'a>] {
-        let expr = lend(expr).map_or(expr, |(_, named)| named);
         let literal = match moved(expr).unwrap_or(expr) {
             Expr::Closure(closure) => Some(closure.id),
             Expr::Ident(ident) => self
@@ -305,58 +274,6 @@ impl<'a> Checker<'_, 'a> {
         literal
             .and_then(|id| self.lent_to_closures.get(&id))
             .map_or(&[], Vec::as_slice)
-    }
-
-    /// How the method call at `id` is lent its receiver, or `None` where it
-    /// takes the value.
-    fn receiver_access(&self, id: AstId) -> Option<Access> {
-        if self.sem.method_call_takes_mut_receiver(id) {
-            return Some(Access::Write);
-        }
-        self.sem
-            .method_dispatches_at(id)
-            .any(|dispatch| dispatch.self_kind == SelfKind::Ref)
-            .then_some(Access::Read)
-    }
-
-    /// `expr`, a place, used by `access`, and what evaluating it reads.
-    fn use_place(&mut self, expr: &'a Expr, access: Access) {
-        if (!self.lasting.is_empty() || !self.closures.is_empty() || !self.guarded.is_empty())
-            && let Some(named) = named(self.sem, expr)
-        {
-            let mut used = |place, access| {
-                let used = Use {
-                    place,
-                    access,
-                    named: expr,
-                };
-                self.used(&used, expr.span());
-            };
-            match named {
-                Named::Variable(place) => used(place, access),
-                Named::Held { holder, held } => {
-                    // A write into a cell reads the variable that names it.
-                    used(holder, Access::Read);
-                    if let Some(held) = held {
-                        used(held, access);
-                    }
-                }
-            }
-        }
-        self.evaluate(expr);
-    }
-
-    /// What `named` evaluates on the way to the place it names.
-    fn evaluate(&mut self, named: &'a Expr) {
-        match named {
-            Expr::Ident(_) => {}
-            Expr::FieldAccess(access) => self.evaluate(&access.expr),
-            Expr::Index(index) => {
-                self.evaluate(&index.expr);
-                self.visit_expr(&index.index);
-            }
-            _ => self.visit_expr(named),
-        }
     }
 
     fn used(&mut self, used: &Use<'a>, span: Span) {
@@ -403,10 +320,7 @@ impl<'a> Checker<'_, 'a> {
     /// The closure `expr` is, or names, called or lent at `span`.
     fn use_closure(&mut self, expr: &'a Expr, span: Span) {
         // A literal's body was judged where it is written.
-        if matches!(
-            lend(expr).map_or(expr, |(_, named)| named),
-            Expr::Closure(_)
-        ) {
+        if matches!(expr, Expr::Closure(_)) {
             return;
         }
         for used in self.closure_uses(expr).to_vec() {
@@ -414,9 +328,8 @@ impl<'a> Checker<'_, 'a> {
         }
     }
 
-    /// The call `expr`, its operands evaluated: no two of what it holds while
-    /// it runs may conflict.
-    fn call(&mut self, expr: &'a Expr) {
+    /// No two of what the call `expr` holds while it runs may conflict.
+    fn apart(&mut self, expr: &'a Expr) {
         let operands = self.operands(expr);
         for (i, operand) in operands.iter().enumerate() {
             let conflict = operands[..i].iter().find_map(|other| {
@@ -470,18 +383,12 @@ impl<'a> Checker<'_, 'a> {
         self.error(message, expr.span());
     }
 
-    fn argument(&mut self, arg: &'a Expr) {
-        self.visit_expr(arg);
-        if lend(arg).is_some() {
-            self.use_closure(arg, arg.span());
-        }
-    }
-
-    /// Hold what `lent` lends, a scrutinee, an iterable or a handler, from
+    /// Hold what `written`, a scrutinee, an iterable or a handler, lends from
     /// here on.
-    fn hold(&mut self, lent: &'a Expr, until: Until) {
-        if let Some((access, named)) = lend(lent) {
-            let uses = self.lent(named, access);
+    fn hold_lent(&mut self, written: &'a Expr, until: Until) {
+        let given = Given::of(written);
+        if let Some(access) = given.lent {
+            let uses = self.lent(given.expr, access);
             self.hold_uses(uses, until);
         }
     }
@@ -504,85 +411,104 @@ impl<'a> Checker<'_, 'a> {
         }
     }
 
-    /// Hold what the arm of `pattern` is lent of `scrutinee`: nothing where the
-    /// pattern binds nothing.
-    fn hold_arm(&mut self, scrutinee: &'a Expr, pattern: &Pattern) {
-        if !bindings(pattern).is_empty() {
-            self.hold(scrutinee, Until::ArmEnds);
-        }
+}
+
+impl<'a> Run<'a> for Checker<'_, 'a> {
+    fn sem(&self) -> &'a Semantics {
+        self.sem
     }
 
-    /// `body`, which runs where `condition` holds, and a `for`'s `update` after
-    /// it, both within the arms the condition's `let`s open.
-    fn conditional(
-        &mut self,
-        condition: Option<&'a Condition>,
-        body: &'a Block,
-        update: Option<&'a Expr>,
-        else_block: Option<&'a Block>,
-    ) {
-        let lasting = self.lasting.len();
-        match condition {
-            None => {}
-            Some(Condition::Expr(expr)) => self.visit_expr(expr),
-            Some(Condition::LetChain { elements, .. }) => {
-                for element in elements {
-                    match element {
-                        ConditionElement::Let { pattern, expr, .. } => {
-                            self.visit_expr(expr);
-                            self.visit_pattern(pattern);
-                            self.hold_arm(expr, pattern);
-                        }
-                        ConditionElement::Expr(expr) => self.visit_expr(expr),
-                    }
+    fn place(&mut self, expr: &'a Expr, access: Access) {
+        if self.lasting.is_empty() && self.closures.is_empty() && self.guarded.is_empty() {
+            return;
+        }
+        let Some(named) = named(self.sem, expr) else {
+            return;
+        };
+        let mut used = |place, access| {
+            let used = Use {
+                place,
+                access,
+                named: expr,
+            };
+            self.used(&used, expr.span());
+        };
+        match named {
+            Named::Variable(place) => used(place, access),
+            Named::Held { holder, held } => {
+                // A write into a cell reads the variable that names it.
+                used(holder, Access::Read);
+                if let Some(held) = held {
+                    used(held, access);
                 }
             }
         }
-        self.visit_block(body);
-        if let Some(update) = update {
-            self.visit_expr(update);
-        }
-        self.lasting.truncate(lasting);
-        if let Some(else_block) = else_block {
-            self.visit_block(else_block);
-        }
     }
 
-    fn if_expr(&mut self, e: &'a IfExpr) {
-        self.conditional(
-            Some(&e.condition),
-            &e.then_block,
-            None,
-            e.else_block.as_ref(),
-        );
-    }
-
-    /// One arm over `scrutinee`, already walked: a `match` arm, or the one
-    /// arm of `matches`, which has no body.
-    fn arm(
-        &mut self,
-        scrutinee: &'a Expr,
-        pattern: &'a Pattern,
-        guard: Option<&'a Expr>,
-        body: Option<&'a Expr>,
-    ) {
-        self.visit_pattern(pattern);
-        let lasting = self.lasting.len();
-        self.hold_arm(scrutinee, pattern);
-        if let Some(guard) = guard {
-            // A guard may nest in an enclosing arm's guard, whose bindings
-            // stay guarded inside it.
-            let enclosing = self.guarded.len();
-            if matches!(lend(scrutinee), Some((Access::Write, _))) {
-                self.guarded.extend(bindings(pattern));
+    fn call(&mut self, call: &'a Expr) {
+        for given in arguments(self.sem, call) {
+            if given.lent.is_some() {
+                self.use_closure(given.expr, given.expr.span());
             }
-            self.visit_expr(guard);
-            self.guarded.truncate(enclosing);
         }
-        if let Some(body) = body {
-            self.visit_expr(body);
+        if let Expr::Call(called) = call {
+            self.use_closure(&called.callee, called.span);
+            // These two copy as if through a buffer, so one array may be both.
+            if called.calls_builtin(Intrinsic::ArrayCopy)
+                || called.calls_builtin(Intrinsic::ArrayMove)
+            {
+                return;
+            }
         }
-        self.lasting.truncate(lasting);
+        self.apart(call);
+    }
+
+    fn hold(&mut self, hold: Hold<'a>, rest: Rest<'_, Self>) {
+        let enclosing = self.lasting.len();
+        match hold {
+            Hold::Arm { scrutinee, pattern } => {
+                if !bindings(pattern).is_empty() {
+                    self.hold_lent(scrutinee, Until::ArmEnds);
+                }
+            }
+            Hold::Loop(s) if self.sem.loops_over_walk(s.id) => {
+                self.hold_walk(s.iterable.past_vouched());
+            }
+            Hold::Loop(s) => self.hold_lent(&s.iterable, Until::LoopEnds),
+            Hold::Comprehension { iterable } => self.hold_lent(iterable, Until::LoopEnds),
+            Hold::Handlers(handlers) => {
+                for binding in handlers {
+                    self.hold_lent(&binding.handler, Until::HandlerLeaves);
+                }
+            }
+        }
+        rest(self);
+        self.lasting.truncate(enclosing);
+    }
+
+    fn guard(&mut self, scrutinee: &'a Expr, pattern: &'a Pattern, rest: Rest<'_, Self>) {
+        // A guard may nest in an enclosing arm's guard, whose bindings stay
+        // guarded inside it.
+        let enclosing = self.guarded.len();
+        if Given::of(scrutinee).lent == Some(Access::Write) {
+            self.guarded.extend(bindings(pattern));
+        }
+        rest(self);
+        self.guarded.truncate(enclosing);
+    }
+
+    fn bind(&mut self, pattern: &'a Pattern, value: Option<&'a Expr>) {
+        let bound = bindings(pattern);
+        if let (Some(Expr::Closure(closure)), &[variable]) = (value, &bound[..]) {
+            self.bound_closures.insert(variable, closure.id);
+        }
+        if let Some(closure) = self.closures.last_mut() {
+            closure.own.extend(bound);
+        }
+    }
+
+    fn item(&mut self, item: &'a Item) {
+        self.visit_item(item);
     }
 
     fn closure(&mut self, closure: &'a ClosureExpr) {
@@ -590,7 +516,7 @@ impl<'a> Checker<'_, 'a> {
             own: closure.params.iter().map(|param| param.id).collect(),
             outer: Vec::new(),
         });
-        self.visit_expr(&closure.body);
+        evaluation::value(self, &closure.body);
         let frame = self.closures.pop().expect("pushed above");
         let written: IndexSet<AstId> = (frame.outer.iter())
             .filter(|used| used.access == Access::Write)
@@ -605,16 +531,6 @@ impl<'a> Checker<'_, 'a> {
             self.lent_to_closures.insert(closure.id, uses);
         }
     }
-}
-
-/// The place `expr` lends, and how.
-fn lend(expr: &Expr) -> Option<(Access, &Expr)> {
-    let (kind, place) = source_place::lent(expr)?;
-    let access = match kind {
-        RefKind::ImmutableReference => Access::Read,
-        RefKind::Mut => Access::Write,
-    };
-    Some((access, place))
 }
 
 /// The place `expr` moves out of.
@@ -642,133 +558,11 @@ fn bindings(pattern: &Pattern) -> Vec<AstId> {
 }
 
 impl<'a> AstVisitor<'a> for Checker<'_, 'a> {
-    fn visit_pattern(&mut self, pattern: &'a Pattern) {
-        if let Some(closure) = self.closures.last_mut() {
-            closure.own.extend(bindings(pattern));
-        }
-    }
-
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        match stmt {
-            Stmt::If(e) => self.if_expr(e),
-            Stmt::While(s) => self.conditional(Some(&s.condition), &s.body, None, None),
-            Stmt::For(s) => {
-                if let Some(init) = &s.init {
-                    self.visit_stmt(init);
-                }
-                self.conditional(s.condition.as_ref(), &s.body, s.update.as_ref(), None);
-            }
-            Stmt::ForOf(s) => {
-                self.visit_expr(&s.iterable);
-                self.visit_pattern(&s.binding);
-                let lasting = self.lasting.len();
-                if self.sem.loops_over_walk(s.id) {
-                    self.hold_walk(s.iterable.past_vouched());
-                } else {
-                    self.hold(&s.iterable, Until::LoopEnds);
-                }
-                self.visit_block(&s.body);
-                self.lasting.truncate(lasting);
-            }
-            _ => {
-                walk_stmt(self, stmt);
-                if let Stmt::Let(s) = stmt
-                    && let Some(Expr::Closure(closure)) = &s.value
-                    && let [variable] = bindings(&s.pattern)[..]
-                {
-                    self.bound_closures.insert(variable, closure.id);
-                }
-            }
-        }
-    }
-
-    fn visit_match_expr(&mut self, m: &'a MatchExpr) {
-        self.visit_expr(&m.expr);
-        for arm in &m.arms {
-            self.arm(&m.expr, &arm.pattern, arm.guard.as_ref(), Some(&arm.body));
-        }
+    fn visit_block(&mut self, block: &'a Block) {
+        evaluation::block(self, block);
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
-        match expr {
-            Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => {
-                self.use_place(expr, Access::Read);
-            }
-            Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref) => {
-                self.use_place(&unary.expr, Access::Read);
-            }
-            Expr::Unary(unary) if matches!(unary.op, UnaryOp::MutRef | UnaryOp::Move) => {
-                self.use_place(&unary.expr, Access::Write);
-            }
-            Expr::If(e) => self.if_expr(e),
-            Expr::Matches(m) => {
-                self.visit_expr(&m.expr);
-                self.arm(&m.expr, &m.pattern, m.guard.as_ref(), None);
-            }
-            Expr::Closure(closure) => self.closure(closure),
-            Expr::Assign(assign) => {
-                self.visit_expr(&assign.value);
-                for target in expr.assigned_places() {
-                    self.use_place(target, Access::Write);
-                }
-            }
-            Expr::CompoundAssign(assign) => {
-                self.visit_expr(&assign.value);
-                for target in expr.assigned_places() {
-                    self.use_place(target, Access::Write);
-                }
-            }
-            Expr::Call(call) => {
-                self.visit_expr(&call.callee);
-                for arg in &call.args {
-                    self.argument(arg);
-                }
-                self.use_closure(&call.callee, call.span);
-                // These two copy as if through a buffer, so one array may be both.
-                let buffered = call.calls_builtin(Intrinsic::ArrayCopy)
-                    || call.calls_builtin(Intrinsic::ArrayMove);
-                if !buffered {
-                    self.call(expr);
-                }
-            }
-            Expr::StaticMethodCall(call) => {
-                for arg in &call.args {
-                    self.argument(arg);
-                }
-                self.call(expr);
-            }
-            Expr::MethodCall(call) => {
-                match self.receiver_access(call.id) {
-                    Some(access) if lend(&call.receiver).is_none() => {
-                        self.use_place(&call.receiver, access);
-                    }
-                    _ => self.visit_expr(&call.receiver),
-                }
-                for arg in &call.args {
-                    self.argument(arg);
-                }
-                self.call(expr);
-            }
-            Expr::TupleComprehension(c) => {
-                self.visit_expr(&c.iterable);
-                self.visit_pattern(&c.binding);
-                let lasting = self.lasting.len();
-                self.hold(&c.iterable, Until::LoopEnds);
-                self.visit_expr(&c.body);
-                self.lasting.truncate(lasting);
-            }
-            Expr::WithHandler(w) => {
-                let lasting = self.lasting.len();
-                for binding in &w.handlers {
-                    self.visit_expr(&binding.handler);
-                }
-                for binding in &w.handlers {
-                    self.hold(&binding.handler, Until::HandlerLeaves);
-                }
-                self.visit_block(&w.body);
-                self.lasting.truncate(lasting);
-            }
-            _ => walk_expr(self, expr),
-        }
+        evaluation::value(self, expr);
     }
 }
