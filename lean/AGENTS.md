@@ -15,6 +15,9 @@ on the definitions and proofs here, and what gets past it.
   the build exports, with hypotheses on the inputs and nothing else beyond the
   agreement's conditions. A lemma about a function the build keeps internal is
   a step toward such a result, not one.
+- Prove so that the code under proof can change: a theorem states what a
+  function does, never how, so a rewrite that keeps the behaviour breaks only
+  the proofs inside the functions it touched. The contract rule below is how.
 - A translation does what Wado does. Where the two differ, change the
   translation, as far as Lean can express what Wado does. Take the difference
   to the user instead where Lean cannot, or where what Wado does is unclear:
