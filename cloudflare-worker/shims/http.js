@@ -26,10 +26,10 @@ const next = new Map();
 
 /// A client that sends one request at a time to a host in `gaps`, and the next
 /// one that many milliseconds after the answer to it began, or after all of it
-/// came where it is kept. The guest's instances cannot see
-/// each other, so a pace they keep together is kept here, for as long as the
-/// isolate lives. What a host in `keeps` answers with 200 is kept in `kept` for
-/// that many milliseconds, and asks the host for nothing until then.
+/// came where it is kept. The guest's instances cannot see each other, so a pace
+/// they keep together is kept here, for as long as the isolate lives. What a host
+/// in `keeps` answers with 200 and the text `holding` is kept in `kept` for `ms`
+/// milliseconds, and asks the host for nothing until then.
 export function createClient({ gaps = {}, keeps = {}, kept } = {}) {
   return {
     async send(request) {
@@ -49,7 +49,8 @@ export function createClient({ gaps = {}, keeps = {}, kept } = {}) {
           const headers = response.getHeaders().copyAll().filter(([name]) => KEPT_HEADERS.has(name));
           const bytes = await bodyOf(response);
           const texts = headers.map(([name, value]) => [name, new TextDecoder().decode(value)]);
-          await kept.put(url, texts, bytes, keeps[host]);
+          const { ms, holding } = keeps[host];
+          if (new TextDecoder().decode(bytes).includes(holding)) await kept.put(url, texts, bytes, ms);
           return responseOf(texts, bytes);
         } finally {
           // Past its lease another may be under way.

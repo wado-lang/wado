@@ -13,8 +13,9 @@ const SERVERS = {
       SERVICE: bindings.durableObject({ worker: "kite", exportName: "Service" }),
       // The pace arXiv asks for, which `package-kite/src/arxiv.wado` cites.
       REQUEST_GAPS_MS: bindings.json({ "export.arxiv.org": 3_000, "arxiv.org": 15_000 }),
-      // A paper's page changes only when its authors send another version.
-      KEEP_MS: bindings.json({ "arxiv.org": 24 * 60 * 60_000 }),
+      // A paper's page changes only when its authors send another version. What
+      // holds no `<article` is some other page, such as one for an outage.
+      KEEP: bindings.json({ "arxiv.org": { ms: 24 * 60 * 60_000, holding: "<article" } }),
     },
     exports: { Service: exports.durableObject({ storage: "sqlite" }) },
   },

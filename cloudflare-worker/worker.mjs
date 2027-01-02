@@ -16,6 +16,10 @@ const { Fields, Request, Response: WasiResponse } = types;
 
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
+// How many idle instances to keep. A burst of requests starts more, and they
+// share the 128 MB an isolate may use.
+const MAX_IDLE = 8;
+
 // The instances of a Worker, or of a Durable Object. `client` makes the
 // `wasi:http` client of each. `idle` are those no request is using. Starting one
 // costs several times what a request does, so a request takes one from there. The
@@ -54,6 +58,7 @@ async function release(pool, instance) {
   if (instance.trapped) return;
   pool.idle.push(instance);
   pool.idle.sort((a, b) => a.order - b.order);
+  pool.idle.splice(MAX_IDLE);
 }
 
 const METHODS = ["get", "head", "post", "put", "delete", "connect", "options", "trace", "patch"];
@@ -170,7 +175,7 @@ export class Service extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.#kept = new Kept(ctx.storage);
-    this.#pool = poolOf(createClient({ gaps: env.REQUEST_GAPS_MS, keeps: env.KEEP_MS, kept: this.#kept }));
+    this.#pool = poolOf(createClient({ gaps: env.REQUEST_GAPS_MS, keeps: env.KEEP, kept: this.#kept }));
   }
 
   alarm() {

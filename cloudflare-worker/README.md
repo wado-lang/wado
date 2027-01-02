@@ -50,8 +50,9 @@ isolates. So Kite binds `SERVICE`, a Durable Object that serves every request in
 one place. It stays in memory for 10 minutes after the last request, and runs near
 whoever called it first, so it is farther from everyone else.
 
-`KEEP_MS` names the hosts whose answers that object keeps in its storage, and for
-how long. Kite's is the host of the papers, for a day. What is kept needs no turn,
+`KEEP` names the hosts whose answers that object keeps in its storage, for how
+long, and the text an answer must hold to be kept. Kite's is the host of the
+papers, for a day. What is kept needs no turn,
 and outlives the object's memory and a deploy.
 
 ## What the platform requires
