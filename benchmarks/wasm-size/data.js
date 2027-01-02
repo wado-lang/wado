@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798898204298,
+  "lastUpdate": 1798900007721,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110893,6 +110893,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/36877fab7f3ce6e7735f0e54a3315ae2f76bac3c"
         },
         "date": 1798898203042,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa4b9cc9a8edd37be8da0fe6e2ba13d6ce98d2f5",
+          "message": "Merge pull request #3512 from wado-lang/gfx/certain-writes\n\nfeat(compiler)!: make it an error to overwrite a Shared cell or global while it is lent, where the compiler is certain",
+          "timestamp": "2027-01-02T13:27:01Z",
+          "tree_id": "da3c66eb078918feee667195c0e02786768a26c4",
+          "url": "https://github.com/wado-lang/wado/commit/aa4b9cc9a8edd37be8da0fe6e2ba13d6ce98d2f5"
+        },
+        "date": 1798900006721,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
