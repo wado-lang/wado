@@ -15,7 +15,7 @@ use crate::name::member_test_name;
 use crate::pgo::HeatMap;
 use crate::symbol::SymbolTable;
 use crate::synthesis::cm_binding::CmCallSites;
-use crate::synthesis::effect_dispatch::{HandlerSlot, WrapperIndex};
+use crate::synthesis::effect_dispatch::{HandlerSlot, OperationRoutes};
 use crate::tir::{TirModule, TirTest};
 use crate::world_registry::{
     self, ComponentExport, DEFAULT_WORLD, ExportMappings, GuestCallback, WorldExportInfo,
@@ -118,8 +118,8 @@ pub struct Package {
     /// asset's exports.
     pub wasm_assets: IndexMap<String, WasmAsset>,
 
-    /// The effect-dispatch wrapper of each operation a handler is installed for.
-    pub dispatch_wrappers: WrapperIndex,
+    /// Where each call of an operation goes.
+    pub operation_routes: OperationRoutes,
 
     /// Which CM function each call binds.
     pub cm_call_sites: CmCallSites,
@@ -232,7 +232,7 @@ impl Package {
             guest_callbacks: Vec::new(),
             // Wasm assets loaded from `use _ from "<path>" with { type: ... }`
             wasm_assets: IndexMap::default(),
-            dispatch_wrappers: IndexMap::default(),
+            operation_routes: OperationRoutes::default(),
             cm_call_sites: CmCallSites::default(),
             handler_slots: Vec::new(),
         }

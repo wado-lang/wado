@@ -377,7 +377,7 @@ fn bind_monomorphized<H: CompilerHost>(
         // the scan matches.
         let validated = synthesis::cm_binding::reject_unresolvable_payloads(flat, unbound)
             .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
-        synthesis::effect_dispatch::route_handled_calls(flat, unbound);
+        synthesis::effect_dispatch::route_operation_calls(flat, unbound);
         imports.bind(flat, unbound);
         synthesis::cm_binding::rewrite_async_primitives(flat, &validated, unbound);
         mono.resume(flat);

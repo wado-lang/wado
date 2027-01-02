@@ -38,6 +38,7 @@ use crate::name::{
 };
 use crate::package::Package;
 use crate::synthesis::SynthesisError;
+use crate::synthesis::effect_dispatch::unbound_routes;
 use crate::tir::{
     FunctionKind, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TypeId,
 };
@@ -156,7 +157,8 @@ mod payload_validation {
 type FunctionKey = (ModuleSource, String);
 
 /// Every function reachable from the active world's export bindings,
-/// following free-function and method `Call` edges by `(module, name)`. The
+/// following free-function and method `Call` edges by `(module, name)`, and the
+/// call of an operation yet to be routed to what will answer it. The
 /// roots are the synthesized export bindings in the entry module — one per
 /// function the world actually exports (world exports for CLI/HTTP/`--lib`,
 /// `test` functions for the test world), each calling its user function with
@@ -185,6 +187,7 @@ fn reachable_from_export_bindings(flat: &FlatPackage) -> IndexSet<FunctionKey> {
             let func = func_rc.borrow();
             let Some(body) = &func.body else { continue };
             let mut collector = CalleeCollector {
+                flat,
                 callees: Vec::new(),
             };
             collector.visit_block(body);
@@ -198,15 +201,18 @@ fn reachable_from_export_bindings(flat: &FlatPackage) -> IndexSet<FunctionKey> {
     visited
 }
 
-struct CalleeCollector {
+struct CalleeCollector<'a> {
+    flat: &'a FlatPackage,
     callees: Vec<FunctionKey>,
 }
 
-impl TirRefVisitor for CalleeCollector {
+impl TirRefVisitor for CalleeCollector<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         if let TirExprKind::Call { func, .. } = &expr.kind {
             self.callees
                 .push((func.module_source.clone(), func.name.clone()));
+            let routed = unbound_routes(expr, self.flat).functions;
+            (self.callees).extend(routed.into_iter().map(|id| (id.module_source, id.name)));
         }
         self.walk_expr(expr);
     }

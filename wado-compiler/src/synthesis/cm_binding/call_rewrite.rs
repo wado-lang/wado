@@ -15,7 +15,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
-use crate::name::DeclaredHead;
+use crate::name::{DeclaredHead, FunctionId};
 use crate::package::Package;
 use crate::tir::{
     CallArg, EffectRef, FunctionRef, TemplateId, TirExpr, TirExprKind, TirFunction, deref_to_held,
@@ -354,6 +354,11 @@ impl CmCallSites {
     /// synthesized beside it.
     pub(in crate::synthesis) fn home(&self, key: &str) -> &ModuleSource {
         &self.homes[key]
+    }
+
+    /// The adapter of `import`, which `key` names.
+    pub(crate) fn adapter_id(&self, key: &str, import: &CmFunctionInfo) -> FunctionId {
+        FunctionId::new(self.home(key).clone(), import.binding_name())
     }
 
     /// The CM import `expr` calls and its key, where the registry of `flat`

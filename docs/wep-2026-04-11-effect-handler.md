@@ -90,7 +90,7 @@ section records only the current state.
   slots, structs, `WithHandler` desugaring), runs before
   monomorphization and so before drop elaboration: a handler held by
   value drops outside the `with`, where the one it shadowed answers.
-  `route_handled_calls` rewrites the call sites after
+  `route_operation_calls` rewrites the call sites after
   monomorphization, ahead of `cm_binding`, once every call's type
   arguments are concrete.
   Per instantiation key (the declaration and its type args),

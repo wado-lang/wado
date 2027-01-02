@@ -1,0 +1,36 @@
+// A handler answers the operations of `Future<Point>`, and the payload is still
+// reported at the call that names it.
+use { Request, Response, ErrorCode, Headers, Trailers } from "wasi:http";
+
+struct Point {
+    x: f64,
+}
+
+struct Mock {
+    made: i32,
+}
+
+impl Future<Point> for Mock { ..trap }
+
+fn make() with (Future, FutureWritable) {
+    let [_rx, _tx] = Future::<Point>::new();
+}
+
+export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
+    let mut mock = Mock { made: 0 };
+    with Future<Point> => &mut mock do {
+        make();
+    }
+
+    let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let headers = Headers::new();
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}
+
+__DATA__
+{
+    "wasi:http/service": {},
+    "compile_error": ":16:22: error: record type `Point` is used as a `future` / `stream` payload, which is only supported in library (`--lib`) components"
+}
