@@ -69,7 +69,7 @@ internal fn emit_compute(
     if room {
         compute.add_param({ name: "room", type: "i32" });
     }
-    let Entry { lines: mut lines, symbols: mut symbols, arguments, class, chosen, cache_fits } = entry;
+    let Entry { lines: mut lines, symbols: mut symbols, arguments, class, cache_fits, .. } = entry;
     // `recorded` takes the branches where it takes the lengths.
     let least_lengths = least_lengths(&checked, &carriers, &grown);
     let [record, least] = if conditions.is_empty() {
@@ -136,7 +136,7 @@ compiled for the capacities.${room_note}`,
             w.line(line);
         }
     });
-    emit_recorded(&mut w, &names, &arguments, &returned, &crossing, !chosen.is_empty(), false);
+    emit_recorded(&mut w, &names, &arguments, &returned, &crossing, !conditions.is_empty(), false);
     emit_least_extents(&mut w, &checked, &carriers, &names, &grown, &padded, &arguments, built.per_row, &least_lengths)?;
     emit_held(&mut w, &graph, &checked, &kept, &experts, arguments.first(Crossed::Weight), least);
     return Result::Ok(());

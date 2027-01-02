@@ -328,9 +328,9 @@ internal struct ScopeOwed {
 
 /// What `checked` owes and what each region in it owes, scope by scope.
 internal fn scopes_owed(checked: &Checked) -> List<ScopeOwed> {
-    let mut all = [
-        ScopeOwed { owed: checked.owed, fixed: checked.fixed },
-    ] as List<ScopeOwed>;
+    let mut all: List<ScopeOwed> = [
+        { owed: checked.owed, fixed: checked.fixed },
+    ];
     for let scopes of checked.regions.values() {
         for let within of scopes {
             all.extend(&scopes_owed(&within));
