@@ -12,6 +12,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
+use crate::intrinsic::Intrinsic;
 use crate::lower::wide_int_literal::method_ref;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTypeName, LocalMethodName, TypeHead};
@@ -3717,11 +3718,31 @@ fn generate_inspect_impls(
     module.functions.extend(generated);
 }
 
+/// What `builtin::binds_looser_than_cast(value)` answers in an instance. The
+/// `value` is a place, so dropping it loses no effect.
+fn binds_looser_than_cast(value: TirExpr, tt: &TypeTable) -> TirExpr {
+    let span = value.span;
+    let base = tt
+        .referent(value.type_id)
+        .expect("`binds_looser_than_cast` takes a `&T`");
+    match tt.get(base) {
+        ResolvedType::Function { .. } => bool_lit(true, span),
+        ResolvedType::Flags { .. } => {
+            let bits = common::convert(deref_expr(value, base, span), TypeTable::I32);
+            let set = common::builtin_call(Intrinsic::I32Popcnt, vec![bits], TypeTable::I32);
+            bool_op(TirBinaryOp::Gt, set, common::int_literal(1, span), span)
+        }
+        _ => bool_lit(false, span),
+    }
+}
+
 /// Mint the `fn(..)^Inspect` dispatch stubs the monomorphized program calls,
-/// each in the module whose call names it. A call is renamed first after its
-/// receiver's type: one written in a generic body is spelled through the
-/// body's parameters (`fn(T)->i32`, `fn(I::Item)->i32`), which only an
-/// instance's receiver has answered.
+/// each in the module whose call names it, and answer
+/// `builtin::binds_looser_than_cast`. A call is renamed first after its
+/// receiver's type: one written in a generic body is spelled through the body's
+/// parameters (`fn(T)->i32`, `fn(I::Item)->i32`), which only an instance's
+/// receiver has answered. The builtin reads an instance's type too, before
+/// lowering erases a newtype to its base.
 pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     struct CalledStubs<'a> {
         tt: &'a TypeTable,
@@ -3734,6 +3755,10 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             let TirExprKind::Call { func, args, .. } = &mut expr.kind else {
                 return;
             };
+            if func.is_intrinsic(Intrinsic::BindsLooserThanCast) {
+                *expr = binds_looser_than_cast(args[0].expr.clone(), self.tt);
+                return;
+            }
             let implemented =
                 (func.method_info.as_ref()).and_then(|info| self.tt.implemented_item(info));
             if implemented != Some(CompilerItem::Inspect) {

@@ -429,8 +429,9 @@ pub struct Unparser<'a> {
     /// The struct literals printed in parentheses: those the parser would read
     /// the `{` of as the block that follows, by [`unenclosed_struct_literals`].
     parenthesized_struct_literals: IndexSet<AstId>,
-    /// The paths of the module's `internal(…)` modifiers.
-    path_scopes: PathScopes,
+    /// The paths of the module's `internal(…)` modifiers. `None` for a fragment,
+    /// which elides them.
+    path_scopes: Option<&'a PathScopes>,
 }
 
 /// Where a list entry's line-end comment is found.
@@ -694,12 +695,12 @@ impl<'a> Unparser<'a> {
         self.last_unit = Some(next);
     }
 
-    pub fn unparse(mut self, module: &Module) -> String {
-        self.path_scopes.clone_from(module.path_scopes());
+    pub fn unparse(mut self, module: &'a Module) -> String {
+        self.path_scopes = Some(module.path_scopes());
         // A comment among an `internal(…)`'s paths is placed by
         // `emit_visibility` alone: no node's leading run may take it ahead of
         // its item.
-        for scope in self.path_scopes.values() {
+        for scope in module.path_scopes().values() {
             for comment in &self.all_comments {
                 if (scope.span.start..scope.span.end).contains(&comment.span.start) {
                     self.emitted_comments.insert(comment.span.start);
@@ -3038,7 +3039,11 @@ impl<'a> Unparser<'a> {
             self.output.push_str(&visibility.keyword(None));
             return;
         };
-        let scope = self.path_scopes[&id].clone();
+        let Some(scopes) = self.path_scopes else {
+            self.output.push_str(&visibility.keyword(None));
+            return;
+        };
+        let scope = &scopes[&id];
         self.output.push_str("internal(");
         let mut lo = scope.span.start;
         for (i, path) in scope.paths.iter().enumerate() {

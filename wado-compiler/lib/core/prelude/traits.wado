@@ -539,10 +539,17 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Inspect for L {
 /// distinct from its base, so `Inspect` is the one derivation that says which
 /// of the two it is looking at; every other kind's blanket holds for a newtype
 /// only after peeling to that base, and rank 1 of WEP 2026-09-01 puts this one
-/// first. A chain renders a link per instance: `7 as A as B`.
+/// first. A chain renders a link per instance: `7 as A as B`. A base
+/// `as` would bind into is parenthesized: `(P::Read | P::Write) as Q`.
 impl<affine N: ReflectNewtype<Base = B>, affine B: Inspect> Inspect for N {
     fn inspect(&self, f: &mut Formatter) {
-        B::inspect(&self as &B, &mut f);
+        if builtin::binds_looser_than_cast::<B>(&self as &B) {
+            f.write_str("(");
+            B::inspect(&self as &B, &mut f);
+            f.write_str(")");
+        } else {
+            B::inspect(&self as &B, &mut f);
+        }
         f.write_str(" as ");
         f.write_str(Reflect::<N>::decl_name());
     }

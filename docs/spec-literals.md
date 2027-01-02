@@ -1089,7 +1089,9 @@ Rules the table does not carry:
   construction is spelled. `Option` and `Result` are ordinary variants and get
   no short form.
 - A newtype writes its base, then `as` and its own name, as the cast that
-  builds it reads. A chain writes one link per newtype: `7 as A as B`.
+  builds it reads. A chain writes one link per newtype: `7 as A as B`. A
+  closure, and flags with more than one case set, are parenthesized:
+  `(|x: i32| x + 2) as F`, `(Perms::Read | Perms::Write) as P`.
 - An [extern handle](./spec-components.md#extern-handles) renders as the name
   of the resource its class names, whatever the static type says: `Element`. A
   class no resource in the

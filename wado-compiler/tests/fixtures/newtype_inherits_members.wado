@@ -60,7 +60,7 @@ impl Perm {
 // The flags' own impl answers before the `u32` it wraps.
 test "a flags' own methods through a newtype are the newtype's" {
     let b: M = M::both();
-    assert `${b:?}` == "Perm::read | Perm::write as M";
+    assert `${b:?}` == "(Perm::read | Perm::write) as M";
     let w: M = (Perm::read as M).widened();
     assert w == b;
 }

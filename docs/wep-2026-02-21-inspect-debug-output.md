@@ -63,7 +63,7 @@ Output follows Wado literal syntax where it has one.
 | `&T`                       | `&inspect(inner)`                      | `&42`                         |
 | `&mut T`                   | `&mut inspect(inner)`                  | `&mut Point { x: 1, y: 2 }`   |
 | Closure (default)          | Signature only                         | `\|i32\| -> i32`              |
-| Closure (`#` alternate)    | its source                             | `\|x: i32\| x + 1`            |
+| Closure (`#` alternate)    | Its source                             | `\|x: i32\| x + 1`            |
 
 `String` escaping covers `"`, `\`, and `\n` / `\r` / `\t`; any other control
 char (`< 0x20` or `0x7f`) is rendered as `\u{HEX}`. Printable non-ASCII is
@@ -78,7 +78,9 @@ Rules the table does not carry:
   `Red` — which is what construction syntax spells. `Option` is an ordinary
   variant and gets no short form.
 - A newtype inspects its base value, then appends `as` and the type's own
-  name, mirroring the cast that builds it.
+  name, mirroring the cast that builds it. A closure, and flags with
+  more than one case set, are parenthesized, since `as` would bind to their last
+  operand.
 - A resource is an opaque handle, so it renders as the type name and the
   handle in lowercase hex through `LowerHex` — never as a constructible value.
 - An unrestricted resource renders as its dynamic type: the resource whose

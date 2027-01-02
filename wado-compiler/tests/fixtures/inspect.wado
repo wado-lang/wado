@@ -125,6 +125,17 @@ test "flags" {
     assert `${none:?}` == "InspPerms::none()";
 }
 
+type Mine = InspPerms;
+type Ours = Mine;
+
+test "a newtype over flags parenthesizes joined cases" {
+    let rw = (InspPerms::Read | InspPerms::Write) as Mine;
+    assert `${rw:?}` == "(InspPerms::Read | InspPerms::Write) as Mine";
+    assert `${rw as Ours:?}` == "(InspPerms::Read | InspPerms::Write) as Mine as Ours";
+    assert `${InspPerms::Write as Mine:?}` == "InspPerms::Write as Mine";
+    assert `${InspPerms::none() as Mine:?}` == "InspPerms::none() as Mine";
+}
+
 test "closure" {
     let add_one = |x: i32| x + 1;
     assert `${add_one:?}` == "|i32| -> i32";
