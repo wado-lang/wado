@@ -12,15 +12,20 @@
 
 - [ ] `DeflateStream` is not translated, so no proof covers streaming
   compression: a change to `update`, `flush`, `finish`, `params` or `reset`
-  breaks no theorem. Done when what the calls return, however the input is
-  split and wherever `flush` or `params` falls, `decode` decodes to the input.
-- [ ] `InflateStream::next_stream` and `InflateStream::reset` are not proved,
-  so a stream decoding a second gzip member, or reused after `reset`, is not
-  shown to decode as the spec does.
-- [ ] `inflate_sync_find` and `compress_bound` are not proved: no theorem says
-  `compress_bound` bounds what `compress` writes, or which offset
-  `inflate_sync_find` returns for the first sync point (`00 00 FF FF`) at or
-  after `start`, and that it returns `-1` where there is none.
+  breaks no theorem. Done when, however the input is split and wherever
+  `flush`, `params` or `reset` falls, `decode` decodes what the calls since the
+  last `reset` returned to the input given since it.
+- [ ] `InflateStream::next_stream` and `InflateStream::reset` are not proved.
+  Done when a stream after `next_stream` decodes the stream that follows, a
+  raw one with matches reaching into the previous output, and one after `reset`
+  decodes a new stream, as the spec does.
+- [ ] `compress_bound` is not proved, and is not a bound for every format:
+  `compress_bound(0)` is 13, while `compress` writes 20 bytes of gzip for an
+  empty input. Done when, for the formats it covers, no `compress` output is
+  longer than `compress_bound` of the input's length.
+- [ ] `inflate_sync_find` is not proved. Done when a theorem states which
+  offset it returns for the first sync point (`00 00 FF FF`) at or after
+  `start`, and that it returns `-1` where there is none.
 
 ## `wado lean`
 
