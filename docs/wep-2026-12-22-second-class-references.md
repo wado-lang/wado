@@ -501,10 +501,14 @@ examples there quote fixtures that compile.
 - [ ] A build that checks contracts traps at a write to a cell or a `global`
   that is lent.
 - [ ] A write that may reach what is lent of a cell or a `global` warns. So does
-  one that is certain but that the error does not see: into a cell that a `mut`
-  variable or `&mut self` holds, where the lend lasts past one call; by a
-  closure in a `mut` variable, or one a callee is given; by a method that an
-  operator, a template or a trait bound calls.
+  one that is certain but that the error does not see:
+  - into a cell that a `mut` variable or `&mut self` holds, where the lend lasts
+    past one call, and into a cell inside a cell;
+  - by a closure in a `mut` variable, or one a callee is given;
+  - by a method that an operator, a template or a trait bound calls, by a
+    trait's default body, and by a parameter's default;
+  - of a whole place on one path and of a part of it on another;
+  - through a name lent by `&mut`, while an inner `&` lends the same place.
 
 ## Known gaps
 
