@@ -48,8 +48,8 @@ A waiting call reserves nothing, and gives up after 20 seconds. A turn kept for 
 client that has left would hold up everyone behind it.
 
 arXiv may refuse a request that was sent in time. Such a call takes another turn
-instead of failing. The pace slows with each refusal in a row, and is back to
-normal after one answer.
+if one comes before it gives up. The pace slows with each refusal in a row, and is
+back to normal after one answer.
 
 An instance keeps its pace from one request to the next. On Cloudflare, requests
 go to many instances in many places, which cannot see each other. So there one

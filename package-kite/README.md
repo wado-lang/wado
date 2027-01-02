@@ -50,9 +50,12 @@ the TeX. `read` then answers with the address of the PDF.
 
 arXiv asks a program for one request every 3 seconds to its API and every 15
 seconds to its pages, and Kite keeps to both. A call waits for its turn, up to 20
-seconds (50 on Cloudflare), and past that it says when to try again. When arXiv is
-busy it refuses requests too, and Kite sends them again within that time. The last 8
+seconds (50 on Cloudflare), and past that it says when to try again. The last 8
 papers read are kept, so reading another section of one asks arXiv for nothing.
+
+When arXiv is busy it refuses requests too. Turns then come further apart, and Kite
+sends the request again if its next turn comes within the same time. For a page,
+that is so only on Cloudflare.
 
 ## Run
 
