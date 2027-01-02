@@ -290,9 +290,10 @@ impl Checked {
         let fixed = self.fixed;
         for let name of self.shapes.keys() {
             for let axis of &mut self.shapes[name].axes {
-                axis.extent = axis.extent.given(&fixed);
+                axis = axis.given(&fixed);
             }
         }
+        self.axes.fix(&fixed);
         for let name of self.holders.keys() {
             self.holders[name].extents = self.holders[name].extents.map(
                 &|extents| extents.into_iter().map(|e| e.map(&|e| e.given(&fixed))).collect(),
@@ -314,6 +315,24 @@ impl Checked {
             self.zero_where[name] = self.zero_where[name].given(&fixed).unwrap_or(self.zero_where[name]);
         }
         self.counts = all_given(&self.counts, &fixed).into_iter().filter(|c| c.as_constant() matches { null }).collect();
+    }
+
+    /// Whether the scope, a region of `around`, runs at a length `around` leaves
+    /// open. What holds of it then need not hold around it.
+    internal fn fixes_more(&self, around: &Checked) -> bool {
+        return self.fixed.len() > around.fixed.len();
+    }
+
+    /// Write each axis the scope and its regions hold as `axes` reads it.
+    fn settle(&mut self, axes: &Axes) {
+        for let name of self.shapes.keys() {
+            self.shapes[name] = axes.read_shape(&self.shapes[name]);
+        }
+        for let output of self.regions.keys() {
+            for let within of &mut self.regions[output] {
+                within.settle(&axes);
+            }
+        }
     }
 
     /// The polynomial that is 0 exactly where `condition`, a bool of one
@@ -787,7 +806,7 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
         }
     }
     for let vi of graph.tensor_inputs() {
-        declare_dims(&vi, &scope.shapes[vi.name], &scope.fixed, &mut scope.owed, &mut scope.axes)?;
+        declare_dims(&vi, &scope.shapes[vi.name], &mut scope.owed, &mut scope.axes)?;
     }
     unspell_unbound(&graph, &mut scope.shapes);
     for let vi of graph.tensor_inputs() {
@@ -870,7 +889,7 @@ fn declared_over(vi: &ValueInfo, h: &Holder) -> Result<Holder, InferError> {
 /// `scope` given `vi`, of `shape` and the element `scope` holds, as `vi`
 /// declares them too.
 fn hold_declared(vi: &ValueInfo, shape: &Shape, scope: &mut Checked) -> Result<(), InferError> {
-    scope.shapes[vi.name] = held(&vi.name, merge_declared(&vi, &shape, &scope.fixed, &mut scope.owed, &mut scope.axes)?)?;
+    scope.shapes[vi.name] = held(&vi.name, merge_declared(&vi, &shape, &mut scope.owed, &mut scope.axes)?)?;
     return declared_as(&vi, Form::Tensor, scope.dtype(&vi.name));
 }
 
@@ -1750,11 +1769,16 @@ fn then_region(scope: &Checked, decided: &Option<Poly>) -> Checked {
 
 /// The axes of the scope `around` a region checked in `inner`, once it is. The
 /// two solve one set of classes, so a weight the region reads is named as the
-/// graph holds it. A word a region of fixed lengths declares stays there: it
-/// names a length that region alone has.
+/// graph holds it. What a region of fixed lengths solved holds at those lengths
+/// alone, so it is written into that region's shapes and stays there.
 fn axes_past(inner: &mut Checked, around: &Checked) -> Axes {
     inner.axes.depth -= 1;
-    return if inner.fixed.len() > around.fixed.len() { inner.axes.with_words_of(&around.axes) } else { inner.axes };
+    let solved = inner.axes;
+    if !inner.fixes_more(&around) {
+        return solved;
+    }
+    inner.settle(&solved);
+    return around.axes.with_classes_of(&solved);
 }
 
 /// The core operations of the branch `attr` of `node`, which every run takes,
@@ -1827,8 +1851,9 @@ fn joined_branches<L: Located>(
             let extent = owed_alike(&a.extent, &then_scope, &b.extent, &else_scope).unwrap_or(
                 Extent::symbol(&`${output}[${j}]`),
             );
+            // The else branch's, whose parts no fixed length cut.
             axes.push(if a.name == b.name {
-                Axis { ..a, extent };
+                Axis { ..b, extent };
             } else {
                 new_axis(&output, j, extent, &mut scope.axes);
             });
@@ -1888,10 +1913,16 @@ fn owed_equal(a: &Poly, b: &Poly, ties: &List<Poly>) -> bool {
 
 /// Give `scope` the shape `branch` read each of `scope`'s constants under, so
 /// the constant is spelled once around the branches. It is one tensor, so where
-/// `scope` holds it already, the two shapes meet.
+/// `scope` holds it already, the two shapes meet. The axes it met at lengths
+/// `branch` fixes are not its own, so it takes new ones.
 fn hoist_constants<L: Located>(node: &L, scope: &mut Checked, branch: &Checked) -> Result<(), InferError> {
+    let at_fixed = branch.fixes_more(&scope);
     for let [name, shape] of branch.shapes.entries() {
         if !scope.known.contains_key(name) {
+            continue;
+        }
+        if at_fixed {
+            materialize(&name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
             continue;
         }
         let Some(outer) = scope.shapes.get(name) else {
@@ -2187,11 +2218,10 @@ fn static_shape(tensor: &String, extents: &List<i32>, axes: &mut Axes) -> Result
 /// The graph's output declaration merged into what the nodes produced, as ONNX's
 /// `mergeInDimensionInfo` does: a declared static extent settles a symbolic
 /// one, and the inputs owe that the two are equal. A `dim_param` is declared as
-/// one on an input is, at the lengths `fixed`.
+/// one on an input is.
 fn merge_declared(
     vi: &ValueInfo,
     produced: &Shape,
-    fixed: &HashMap<String, i64>,
     owed: &mut List<Condition>,
     axes: &mut Axes,
 ) -> Result<Shape, InferError> {
@@ -2206,7 +2236,7 @@ fn merge_declared(
             produced: produced.rank(),
         }));
     }
-    declare_dims(&vi, &produced, &fixed, &mut owed, &mut axes)?;
+    declare_dims(&vi, &produced, &mut owed, &mut axes)?;
     let mut merged = produced;
     for let mut i = 0; i < dims.len(); i += 1 {
         let axis = merged.axes[i];
@@ -2238,16 +2268,9 @@ fn merge_declared(
 
 /// Record each `dim_param` boundary tensor `vi` declares on `shape`'s axes,
 /// where it is one name rather than arithmetic. ONNX reads one `dim_param` as
-/// one length, so each axis meets the one its word was first declared on, which
-/// has the lengths `fixed`, and `owed` gains what the inputs owe for the two
-/// lengths to agree.
-fn declare_dims(
-    vi: &ValueInfo,
-    shape: &Shape,
-    fixed: &HashMap<String, i64>,
-    owed: &mut List<Condition>,
-    axes: &mut Axes,
-) -> Result<(), InferError> {
+/// one length, so each axis meets the one its word was first declared on, and
+/// `owed` gains what the inputs owe for the two lengths to agree.
+fn declare_dims(vi: &ValueInfo, shape: &Shape, owed: &mut List<Condition>, axes: &mut Axes) -> Result<(), InferError> {
     let Some(dims) = dims_of(&vi.rank) else {
         return Result::Ok(());
     };
@@ -2259,10 +2282,9 @@ fn declare_dims(
             continue;
         }
         let axis = shape.axes[i];
-        let Some(declared) = axes.declare(&axis, &word, &vi.name) else {
+        let Some(first) = axes.declare(&axis, &word, &vi.name) else {
             continue;
         };
-        let first = Axis { ..declared, extent: declared.extent.given(&fixed) };
         if Shape::agree(&first, &axis, &vi.name, &mut owed, &mut axes).is_err() {
             builtin::cold_path();
             return Result::Err(InferError::Declared(DeclaredConflict {

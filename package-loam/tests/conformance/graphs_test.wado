@@ -46,6 +46,11 @@ use asked from "./asked.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use staircase from "./staircase.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use indexed32 from "./indexed32.onnxtext"
     with {
         type: "onnxtext",
@@ -411,7 +416,7 @@ test "what a branch owes is checked where it runs" {
 test "one model runs the branch each sequence's length picks" {
     let mut cpu = CpuBackend {};
     let mut m = asked::Model::new(asked::Params::embedded(&mut cpu));
-    let state = Tensor::<f32, [asked::S, asked::X1]> {
+    let state = Tensor::<f32, [asked::P0, asked::X1]> {
         data: [10.0, 20.0],
         extents: [1, 2],
     };
@@ -434,6 +439,36 @@ test "one model runs the branch each sequence's length picks" {
         let o = asked::compute(&mut cpu, &given, &state, &mut m).unwrap();
         assert o.Y.extents == given.extents && o.Y.data == sums;
         assert o.Q.extents == [1, 2] && o.Q.data == last;
+    }
+}
+
+test "one model runs the branch two conditions, one in the other, pick by length" {
+    let mut cpu = CpuBackend {};
+    let mut m = staircase::Model::new(staircase::Params::embedded(&mut cpu));
+    for let [length, y] of [
+        [
+            1,
+            [1.0, 2.0],
+        ],
+        [
+            2,
+            [4.0, 6.0],
+        ],
+        [
+            3,
+            [5.0, -6.0],
+        ],
+        [
+            4,
+            [5.0, -6.0],
+        ],
+    ] as List<[i32, List<f32>]> {
+        let x = Tensor::<f32, [staircase::S, staircase::X1]> {
+            data: (1..=2 * length).into_iter().map(|i| i as f32).collect(),
+            extents: [length, 2],
+        };
+        let o = staircase::compute(&mut cpu, &x, &mut m).unwrap();
+        assert o.extents == [1, 2] && o.data == y;
     }
 }
 

@@ -128,10 +128,18 @@ internal fn decoding_axes(
         let Lengths(p) = c.decider else {
             continue;
         };
+        // How far a step moves `p`, each length it reads by 1 or not at all.
+        let mut moved: i64 = 0;
         for let symbol of p.symbols() {
             if moves_a_step(&symbol, &total, &grown)? {
-                return refused(`an If branches on ${symbol}, which each step moves`);
+                let Some([coefficient, _]) = p.linear_in(&symbol) else {
+                    return refused(`an If branches on ${p}, which each step moves`);
+                };
+                moved += coefficient;
             }
+        }
+        if moved != 0 {
+            return refused(`an If branches on ${p}, which each step moves`);
         }
     }
     for let [past, present] of crossing.pairs {

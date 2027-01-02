@@ -367,6 +367,10 @@ test "an index presumed counts from the start, and from the end where it is neve
     assert back.presumed(&mut below) == Option::Some(minus(m, n));
     assert below.len() == 1 && below[0].slack == minus(n, c(1));
     assert below[0].reason == "Y = Slice: -N must be negative";
+
+    let mut first: List<Condition> = [];
+    let zero = Poly::min_of(&c(0), &minus(n, c(5)), &ORIGIN);
+    assert Poly::from_end(&zero, &m, &ORIGIN).unwrap().presumed(&mut first) == Option::Some(c(0));
 }
 
 test "an extent grows with a symbol it reads only through terms that rise with it" {

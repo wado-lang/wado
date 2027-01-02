@@ -129,7 +129,7 @@ impl Symbol {
             _::Max => owes(&mut conditions, &d.origin, a.try_sub(&operands[1]), `${a} must be at least ${operands[1]}`),
             _::FromEnd => {
                 let back = Poly::constant(0).try_sub(&a);
-                if back matches { Some(b) && b.is_nonnegative() } {
+                if !a.is_nonnegative() && back matches { Some(b) && b.is_nonnegative() } {
                     let below = Poly::constant(-1).try_sub(&a);
                     return if owes(&mut conditions, &d.origin, below, `${a} must be negative`) {
                         a.try_add(&operands[1]);

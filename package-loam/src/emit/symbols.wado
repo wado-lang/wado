@@ -197,6 +197,16 @@ impl HeldCondition {
             Lengths(p) => symbols.spell(&p).map(&|length| `${length} == 0`),
         };
     }
+
+    /// The branch `chosen` holds where a program is recorded at `lengths`: the
+    /// one they pick, since the other need not hold at them, or none, for both,
+    /// where an input picks.
+    internal fn at(&self, lengths: &HashMap<String, i64>) -> String {
+        return match &self.decider {
+            Input(_) => "null",
+            Lengths(p) => `Option::Some(${p.at(&lengths).expect("the inputs bind what a condition reads") == 0})`,
+        };
+    }
 }
 
 /// Each symbol an axis of the tensors `groups` lists carries, read off the first

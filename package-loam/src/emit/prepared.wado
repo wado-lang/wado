@@ -303,24 +303,34 @@ fn grown_lengths(
 /// The value the graph owes `symbol` to be, where it owes it to equal a sum
 /// of the other inputs' lengths: `symbol` once in a slack owed to be 0,
 /// beside no grown length. A branch owes it where it runs, and a branch that
-/// reads no past owes it nothing, so each scope that solves it must agree.
+/// reads no past owes it nothing, so the value is one that each scope that
+/// solves it finds at the lengths it fixes.
 fn owed_value(checked: &Checked, symbol: &String, grown: &List<Grown>) -> Option<Poly> {
-    let mut value: Option<Poly> = null;
-    for let owed of scopes_owed(&checked) {
-        let Some(found) = solved_in(&owed, &symbol, &grown) else {
-            continue;
-        };
-        if let Some(v) = value && v != found {
-            return null;
+    let mut found: List<[Poly, HashMap<String, i64>]> = [];
+    for let scope of scopes_owed(&checked) {
+        if let Some(value) = solved_in(&scope.owed, &symbol, &grown) {
+            found.push([value, scope.fixed]);
         }
-        value = Option::Some(found);
     }
-    return value;
+    for let [value, _] of &found {
+        if found.into_iter().all(&|other| value.given(&other.1) == Option::Some(other.0)) {
+            return Option::Some(value);
+        }
+    }
+    return null;
+}
+
+/// What a scope owes, and the lengths it fixes.
+internal struct ScopeOwed {
+    internal owed: List<Condition>,
+    internal fixed: HashMap<String, i64>,
 }
 
 /// What `checked` owes and what each region in it owes, scope by scope.
-internal fn scopes_owed(checked: &Checked) -> List<List<Condition>> {
-    let mut all: List<List<Condition>> = [checked.owed];
+internal fn scopes_owed(checked: &Checked) -> List<ScopeOwed> {
+    let mut all = [
+        ScopeOwed { owed: checked.owed, fixed: checked.fixed },
+    ] as List<ScopeOwed>;
     for let scopes of checked.regions.values() {
         for let within of scopes {
             all.extend(&scopes_owed(&within));

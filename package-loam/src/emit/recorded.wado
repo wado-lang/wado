@@ -18,10 +18,13 @@ global RAISES: i32 = 4096;
 
 /// The least lengths, found by raising each from 1, that keep every extent of
 /// `checked` from being negative and meet what it owes of its inputs. The past
-/// of each of `grown` rises from 0, which it is at a first run. A length some
-/// branch runs at alone is that, so that every branch is recorded at lengths it
-/// holds at.
-fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<GrownLength>) -> HashMap<String, i64> {
+/// of each of `grown` rises from 0, which it is at a first run, and one the
+/// graph owes to be a sum of the others is that sum.
+internal fn least_lengths(
+    checked: &Checked,
+    carriers: &List<Carrier>,
+    grown: &List<GrownLength>,
+) -> HashMap<String, i64> {
     let mut lengths: HashMap<String, i64> = HashMap::new();
     for let c of carriers {
         lengths[c.solved.symbol] = 1;
@@ -29,20 +32,13 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
     for let g of grown {
         lengths[g.grown.symbol] = 0;
     }
-    let fixed = lengths_fixed(&checked);
-    for let [symbol, n] of fixed.entries() {
-        lengths[symbol] = n;
-    }
     let mut needed: List<Poly> = [];
     let mut listed: HashSet<String> = HashSet::new();
-    // No rise moves a fixed length, so what is needed reads none.
-    let mut need = |p: &Poly| if let Some(open) = p.given(&fixed)
-        && open.as_constant() matches { null }
-        && listed.insert(`${open}`) {
-        needed.push(open);
+    let mut need = |p: &Poly| if p.as_constant() matches { null } && listed.insert(`${p}`) {
+        needed.push(p);
     };
-    for let owed of scopes_owed(&checked) {
-        for let condition of owed {
+    for let scope of scopes_owed(&checked) {
+        for let condition of scope.owed {
             need(&condition.slack);
         }
     }
@@ -57,20 +53,12 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
         };
         lengths[symbol] += 1;
     }
-    return lengths;
-}
-
-/// The lengths `checked` and each region in it run at alone.
-fn lengths_fixed(checked: &Checked) -> HashMap<String, i64> {
-    let mut all = checked.fixed;
-    for let scopes of checked.regions.values() {
-        for let within of scopes {
-            for let [symbol, n] of lengths_fixed(&within).entries() {
-                assert all.get_or_insert(symbol, n) == n, "the branches of a model each run at one number of a length";
-            }
+    for let { grown: g, owed } of grown {
+        if let Some(sum) = owed {
+            lengths[g.symbol] = sum.at(&lengths).expect("a sum of lengths this small is one");
         }
     }
-    return all;
+    return lengths;
 }
 
 /// A symbol whose rise from its length in `lengths` raises one of `needed` that
@@ -94,7 +82,7 @@ fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<Stri
     return null;
 }
 
-/// `least_extents`: the extents `recorded` takes at the least lengths the
+/// `least_extents`: the extents `recorded` takes at `lengths`, the least the
 /// graph admits, as `compute` pads them to their capacities.
 internal fn emit_least_extents(
     w: &mut CodeWriter,
@@ -105,8 +93,9 @@ internal fn emit_least_extents(
     padded: &List<String>,
     arguments: &ProgramArguments,
     per_row: bool,
+    lengths: &HashMap<String, i64>,
 ) -> Result<(), EmitError> {
-    let mut symbols = Symbols::at(&carriers, &names, checked.counts, &least_lengths(&checked, &carriers, &grown));
+    let mut symbols = Symbols::at(&carriers, &names, checked.counts, &lengths);
     symbols.derive_owed(&grown);
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(

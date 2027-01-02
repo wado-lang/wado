@@ -498,7 +498,9 @@ fn branch_block(
     let types: List<String> = results.into_iter().map(|o| prepared_type(&checked, &o)).collect();
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
     let axes = axis_list(&checked.shapes[held]);
-    let opening = match symbols.chosen_branch(&operation) {
+    let choice = symbols.chosen_branch(&operation);
+    assert choice matches { Some(_) } || !then_branch.checked.fixes_more(&checked), "a program reads the lengths a condition asks, so its inputs give them";
+    let opening = match choice {
         Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(&mut backend, ${condition}, ${chosen}, &mut |backend, taken| {`,
         null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut |backend, taken| {`,
     };
@@ -636,5 +638,8 @@ fn loop_block(
 /// axes `to` has beyond `from` lead, at extent 1.
 fn lifted_to(element: &ElementKind, from: &Shape, to: &Shape, operand: &String) -> String {
     let axes = `${element}, [${axis_list(&from)}], [${axis_list(&to)}]`;
+    if from.rank() == to.rank() {
+        return `backend.relabeled::<${axes}>(${operand})`;
+    }
     return `lifted::<${BACKEND_PARAM}, ${axes}>(&mut backend, ${operand}, ${to.rank()})`;
 }

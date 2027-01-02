@@ -92,6 +92,11 @@ use hidden from "./hidden.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use staircase from "./staircase.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use asked from "./asked.onnxtext"
     with {
         type: "onnxtext",
@@ -858,7 +863,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // An `If` on a length: each length's program records the branch it picks.
     let mut asked_gpu = asked::Model::new(asked::Params::embedded(&mut gpu));
     let mut asked_cpu = asked::Model::new(asked::Params::embedded(&mut cpu));
-    let state = Tensor::<f32, [asked::S, asked::X1]> {
+    let state = Tensor::<f32, [asked::P0, asked::X1]> {
         data: [10.0, 20.0],
         extents: [1, 2],
     };
@@ -871,6 +876,20 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         let wanted = asked::compute(&mut cpu, &x, &state, &mut asked_cpu).unwrap();
         println(`compiled asked ${length} sums ${deviation(&ran.Y.data, &wanted.Y.data)}`);
         println(`compiled asked ${length} last ${deviation(&ran.Q.data, &wanted.Q.data)}`);
+    }
+
+    // Two such, one in the other's else branch. A load records the last branch,
+    // which alone holds at the least length it owes.
+    let mut staircase_gpu = staircase::Model::new(staircase::Params::embedded(&mut gpu));
+    let mut staircase_cpu = staircase::Model::new(staircase::Params::embedded(&mut cpu));
+    for let length of 1..=3 {
+        let x = Tensor::<f32, [staircase::S, staircase::X1]> {
+            data: (0..<2 * length).into_iter().map(|i| i as f32).collect(),
+            extents: [length, 2],
+        };
+        let ran = staircase::compute(&mut gpu, &x, &mut staircase_gpu).unwrap();
+        let wanted = staircase::compute(&mut cpu, &x, &mut staircase_cpu).unwrap();
+        println(`compiled staircase ${length} ${deviation(&ran.data, &wanted.data)}`);
     }
 
     for let times of [0, 1, 4] as List<i64> {
