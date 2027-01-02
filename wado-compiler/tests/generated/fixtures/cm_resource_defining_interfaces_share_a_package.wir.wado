@@ -41,11 +41,11 @@ type "functype//wasi/$wasi:demo/net@0.1.0#[method]socket.peer" = fn(i32, i32);  
 
 type "functype//wasi/$wasi:demo/net@0.1.0#[method]peer.port" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]adapter.id" = fn(ref null "core:prelude//$Resource") -> u32;  // TypeId(12)
+type "functype//./cm_resource_defining_interfaces_share_a_package.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#[method]peer.port" = fn(ref null "core:prelude//$Resource") -> u32;  // TypeId(13)
+type "functype//./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]adapter.id" = fn(ref null "core:prelude//$Resource") -> u32;  // TypeId(13)
 
-type "functype//./cm_resource_defining_interfaces_share_a_package.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#[method]peer.port" = fn(ref null "core:prelude//$Resource") -> u32;  // TypeId(14)
 
 type "functype//wasi/resource-drop:./cm_resource_defining_interfaces_share_a_package.wado#Adapter" = fn(i32);  // TypeId(15)
 
@@ -81,52 +81,6 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>$0: ref "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>" = struct.new "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>$1: ref "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>" = struct.new "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>" { 0 };
-
-fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.adapter"(self) with Device {
-    let $outptr: i32;
-    let $option_result: ref null "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>";
-    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    self = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>$0;
-    if self != 0 {
-        $option_result = struct.new "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $option_result;
-}
-
-fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
-    return "wasi/$wasi:demo/gfx@0.1.0#get-device"();
-}
-
-fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]adapter.id"(self) with Adapter {
-    return "wasi/$wasi:demo/gfx@0.1.0#[method]adapter.id"(if @unlikely(ref.is_null(self.backing) == 0) {
-        unreachable;
-    }; self.value);
-}
-
-fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#[method]socket.peer"(self) with Socket {
-    let $outptr: i32;
-    let $option_result: ref null "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>";
-    "wasi/$wasi:demo/net@0.1.0#[method]socket.peer"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    self = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>$1;
-    if self != 0 {
-        $option_result = struct.new "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $option_result;
-}
-
-fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#get-socket"() with Net {
-    return "wasi/$wasi:demo/net@0.1.0#get-socket"();
-}
-
-fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#[method]peer.port"(self) with Peer {
-    return "wasi/$wasi:demo/net@0.1.0#[method]peer.port"(if @unlikely(ref.is_null(self.backing) == 0) {
-        unreachable;
-    }; self.value);
-}
 
 fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_export__run"() {
     let adapter: ref null "core:prelude//$Resource";
@@ -191,6 +145,52 @@ fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_export__run"() {
         "wasi/resource-drop:./cm_resource_defining_interfaces_share_a_package.wado#Socket"($temp_2);
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.adapter"(self) with Device {
+    let $outptr: i32;
+    let $option_result: ref null "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>";
+    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    self = builtin::load_u8($outptr);
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>$0;
+    if self != 0 {
+        $option_result = struct.new "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Adapter>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $option_result;
+}
+
+fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
+    return "wasi/$wasi:demo/gfx@0.1.0#get-device"();
+}
+
+fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]adapter.id"(self) with Adapter {
+    return "wasi/$wasi:demo/gfx@0.1.0#[method]adapter.id"(if @unlikely(ref.is_null(self.backing) == 0) {
+        unreachable;
+    }; self.value);
+}
+
+fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#[method]socket.peer"(self) with Socket {
+    let $outptr: i32;
+    let $option_result: ref null "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>";
+    "wasi/$wasi:demo/net@0.1.0#[method]socket.peer"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    self = builtin::load_u8($outptr);
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>$1;
+    if self != 0 {
+        $option_result = struct.new "core:prelude/option.wado//Option<./cm_resource_defining_interfaces_share_a_package.wado/Peer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $option_result;
+}
+
+fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#get-socket"() with Net {
+    return "wasi/$wasi:demo/net@0.1.0#get-socket"();
+}
+
+fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#[method]peer.port"(self) with Peer {
+    return "wasi/$wasi:demo/net@0.1.0#[method]peer.port"(if @unlikely(ref.is_null(self.backing) == 0) {
+        unreachable;
+    }; self.value);
 }
 
 export fn "./cm_resource_defining_interfaces_share_a_package.wado/$cm_export__run" as "run"

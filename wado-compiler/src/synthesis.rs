@@ -1,10 +1,10 @@
 //! TIR synthesis: the functions user code cannot express — auto-derived `Eq` /
 //! `Ord` for enums, `Inspect` / `Display` fallback impls, a template shape's
-//! per-hole formatting bridge, and Component Model import / export adapters.
+//! per-hole formatting bridge, and Component Model bindings.
 //! What emits a trait call runs pre-monomorphize, so the call resolves to a
 //! concrete implementation there. What needs concrete types runs after it: a
 //! type's reflect bridges, a worker's entries, the drops of affine values, and
-//! the Component Model's async and resource primitives.
+//! the binding of what the program calls of the Component Model.
 
 pub mod affine_drop;
 pub mod cm_binding;
@@ -19,7 +19,6 @@ pub mod template;
 pub mod traits;
 pub mod widen;
 pub mod worker_entries;
-
 
 use crate::compiler_host::Code;
 use crate::module_source::ModuleSource;
@@ -85,7 +84,7 @@ fn synthesize_reflect_metadata(project: &mut Package) {
 ///    the auto-derived bodies dispatch through
 /// 2. Traits — generates `Eq`/`Ord` for enums, `Inspect`/`Display` for all types
 /// 3. Template shapes — each shape's `$hole_fmt` bridge into the format traits
-/// 4. CM bindings — generates Component Model boundary adapters
+/// 4. CM bindings — binds what the host calls across the Component Model boundary
 pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     let mut project = project;
 
@@ -119,7 +118,7 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
         effect_dispatch::synthesize_dispatch(project, &call_sites).map_err(SynthesisError::from)?;
     project.cm_call_sites = call_sites;
 
-    // Before CM bindings, which export `respond`.
+    // Before the export adapters, which export `respond`.
     worker_entries::synthesize_worker_export(&mut project);
 
     cm_binding::generate_export_adapters(project)

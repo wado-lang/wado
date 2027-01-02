@@ -81,19 +81,19 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(21)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
-type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call" = fn(ref extern);  // TypeId(23)
+type "functype//./type_pattern_of_a_lent_resource.wado/$cm_export__run" = fn();  // TypeId(23)
 
-type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call-f64" = fn(ref extern, f64);  // TypeId(24)
+type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call" = fn(ref extern);  // TypeId(24)
 
-type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(25)
+type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call-f64" = fn(ref extern, f64);  // TypeId(25)
 
-type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call-handle-to-u16" = fn(ref extern, ref extern) -> u16;  // TypeId(26)
+type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(26)
 
-type "functype//./type_pattern_of_a_lent_resource.wado/$cm_extern_slot_put" = fn(ref extern) -> i32;  // TypeId(27)
+type "functype//./type_pattern_of_a_lent_resource.wado/$cm_callback__call-handle-to-u16" = fn(ref extern, ref extern) -> u16;  // TypeId(27)
 
-type "functype//./type_pattern_of_a_lent_resource.wado/$cm_extern_slot_get" = fn(i32) -> ref extern;  // TypeId(28)
+type "functype//./type_pattern_of_a_lent_resource.wado/$cm_extern_slot_put" = fn(ref extern) -> i32;  // TypeId(28)
 
-type "functype//./type_pattern_of_a_lent_resource.wado/$cm_export__run" = fn();  // TypeId(29)
+type "functype//./type_pattern_of_a_lent_resource.wado/$cm_extern_slot_get" = fn(i32) -> ref extern;  // TypeId(29)
 
 type "functype//./type_pattern_of_a_lent_resource.wado/$initialize_modules$cold0" = fn();  // TypeId(30)
 
@@ -200,6 +200,20 @@ global mut global:core:rt::EXTERN_SLOTS: ref null "core:prelude/list.wado//List<
 global mut global:core:rt::FREE_EXTERN_SLOTS: ref null "core:prelude/list.wado//List<i32>" = ref.null none;
 global mut global:./type_pattern_of_a_lent_resource.wado::$modules_initialized: bool = 0;
 
+fn "./type_pattern_of_a_lent_resource.wado/$cm_export__run"() {
+    $inline__initialize_modules_0: block {
+        break_if $inline__initialize_modules_0 @likely(global:./type_pattern_of_a_lent_resource.wado::$modules_initialized);
+        cold_path;
+        "./type_pattern_of_a_lent_resource.wado/$initialize_modules$cold0"();
+    };
+    $inline__initialize_modules_2: block {
+        break_if $inline__initialize_modules_2 @likely(global:./type_pattern_of_a_lent_resource.wado::$modules_initialized);
+        cold_path;
+        "./type_pattern_of_a_lent_resource.wado/$initialize_modules$cold0"();
+    };
+    "wasi/task-return"(0);
+}
+
 fn "./type_pattern_of_a_lent_resource.wado/$cm_callback__call"(closure) {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     $inline__initialize_modules_0: block {
@@ -302,20 +316,6 @@ fn "./type_pattern_of_a_lent_resource.wado/$cm_extern_slot_get"(a0) {
         "core:rt/panic"(array.new_data<u8>("called Option::unwrap() on a None value"), 39);
         unreachable;
     };
-}
-
-fn "./type_pattern_of_a_lent_resource.wado/$cm_export__run"() {
-    $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:./type_pattern_of_a_lent_resource.wado::$modules_initialized);
-        cold_path;
-        "./type_pattern_of_a_lent_resource.wado/$initialize_modules$cold0"();
-    };
-    $inline__initialize_modules_2: block {
-        break_if $inline__initialize_modules_2 @likely(global:./type_pattern_of_a_lent_resource.wado::$modules_initialized);
-        cold_path;
-        "./type_pattern_of_a_lent_resource.wado/$initialize_modules$cold0"();
-    };
-    "wasi/task-return"(0);
 }
 
 fn "./type_pattern_of_a_lent_resource.wado/$initialize_modules$cold0"() {

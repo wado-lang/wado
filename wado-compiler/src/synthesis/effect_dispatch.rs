@@ -20,9 +20,9 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FqTypeName, FunctionId, LocalMethodName, cm_wrap_async_func_name, dispatch_field_name,
-    dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name, effect_default_impl_name,
-    effect_namespace, mangle_generic_name, minted_name,
+    DeclaredHead, FqTypeName, FunctionId, LocalMethodName, cm_wrap_async_func_name,
+    dispatch_field_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
+    effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::cm_binding::CmCallSites;
@@ -968,7 +968,7 @@ fn with_context(
 }
 
 /// Build the wrapper-fallback placeholder for a resource operation: the same
-/// pre-cm_binding shape user code emits — a method call for instance ops, `Call`
+/// unbound shape user code emits — a method call for instance ops, `Call`
 /// for static ones — with `method_info` carrying the original `cm_name`, which
 /// is what lets `rewrite_cm_resource_methods` route it afterwards.
 fn build_resource_fallback_call(

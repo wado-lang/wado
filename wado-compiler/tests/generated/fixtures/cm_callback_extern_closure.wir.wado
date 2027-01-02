@@ -109,15 +109,15 @@ type "functype//wasi/$example:demo/target#tick" = fn(ref extern, ref extern);  /
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(29)
 
-type "functype//./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(30)
+type "functype//./cm_callback_extern_closure.wado/$cm_export__run" = fn();  // TypeId(30)
 
-type "functype//./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick" = fn(ref extern, ref extern);  // TypeId(31)
+type "functype//./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(31)
 
-type "functype//./cm_callback_extern_closure.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(32)
+type "functype//./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick" = fn(ref extern, ref extern);  // TypeId(32)
 
-type "functype//./cm_callback_extern_closure.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(33)
+type "functype//./cm_callback_extern_closure.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(33)
 
-type "functype//./cm_callback_extern_closure.wado/$cm_export__run" = fn();  // TypeId(34)
+type "functype//./cm_callback_extern_closure.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(34)
 
 type "functype//./cm_callback_extern_closure.wado/run$cold0$dae[$context]" = fn(i32);  // TypeId(35)
 
@@ -222,24 +222,6 @@ global global:./cm_callback_extern_closure.wado::$const_obj_0: ref "core:prelude
 global global:./cm_callback_extern_closure.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 global global:core:builtin::$shared$./cm_callback_extern_closure.wado//$Context$0: ref "./cm_callback_extern_closure.wado//$Context" = struct.new "./cm_callback_extern_closure.wado//$Context" { ./cm_callback_extern_closure.wado/Target: ref.null none };
 
-fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, listener);
-}
-
-fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(self, listener) with Target {
-    "wasi/$example:demo/target#tick"(self, listener);
-}
-
-fn "./cm_callback_extern_closure.wado/$cm_callback__call-handle"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_extern_closure.wado//$Context$0);
-}
-
-fn "./cm_callback_extern_closure.wado/$cm_callback__call-i32"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
-    call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_2"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_extern_closure.wado//$Context$0);
-}
-
 fn "./cm_callback_extern_closure.wado/$cm_export__run"() {
     let ticks: ref "core:prelude//$Cell<i32>";
     let events: ref "core:prelude//$Cell<i32>";
@@ -272,6 +254,24 @@ fn "./cm_callback_extern_closure.wado/$cm_export__run"() {
         "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(target, extern.externalize(struct.new "canonical//CanonicalClosure_2" { env: struct.new "./cm_callback_extern_closure.wado//$Closure_5@run" { $capture_0: ticks }, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_2" }));
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
+    "wasi/$example:demo/target#listen"(self, listener);
+}
+
+fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(self, listener) with Target {
+    "wasi/$example:demo/target#tick"(self, listener);
+}
+
+fn "./cm_callback_extern_closure.wado/$cm_callback__call-handle"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_extern_closure.wado//$Context$0);
+}
+
+fn "./cm_callback_extern_closure.wado/$cm_callback__call-i32"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
+    call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_2"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_extern_closure.wado//$Context$0);
 }
 
 fn "./cm_callback_extern_closure.wado/run$cold0$dae[$context]"($v_2) with Target {
