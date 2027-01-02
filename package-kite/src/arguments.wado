@@ -98,55 +98,19 @@ impl Form for Category {
     }
 }
 
-/// Words to search for, in which a phrase may be quoted.
-pub struct Words {
+/// A word, a phrase or a name, as the API takes it between quotes.
+pub struct Phrase {
 }
 
-impl Form for Words {
+impl Form for Phrase {
     fn expected() -> String {
-        return "one or more words, with every quote closed";
+        return "a word or a phrase, with a letter or a digit in it";
     }
 
     fn read(text: &String) -> Option<String> {
-        let quotes = text.bytes().filter(|b| b == b'"').count();
-        return if quotes % 2 == 0 && !terms_of(text).is_empty() { Some(text) } else { null };
-    }
-}
-
-/// The words of `text`, and its quoted phrases, each as one term.
-pub fn terms_of(text: String) -> List<String> {
-    let mut terms: List<String> = [];
-    let mut quoted = false;
-    for let part of text.split("\"") {
-        let found: List<String> = if quoted { [part] } else { part.split_whitespace().collect() };
-        for let text of found {
-            if let Some(term) = term_of(text) {
-                terms.push(term);
-            }
-        }
-        quoted = !quoted;
-    }
-    return terms;
-}
-
-/// `text` as the API takes it between quotes, or `None` where nothing in it can
-/// be searched for: the API takes that for no condition, and finds every paper.
-fn term_of(text: String) -> Option<String> {
-    let term = text.replace("\"", "").replace("\\", "").trim_ascii().to_string();
-    return if term.bytes().any(&|b| b >= 0x80 || b.is_ascii_alphanumeric()) { Some(term) } else { null };
-}
-
-/// A person's name.
-pub struct Name {
-}
-
-impl Form for Name {
-    fn expected() -> String {
-        return "a name";
-    }
-
-    fn read(text: &String) -> Option<String> {
-        return term_of(text);
+        let phrase = text.replace("\"", "").replace("\\", "").trim_ascii().to_string();
+        // The API takes one without either for no condition, and finds every paper.
+        return if phrase.bytes().any(&|b| b >= 0x80 || b.is_ascii_alphanumeric()) { Some(phrase) } else { null };
     }
 }
 

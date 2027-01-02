@@ -24,9 +24,6 @@ global PAGE_GAP: u64 = 15_000_000_000;
 /// A long paper of many formulas runs to a few megabytes.
 global MAX_RESPONSE_BYTES: i32 = 20_000_000;
 
-/// Why a request did not go, where too many others wait.
-global BUSY: String = "other requests to arXiv are waiting, and it takes one every few seconds. Try again in a minute";
-
 /// The sites themselves, over HTTP. Copies of one keep one pace.
 pub struct Sites {
     queries: Shared<Pace> = Shared::new(Pace::new(QUERY_GAP)),
@@ -51,7 +48,7 @@ impl ArXiv for Sites {
             Ok([500, _]) && params.iter_value().any(&|p| p.0 == "id_list") => Result::Err(
                 "arXiv answered 500, as it does for an early version of some old papers. If an id has a version, leave it out",
             ),
-            Ok([status, _]) => Result::Err(unexpected(status)),
+            Ok([status, _]) => Result::Err(`arXiv answered ${status}`),
             Err(reason) => Result::Err(reason),
         };
     }
@@ -60,17 +57,15 @@ impl ArXiv for Sites {
         resume match fetch(self.pages, "https://arxiv.org", `/html/${id}`, []) {
             Ok([200, body]) => Result::Ok(Some(body)),
             Ok([404, _]) => Result::Ok(null),
-            Ok([status, _]) => Result::Err(unexpected(status)),
+            Ok([status, _]) => Result::Err(`arXiv answered ${status}`),
             Err(reason) => Result::Err(reason),
         };
     }
 }
 
-fn unexpected(status: u16) -> String {
-    return match status {
-        429 | 503 => `arXiv answered ${status}: it takes no more requests for now. Try again in a minute`,
-        _ => `arXiv answered ${status}`,
-    };
+/// Why a request got no answer where arXiv takes no more for now.
+fn busy(seconds: i32) -> String {
+    return `too many requests to arXiv at once. Try this one again in about ${seconds} seconds, and send fewer together`;
 }
 
 /// The status and the body of an answer, once `pace` lets the request go.
@@ -84,7 +79,7 @@ fn fetch(
     let mut now = wanted;
     while !pace.value.start(now) {
         let Some(wait) = pace.value.wait(wanted, now) else {
-            return Result::Err(BUSY);
+            return Result::Err(busy(20));
         };
         MonotonicClock::wait_for(wait as Duration).wait();
         now = MonotonicClock::now() as u64;
@@ -100,15 +95,20 @@ fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[
     }).unwrap();
     let mut response = match client.request(path, { query }) {
         Ok(response) => move response,
-        // What a host that keeps the pace itself answers.
-        Err(Transport([_, _::ConnectionLimitReached])) => {
-            return Result::Err(BUSY);
-        },
         Err(e) => {
             return Result::Err(`arXiv could not be reached: ${e}`);
         },
     };
     let status = response.status;
+    // A host that keeps the pace itself answers so too.
+    if status == 429 || status == 503 {
+        let seconds = if let Ok(Some(text)) = response.headers().header("retry-after") {
+            i32::from_str(text).unwrap_or(60);
+        } else {
+            60;
+        };
+        return Result::Err(busy(seconds));
+    }
     return match response.text(MAX_RESPONSE_BYTES) {
         Ok(body) => Result::Ok([status, body]),
         Err(e) => Result::Err(`arXiv's answer could not be read: ${e}`),

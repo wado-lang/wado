@@ -10,6 +10,19 @@ far away, and its string brings it to hand.
 | `get`    | the abstract, comment, journal reference and DOI of papers, by their ids       |
 | `read`   | a paper's outline, and then the sections asked for, as Markdown with TeX in it |
 
+The words of a `search` are conditions that must all hold. This one finds the
+papers with either name in the title that also speak of compilers, and leaves the
+surveys out:
+
+```json
+{
+  "query": [
+    { "anyOf": ["WebAssembly", "Wasm"], "in": "title" },
+    { "allOf": ["compiler"], "noneOf": ["survey"] }
+  ]
+}
+```
+
 A paper is long and a question is about a part of it. So `read` first gives the
 outline, with the length of each section:
 
@@ -37,7 +50,7 @@ the TeX. `read` then answers with the address of the PDF.
 
 arXiv asks a program for one request every 3 seconds to its API and every 15
 seconds to its pages, and Kite keeps to both. A call waits for its turn, up to 20
-seconds, and past that it says to try again. The last 8 papers read are kept, so
+seconds (50 on Cloudflare), and past that it says when to try again. The last 8 papers read are kept, so
 reading another section of one asks arXiv for nothing.
 
 ## Run

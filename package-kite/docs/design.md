@@ -31,6 +31,13 @@ The API's language has field prefixes, operators and a date range of its own. A
 mistake in it does not fail; it finds other papers. Each condition is therefore an
 argument with a type, and Kite writes the query.
 
+The words are structured too, and no string has a syntax of its own: no quotes, no
+`OR`, no `-`. A syntax in a string is a second language to get wrong in silence. A
+condition has `allOf`, `anyOf` and `noneOf`, and `in` for the place. All conditions
+must hold, and none holds another. So a search can ask for several sets of
+synonyms at once, and the schema stays flat. What it cannot ask, such as "A and B,
+or C", takes two searches.
+
 ## arXiv's Pace
 
 arXiv asks for a pace, and the server must keep it, since a model sends several

@@ -6,9 +6,6 @@ global ATOM: String = "http://www.w3.org/2005/Atom";
 global ARXIV: String = "http://arxiv.org/schemas/atom";
 global OPEN_SEARCH: String = "http://a9.com/-/spec/opensearch/1.1/";
 
-/// A collaboration's paper names thousands of authors.
-global MAX_AUTHORS: i32 = 20;
-
 pub struct Feed {
     /// How many papers match, of which `papers` are some.
     pub total: i32,
@@ -20,9 +17,7 @@ pub struct Paper {
     /// With the version.
     pub id: String,
     pub title: String,
-    /// The first ones, where there are more than `MAX_AUTHORS`.
     pub authors: List<String>,
-    pub authors_omitted: i32,
     /// When the first version was submitted.
     pub submitted: String,
     /// When this version was.
@@ -58,12 +53,6 @@ pub fn read_feed(text: String) -> Result<Feed, String> {
 }
 
 fn read_paper(entry: &Element, id: String) -> Paper {
-    let mut authors: List<String> = entry
-        .elements_named(ATOM, "author")
-        .map(|a| text_of(&a, ATOM, "name").unwrap_or(""))
-        .collect();
-    let authors_omitted = i32::max(authors.len() - MAX_AUTHORS, 0);
-    authors.truncate(MAX_AUTHORS);
     let mut categories: List<String> = [];
     if let Some(primary) = entry.element(ARXIV, "primary_category") && let Some(term) = primary.attribute("term") {
         categories.push(term.to_string());
@@ -79,8 +68,7 @@ fn read_paper(entry: &Element, id: String) -> Paper {
             null => id,
         },
         title: text_of(&entry, ATOM, "title").unwrap_or(""),
-        authors,
-        authors_omitted,
+        authors: entry.elements_named(ATOM, "author").map(|a| text_of(&a, ATOM, "name").unwrap_or("")).collect(),
         submitted: day_of(&entry, "published"),
         updated: day_of(&entry, "updated"),
         categories,

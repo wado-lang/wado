@@ -1,7 +1,7 @@
 //! The tools: what each one takes.
 
 use { AtLeastOne, Bounds, Count, Filled, Text } from "wado-lang:mcp";
-use { Category, Date, Name, PaperId, Words } from "./arguments.wado";
+use { Category, Date, PaperId, Phrase } from "./arguments.wado";
 
 /// How far into the papers a search finds the API goes. It answers 500 past that.
 pub global MAX_FOUND: i32 = 10_000;
@@ -9,18 +9,22 @@ pub global MAX_FOUND: i32 = 10_000;
 pub variant Tool {
     /// Search arXiv
     ///
-    /// Search arXiv's papers by words, title, author, category and date. Every
-    /// condition given must hold, and at least one is needed. For the latest
-    /// papers of a field, give `categories` alone and sort by `submitted`. Returns
-    /// each paper's id, title, authors, date and categories. If they are too long
-    /// for one call, `next` is the `start` that reads on.
+    /// Search arXiv's papers by words, author, category and date. Every condition
+    /// given must hold, and at least one is needed. For the latest papers of a
+    /// field, give `categories` alone and sort by `submitted`. Returns each
+    /// paper's id, title, first 5 authors, date and categories. If they are too
+    /// long for one call, `next` is the `start` that reads on.
+    ///
+    /// arXiv takes one `search` or `get` every 3 seconds, and the others wait.
+    /// Send at most 6 at once.
     #[wire(name = "search")]
     Search(Search),
     /// Describe arXiv papers
     ///
     /// Read the abstract, authors, dates, categories, comment, journal reference
     /// and DOI of arXiv papers whose ids you know. Ask for several in one call. If
-    /// they are too long for one, `omitted` has the ids to ask for next.
+    /// they are too long for one, `omitted` has the ids to ask for next. It waits
+    /// its turn as `search` does.
     #[wire(name = "get")]
     Get(Get),
     /// Read an arXiv paper
@@ -28,24 +32,29 @@ pub variant Tool {
     /// Read the text of an arXiv paper as Markdown, with its formulas in TeX.
     /// Without `sections` it returns the outline: the id and the length of each
     /// section. Call again with the ids of those you need.
+    ///
+    /// arXiv gives one paper every 15 seconds, and the others wait. Start at most
+    /// 2 new ones at once. One read lately comes without a wait.
     #[wire(name = "read")]
     Read(Read),
 }
 
 #[wire(name_policy = "camelCase")]
 pub struct Search {
-    /// Words that must all occur in a paper's title, abstract, authors or other
-    /// data. Quote a phrase. Leave out common words such as `the`.
-    pub query: Option<Text<Words>> = null,
-    /// Words that must all occur in the title. Quote a phrase.
-    pub title: Option<Text<Words>> = null,
+    /// What a paper's text must say. All of the conditions must hold. For papers
+    /// on Wasm compilers that are no surveys: `[{"anyOf": ["WebAssembly",
+    /// "Wasm"], "in": "title"}, {"allOf": ["compiler"], "noneOf": ["survey"]}]`.
+    pub query: Option<AtLeastOne<Condition>> = null,
     /// Names, all of which must be among the authors, such as `Yoshua Bengio` or
     /// `Bengio`.
-    pub authors: Option<AtLeastOne<Text<Name>>> = null,
+    pub authors: Option<AtLeastOne<Text<Phrase>>> = null,
     /// Only papers in any of these categories, such as `cs.PL`, or archives, such
     /// as `cs`.
     pub categories: Option<AtLeastOne<Text<Category>>> = null,
     /// Earliest day the first version was submitted, such as `2026-07-28`, in UTC.
+    /// arXiv may publish a paper weeks after that day, so to find what is new,
+    /// start some weeks early. The year and the month in an id are closer to when
+    /// it was published.
     pub since: Option<Text<Date>> = null,
     /// Last day the first version was submitted, in UTC.
     pub until: Option<Text<Date>> = null,
@@ -59,6 +68,29 @@ pub struct Search {
     /// How many papers to skip, to read on after an earlier search. With `limit`
     /// it reaches the first 10,000 papers.
     pub start: Count<Skip> = Count::<Skip>::new(0),
+}
+
+/// Each string is one word, or one phrase that must occur as it is written. So
+/// three words that may stand apart are three strings.
+#[wire(name_policy = "camelCase")]
+pub struct Condition {
+    /// Words or phrases that must all occur.
+    pub all_of: List<Text<Phrase>> = [],
+    /// Words or phrases of which one must occur, such as synonyms.
+    pub any_of: List<Text<Phrase>> = [],
+    /// Words or phrases that must not occur.
+    pub none_of: List<Text<Phrase>> = [],
+    /// Where to look. `anywhere` is the title, the abstract, the authors and the
+    /// other data, but not the paper's text.
+    #[wire(name = "in")]
+    pub place: Place = Place::Anywhere,
+}
+
+#[wire(name_policy = "camelCase")]
+pub enum Place {
+    Anywhere,
+    Title,
+    Abstract,
 }
 
 #[wire(name_policy = "camelCase")]
