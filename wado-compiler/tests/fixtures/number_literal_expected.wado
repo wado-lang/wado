@@ -1,0 +1,164 @@
+// Each place that hands a numeric literal an expected type gives it a
+// `NumberLiteral` where that is the type.
+
+fn text(literal: NumberLiteral) -> String {
+    return literal.as_str_slice().to_string();
+}
+
+fn same<T>(value: T) -> T {
+    return value;
+}
+
+struct Log { lines: List<String> }
+
+impl Log {
+    fn add(&mut self, literal: NumberLiteral) {
+        self.lines.push(text(literal));
+    }
+}
+
+test "a method's argument" {
+    let mut literals: List<NumberLiteral> = [];
+    literals.push(0x2A);
+    literals.push(-1.50);
+    assert text(literals[0]) == "42" && text(literals[1]) == "-1.50";
+
+    let mut log = Log { lines: [] };
+    log.add(7);
+    assert log.lines[0] == "7";
+
+    let none: Option<NumberLiteral> = null;
+    assert text(none.unwrap_or(1e3)) == "1e3";
+}
+
+test "a generic call's argument, by the result" {
+    let whole: NumberLiteral = same(42);
+    let fraction: NumberLiteral = same(4.20);
+    assert text(whole) == "42" && text(fraction) == "4.20";
+}
+
+type Amount = NumberLiteral;
+
+test "a newtype" {
+    let amount: Amount = 0x10;
+    assert text(amount as NumberLiteral) == "16" && text(16.0 as Amount as NumberLiteral) == "16.0";
+}
+
+test "a byte literal" {
+    let byte: NumberLiteral = b'A';
+    assert text(byte) == "65" && text(b'A' as NumberLiteral) == "65";
+}
+
+struct Parsed { from: String }
+
+impl From<NumberLiteral> for Parsed {
+    fn from(value: NumberLiteral) -> Self { return Parsed { from: `literal ${text(value)}` }; }
+}
+
+impl From<String> for Parsed {
+    fn from(value: String) -> Self { return Parsed { from: `string ${value}` }; }
+}
+
+test "a static call's argument" {
+    assert Parsed::from(42).from == "literal 42";
+    assert Parsed::from(4.20).from == "literal 4.20";
+    assert Parsed::from("42").from == "string 42";
+    // `u16` converts a `u8` too, which takes the literal at compile time.
+    assert u16::from(3) == 3;
+    assert i16::from(1.0) == 1;
+}
+
+struct Width { from: String }
+
+impl From<NumberLiteral> for Width {
+    fn from(value: NumberLiteral) -> Self { return Width { from: `literal ${text(value)}` }; }
+}
+
+impl From<i32> for Width {
+    fn from(value: i32) -> Self { return Width { from: `i32 ${value}` }; }
+}
+
+impl From<i64> for Width {
+    fn from(value: i64) -> Self { return Width { from: `i64 ${value}` }; }
+}
+
+test "a literal beside a typed branch is of its type" {
+    let first = #line > 0;
+    let literal: NumberLiteral = 7;
+    let wide: i64 = 8;
+    assert Width::from(if first { literal } else { 1 }).from == "literal 7";
+    assert Width::from(if first { 1 } else { literal }).from == "literal 1";
+    assert Width::from(if first { wide } else { 1 }).from == "i64 8";
+    assert Width::from(match first { true => 1, false => wide }).from == "i64 1";
+}
+
+struct Decimal { text: String }
+
+impl From<NumberLiteral> for Decimal {
+    fn from(value: NumberLiteral) -> Self { return Decimal { text: `literal ${text(value)}` }; }
+}
+
+impl<S: AsStrSlice> From<S> for Decimal {
+    fn from(value: S) -> Self { return Decimal { text: `string ${value.as_str_slice()}` }; }
+}
+
+test "beside an impl for a type parameter" {
+    assert Decimal::from(1.50).text == "literal 1.50";
+    assert Decimal::from("1.50").text == "string 1.50";
+}
+
+trait Marked with () { fn mark(&self) -> String; }
+
+impl Marked for i32 {
+    fn mark(&self) -> String { return `marked ${self}`; }
+}
+
+struct Either { from: String }
+
+impl From<NumberLiteral> for Either {
+    fn from(value: NumberLiteral) -> Self { return Either { from: `literal ${text(value)}` }; }
+}
+
+impl<T: Marked> From<T> for Either {
+    fn from(value: T) -> Self { return Either { from: value.mark() }; }
+}
+
+test "arithmetic over literals is a number" {
+    assert Either::from(3).from == "literal 3" && Either::from(-3).from == "literal -3";
+    assert Either::from(1 + 2).from == "marked 3" && Either::from(1 << 2).from == "marked 4";
+    assert Either::from(-(1 + 2)).from == "marked -3" && Either::from(~0).from == "marked -1";
+    assert Either::from(#line).from == `marked ${#line}`;
+}
+
+test "branches are a literal where each of them is" {
+    let first = #line > 0;
+    let two = 1 + 1;
+    let literal: NumberLiteral = 7;
+    assert Either::from(if first { 1 } else { 2 }).from == "literal 1";
+    assert Either::from(if first { literal } else { 1 }).from == "literal 7";
+    assert Either::from(if first { 1 } else { 1 + 2 }).from == "marked 1";
+    assert Either::from(match first { true => 1 + 2, false => 1 }).from == "marked 3";
+    assert Either::from(if first { 1 } else { two }).from == "marked 1";
+    assert Either::from(if first { two } else { 1 }).from == "marked 2";
+}
+
+trait Make<S> with () { fn make(value: S, radix: i32) -> Self; }
+
+impl Make<NumberLiteral> for Decimal {
+    fn make(value: NumberLiteral, radix: i32) -> Self {
+        return Decimal { text: `literal ${text(value)} in ${radix}` };
+    }
+}
+
+impl<S: AsStrSlice> Make<S> for Decimal {
+    fn make(value: S, radix: i32) -> Self {
+        return Decimal { text: `string ${value.as_str_slice()} in ${radix}` };
+    }
+}
+
+test "each argument is compared with the same argument" {
+    let radix = 10;
+    assert Decimal::make(1.50, 10).text == "literal 1.50 in 10";
+    assert Decimal::make(1.50, radix).text == "literal 1.50 in 10";
+    assert Decimal::make("1.50", 10).text == "string 1.50 in 10";
+}

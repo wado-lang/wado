@@ -1,0 +1,199 @@
+//! Holds the tokenizer to html5lib's tokenizer tests, and prints each test it
+//! answers wrongly. The tests of the tree are in `tests/`, and run with the
+//! others.
+//!
+//! Run as `mise run suite-html`, which fetches the tests. The argument is the
+//! directory of their `*.test` files.
+
+use { args, Environment, Exit, exit, println, Stdout } from "core:cli";
+use { HashMap } from "core:collections";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { from_string, to_bytes_canonical } from "core:json";
+use { Value } from "core:value";
+use { Command } from "wasi:cli";
+use { Content, normalize, Tokenizer } from "../src/tokenizer.wado";
+
+/// How many tests are run, a test counting once for each state it starts in.
+global TESTS: i32 = 7042;
+
+struct Suite {
+    /// Left out by one file, which holds what becomes of a page in XML.
+    tests: List<Case> = [],
+}
+
+#[wire(name_policy = "camelCase")]
+struct Case {
+    description: String,
+    input: String,
+    output: List<Value>,
+    initial_states: List<String> = ["Data state"],
+    last_start_tag: String = "",
+    double_escaped: bool = false,
+}
+
+export(Command::run) fn run() with (Stdout, Preopens, Environment, Exit) {
+    let Some(root) = args().get(0) else {
+        println("usage: suite.wado <tokenizer>");
+        exit(2);
+    };
+    let mut count = 0;
+    let mut wrong = 0;
+    for let found of fs::glob(`${root}/*.test`).unwrap() {
+        let suite = from_string::<Suite>(fs::read_to_string(found.unwrap().path).unwrap()).unwrap();
+        for let case of suite.tests {
+            // A text is never made of halves of a character.
+            if case.double_escaped && holds_surrogate(&case) {
+                continue;
+            }
+            for let state of case.initial_states {
+                count += 1;
+                let expected = canonical(case.output.into_iter().map(|t| unescaped(t, case.double_escaped)).collect());
+                let actual = canonical(tokens_of(&case, state));
+                if actual != expected {
+                    wrong += 1;
+                    println(
+                        `${case.description} (${state})\n  input    ${case.input:?}\n  expected ${expected}\n  found    ${actual}`,
+                    );
+                }
+            }
+        }
+    }
+    println(`${count} tests, ${wrong} wrong`);
+    if wrong > 0 || count != TESTS {
+        exit(1);
+    }
+}
+
+fn canonical(read: List<Value>) -> String {
+    return String::try_from_utf8(to_bytes_canonical(&read).unwrap()).unwrap();
+}
+
+fn holds_surrogate(case: &Case) -> bool {
+    return case.input.split("\\u").skip(1).any(&|part| {
+        return u32::from_str_hex(part.as_str_slice().slice(0, 4)).unwrap() matches { 0xD800..=0xDFFF };
+    });
+}
+
+/// `value` with each `\uHHHH` in its strings read, if `escaped`.
+fn unescaped(value: Value, escaped: bool) -> Value {
+    if !escaped {
+        return value;
+    }
+    return match value {
+        String(data) => Value::String(unescape(data)),
+        List(items) => Value::List(items.into_iter().map(|item| unescaped(item, true)).collect()),
+        Object(fields) => {
+            let mut read: HashMap<String, Value> = {};
+            for let [name, field] of fields.entries() {
+                read[unescape(name)] = unescaped(field, true);
+            }
+            Value::Object(read);
+        },
+        _ => value,
+    };
+}
+
+fn unescape(data: String) -> String {
+    let mut parts = data.split("\\u");
+    let mut out = parts.next().unwrap();
+    for let part of parts {
+        let part = part.as_str_slice();
+        out.push(char::from_u32(u32::from_str_hex(part.slice(0, 4)).unwrap()));
+        out.push_str(part.slice(4, part.len()));
+    }
+    return out;
+}
+
+/// The tokens of a test's input, in the form the tests write them.
+fn tokens_of(case: &Case, state: String) -> List<Value> {
+    let input = if case.double_escaped { unescape(case.input) } else { case.input };
+    let cdata = state == "CDATA section state";
+    let page = if cdata { `<![CDATA[${input}` } else { input };
+    let mut tokenizer = Tokenizer {
+        text: normalize(page.as_str_slice()),
+        last_start: case.last_start_tag.as_str_slice(),
+        content: match state {
+            "RCDATA state" => Content::Rcdata,
+            "RAWTEXT state" => Content::Rawtext,
+            "Script data state" => Content::Script,
+            "PLAINTEXT state" => Content::Plaintext,
+            _ => Content::Data,
+        },
+    };
+    let mut out: List<Value> = [];
+    let mut characters = "";
+    loop {
+        let token = tokenizer.next(cdata);
+        if let Space(data) | Text(data) = token {
+            characters.push_str(data);
+            continue;
+        }
+        if token matches { _::Null } {
+            characters.push('\0');
+            continue;
+        }
+        if !characters.is_empty() {
+            out.push(list([
+                text("Character"),
+                text(characters),
+            ]));
+            characters = "";
+        }
+        out.push(match token {
+            Doctype(read) => list([
+                text("DOCTYPE"),
+                if read.doctype.name.is_empty() { Value::Null } else { text(read.doctype.name) },
+                optional(read.doctype.public_id),
+                optional(read.doctype.system_id),
+                Value::Bool(!read.force_quirks),
+            ]),
+            StartTag(tag) => {
+                let mut attributes: HashMap<String, Value> = {};
+                for let attribute of tag.attributes {
+                    attributes[attribute.name.to_string()] = text(attribute.value);
+                }
+                let mut parts = [
+                    text("StartTag"),
+                    text(tag.name),
+                    Value::Object(attributes),
+                ] as List<Value>;
+                if tag.self_closing {
+                    parts.push(Value::Bool(true));
+                }
+                list(parts);
+            },
+            EndTag(tag) => list([
+                text("EndTag"),
+                text(tag.name),
+            ]),
+            Comment(data) => list([
+                text("Comment"),
+                text(data),
+            ]),
+            ProcessingInstruction([target, data]) => list([
+                text("ProcessingInstruction"),
+                text(target),
+                text(data),
+            ]),
+            _ => {
+                return out;
+            },
+        });
+    }
+}
+
+fn list(items: List<Value>) -> Value {
+    return Value::List(items);
+}
+
+fn text<S: AsStrSlice>(data: S) -> Value {
+    return Value::String(data.as_str_slice().to_string());
+}
+
+fn optional(data: Option<StrSlice>) -> Value {
+    return match data {
+        Some(d) => text(d),
+        null => Value::Null,
+    };
+}

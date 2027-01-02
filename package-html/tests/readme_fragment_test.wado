@@ -1,0 +1,11 @@
+use { Element } from "wado-lang:html";
+
+test {
+    let row = Element::parse("<td>1<td>2", "tr");
+    assert row.elements().count() == 2;
+
+    // There is no cell outside a table.
+    let block = Element::parse("<td>1<td>2");
+    assert block.elements().count() == 0;
+    assert block.text() == "12";
+}

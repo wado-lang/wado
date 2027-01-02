@@ -559,7 +559,7 @@ pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
     return match &operation.op {
         Computed(op) => Lowering::Computed(op),
         Attention(options) => Lowering::Attention(options),
-        _::If => {
+        If(_) => {
             let within = regions(&operation, &checked);
             Lowering::Branch([within[0], within[1]]);
         },

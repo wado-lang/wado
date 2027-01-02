@@ -12,6 +12,7 @@ use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
+use super::coercion::is_number_target;
 use super::infer_hole::{BoundRows, BoundSite};
 use super::instantiate::InstanceKind;
 use super::instantiate::Instantiation;
@@ -1038,6 +1039,34 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ControlFlow::Continue(Some(resolved.args))
     }
 
+    /// At each numeric literal, drop the candidates taking it as a
+    /// `NumberLiteral` where another takes it as a number: the literal converts
+    /// for that one at compile time, and for a `NumberLiteral` only when the
+    /// program runs. Where none does, keep only those, the literal's own type.
+    /// No argument outranks another, so where every candidate loses at one, all
+    /// of them stay.
+    fn prefer_literal_types(&self, admitted: &mut Vec<ArgCandidate>, classes: &[ArgClass]) {
+        let table = self.tysys.type_table.borrow();
+        let as_itself = |c: &ArgCandidate, i: usize| table.is_number_literal(c.params[i]);
+        // The arguments some candidate takes as itself, and whether another
+        // takes it as a number.
+        let contested: Vec<(usize, bool)> = (classes.iter().enumerate())
+            .filter(|(i, class)| {
+                class.leaves_width_open() && admitted.iter().any(|c| as_itself(c, *i))
+            })
+            .map(|(i, _)| {
+                let as_number = |c: &ArgCandidate| is_number_target(&table, c.params[i]);
+                (i, admitted.iter().any(as_number))
+            })
+            .collect();
+        let loses = |c: &ArgCandidate| {
+            (contested.iter()).any(|&(i, number_wins)| as_itself(c, i) == number_wins)
+        };
+        if !admitted.iter().all(loses) {
+            admitted.retain(|c| !loses(c));
+        }
+    }
+
     /// The argument preselect over `candidates`: `Selected` and
     /// `Ambiguous` short-circuit resolution, so it decides calls. It must run
     /// *before* the argument is elaborated — the expected type shaping a literal
@@ -1059,6 +1088,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(expected) = expected_return {
             self.narrow_to_expected_return(&mut admitted, expected, |c| c.return_type);
         }
+        self.prefer_literal_types(&mut admitted, classes);
         // Impls agreeing on a parameter list shape the arguments alike, so
         // what is left to choose among is the lists.
         retain_one_per_param_list(&mut admitted);

@@ -167,6 +167,20 @@ test "a stage takes each input that a length it reads is solved from" {
     assert generated(&model) matches { Ok(_) };
 }
 
+test "a stage takes the input whose length picks a branch" {
+    let model = checked(
+        `g (float[4] Z, bool[4] K, float[S] X) => (float[?] Y) <int64[1] One = {1}> {
+        A = Compress(Z, K)
+        L = Shape(X)
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[?] p) { p = Neg(A) }, else_branch = e () => (float[?] q) { q = Abs(A) }> (C)
+    }`,
+    ).unwrap();
+    let inputs = taken(&model.stages[1]);
+    assert inputs.contains(&"X"), `${inputs:?}`;
+    assert generated(&model) matches { Ok(_) };
+}
+
 test "a weight the graph returns as it is comes from the first stage" {
     let model = checked(`g (float[4] X, bool[4] C) => (float[?] Y, float[2] W) <float[2] W = {1, 2}> {
         Y = Compress(X, C)

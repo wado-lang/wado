@@ -1,0 +1,14 @@
+// No literal is a reference, as `&i128` takes none either.
+
+fn length(literal: &NumberLiteral) -> i32 {
+    return literal.as_str_slice().len();
+}
+
+export fn run() {
+    length(42);
+}
+
+__DATA__
+{
+    "compile_error": "expected '&NumberLiteral', found 'i32'"
+}

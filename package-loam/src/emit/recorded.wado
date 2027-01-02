@@ -18,8 +18,13 @@ global RAISES: i32 = 4096;
 
 /// The least lengths, found by raising each from 1, that keep every extent of
 /// `checked` from being negative and meet what it owes of its inputs. The past
-/// of each of `grown` rises from 0, which it is at a first run.
-fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<GrownLength>) -> HashMap<String, i64> {
+/// of each of `grown` rises from 0, which it is at a first run, and one the
+/// graph owes to be a sum of the others is that sum.
+internal fn least_lengths(
+    checked: &Checked,
+    carriers: &List<Carrier>,
+    grown: &List<GrownLength>,
+) -> HashMap<String, i64> {
     let mut lengths: HashMap<String, i64> = HashMap::new();
     for let c of carriers {
         lengths[c.solved.symbol] = 1;
@@ -32,8 +37,8 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
     let mut need = |p: &Poly| if p.as_constant() matches { null } && listed.insert(`${p}`) {
         needed.push(p);
     };
-    for let owed of scopes_owed(&checked) {
-        for let condition of owed {
+    for let scope of scopes_owed(&checked) {
+        for let condition of scope.owed {
             need(&condition.slack);
         }
     }
@@ -47,6 +52,11 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
             break;
         };
         lengths[symbol] += 1;
+    }
+    for let { grown: g, owed } of grown {
+        if let Some(sum) = owed {
+            lengths[g.symbol] = sum.at(&lengths).expect("a sum of lengths this small is one");
+        }
     }
     return lengths;
 }
@@ -72,7 +82,7 @@ fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<Stri
     return null;
 }
 
-/// `least_extents`: the extents `recorded` takes at the least lengths the
+/// `least_extents`: the extents `recorded` takes at `lengths`, the least the
 /// graph admits, as `compute` pads them to their capacities.
 internal fn emit_least_extents(
     w: &mut CodeWriter,
@@ -83,8 +93,9 @@ internal fn emit_least_extents(
     padded: &List<String>,
     arguments: &ProgramArguments,
     per_row: bool,
+    lengths: &HashMap<String, i64>,
 ) -> Result<(), EmitError> {
-    let mut symbols = Symbols::at(&carriers, &names, checked.counts, &least_lengths(&checked, &carriers, &grown));
+    let mut symbols = Symbols::at(&carriers, &names, checked.counts, &lengths);
     symbols.derive_owed(&grown);
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(

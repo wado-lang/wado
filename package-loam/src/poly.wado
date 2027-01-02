@@ -127,7 +127,18 @@ impl Symbol {
         let presumed = match d.op {
             _::Min => owes(&mut conditions, &d.origin, operands[1].try_sub(&a), `${a} must be at most ${operands[1]}`),
             _::Max => owes(&mut conditions, &d.origin, a.try_sub(&operands[1]), `${a} must be at least ${operands[1]}`),
-            _::FromEnd => owes(&mut conditions, &d.origin, Option::Some(a), `${a} must not be negative`),
+            _::FromEnd => {
+                let back = Poly::constant(0).try_sub(&a);
+                if !a.is_nonnegative() && back matches { Some(b) && b.is_nonnegative() } {
+                    let below = Poly::constant(-1).try_sub(&a);
+                    return if owes(&mut conditions, &d.origin, below, `${a} must be negative`) {
+                        a.try_add(&operands[1]);
+                    } else {
+                        null;
+                    };
+                }
+                owes(&mut conditions, &d.origin, Option::Some(a), `${a} must not be negative`);
+            },
             _::Wrap32 => {
                 let condition = `${a} must fit in int32`;
                 owes(&mut conditions, &d.origin, Poly::constant(i32::MAX as i64).try_sub(&a), condition)
@@ -222,26 +233,24 @@ impl Derivation {
         };
     }
 
-    /// The value over its operands' at `lengths`, as `Poly::at` takes them.
-    fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
+    /// The value over its operands' given `lengths`, as `Poly::given` reads them.
+    fn given(&self, lengths: &HashMap<String, i64>) -> Option<Poly> {
         let mut operands: List<Poly> = [];
         for let o of &self.operands {
-            operands.push(Poly::constant(o.at(&lengths)?));
+            operands.push(o.given(&lengths)?);
         }
         let a = operands[0];
-        let value = match self.op {
-            _::Min => Poly::min_of(&a, &operands[1], &self.origin),
-            _::Max => Poly::max_of(&a, &operands[1], &self.origin),
-            _::CeilDiv | _::FloorDiv => {
-                if operands[1].as_constant().unwrap() <= 0 {
-                    return null;
-                }
-                Poly::quotient(self.op, &a, &operands[1], &self.origin);
+        return match self.op {
+            _::Min => Option::Some(Poly::min_of(&a, &operands[1], &self.origin)),
+            _::Max => Option::Some(Poly::max_of(&a, &operands[1], &self.origin)),
+            _::CeilDiv | _::FloorDiv => if operands[1].as_constant() matches { Some(d) && d <= 0 } {
+                null;
+            } else {
+                Option::Some(Poly::quotient(self.op, &a, &operands[1], &self.origin));
             },
-            _::FromEnd => Poly::from_end(&a, &operands[1], &self.origin)?,
-            _::Wrap32 => Poly::wrapped32(&a, &self.origin),
+            _::FromEnd => Poly::from_end(&a, &operands[1], &self.origin),
+            _::Wrap32 => Option::Some(Poly::wrapped32(&a, &self.origin)),
         };
-        return value.as_constant();
     }
 
     /// A lower and an upper bound on the value, over every input.
@@ -497,11 +506,12 @@ impl Poly {
     }
 
     /// The polynomial with each derived symbol read as the operand it takes
-    /// unchanged: a clamp as its bound, a count clamped at none as its span, an
-    /// index counted from the end as counted from the start, and a wrap as the
-    /// value it wraps. `conditions` gains what each reading owes. `None` where
-    /// no input meets one, or no polynomial holds the result. See WEP 2026-09-20
-    /// § "Axis Identity Is a Type, Extents Are Values".
+    /// unchanged: a clamp as its bound, a count clamped at none as its span, and
+    /// a wrap as the value it wraps. An index that may be negative reads as
+    /// counted from the start, or from the end where no input makes it positive.
+    /// `conditions` gains what each reading owes. `None` where no input meets
+    /// one, or no polynomial holds the result. See WEP 2026-09-20 § "Axis
+    /// Identity Is a Type, Extents Are Values".
     pub fn presumed(&self, conditions: &mut List<Condition>) -> Option<Poly> {
         let mut sum = Poly::constant(0);
         for let t of &self.terms {
@@ -804,19 +814,44 @@ impl Poly {
     /// where it holds no value of one, one divides by no positive number, or the
     /// value leaves `i64`.
     pub fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
+        return self.given(&lengths)?.as_constant();
+    }
+
+    /// The polynomial where each input symbol `lengths` holds is what it holds,
+    /// and every other stays a symbol. `None` where one divides by no positive
+    /// number, or a coefficient leaves `i64`.
+    pub fn given(&self, lengths: &HashMap<String, i64>) -> Option<Poly> {
         let mut sum = Poly::constant(0);
         for let t of &self.terms {
             let mut value = Poly::constant(t.coefficient);
             for let s of &t.symbols {
                 let factor = match s.derivation {
-                    Some(d) => d.at(&lengths)?,
-                    null => lengths.get(s.name)?,
+                    Some(d) => d.given(&lengths)?,
+                    null => match lengths.get(s.name) {
+                        Some(length) => Poly::constant(length),
+                        null => Poly::of(s),
+                    },
                 };
-                value = value.try_mul(&Poly::constant(factor))?;
+                value = value.try_mul(&factor)?;
             }
             sum = sum.try_add(&value)?;
         }
-        return sum.as_constant();
+        return Option::Some(sum);
+    }
+
+    /// The one length, at least 0, that makes this 0 where it reads that symbol
+    /// alone: the symbol and the length.
+    pub fn root(&self) -> Option<[String, i64]> {
+        let read = self.symbols();
+        if read.len() != 1 {
+            return null;
+        }
+        let [coefficient, rest] = self.linear_in(&read[0])?;
+        let constant = rest.as_constant()?;
+        if constant % coefficient != 0 || constant / coefficient > 0 {
+            return null;
+        }
+        return Option::Some([read[0], -(constant / coefficient)]);
     }
 
     /// `terms` summed into canonical form, or `None` where a sum leaves `i64`.
