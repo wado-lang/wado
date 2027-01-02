@@ -1,0 +1,54 @@
+//! What the server would otherwise store, encrypted and held by whoever needs
+//! it next: a browser in a cookie, or a client as its token.
+
+use { decode_url_strict, encode_url } from "core:base64";
+use { from_bytes, to_bytes } from "core:cbor";
+use { Deserialize, Serialize } from "core:serde";
+use { Random } from "wasi:random";
+use { AsconAead128Key } from "wado-lang:crypto-ascon";
+
+/// What a sealed value is for. One sealed for a purpose opens for no other.
+internal enum Purpose {
+    /// An authorization request the user has yet to agree to.
+    Consent,
+    /// A sign-in that is under way at the other service.
+    SignIn,
+    Code,
+    AccessToken,
+    RefreshToken,
+}
+
+internal struct Seals {
+    /// The first one seals, and each of them opens.
+    internal keys: List<AsconAead128Key>,
+    /// The URL of the MCP endpoint. Nothing sealed for one server opens at
+    /// another that has the same keys.
+    internal audience: String,
+}
+
+impl Seals {
+    internal fn seal<T: Serialize>(&self, purpose: Purpose, value: &T) -> String with Random {
+        let bytes = to_bytes(&value).expect("what the server keeps serializes");
+        return encode_url(&self.keys[0].seal(&bytes, &self.context(purpose)));
+    }
+
+    internal fn open<T: Deserialize>(&self, purpose: Purpose, sealed: &String) -> Option<T> {
+        let Some(bytes) = decode_url_strict(&sealed) else {
+            return null;
+        };
+        for let key of &self.keys {
+            if let Some(opened) = key.open(&bytes, &self.context(purpose)) {
+                // Sealed by this server, though maybe by an earlier version of it.
+                return match from_bytes::<T, ByteList>(opened) {
+                    Ok(value) => Option::Some(value),
+                    Err(_) => null,
+                };
+            }
+        }
+        return null;
+    }
+
+    fn context(&self, purpose: Purpose) -> String {
+        return `${purpose} ${self.audience}`;
+    }
+}

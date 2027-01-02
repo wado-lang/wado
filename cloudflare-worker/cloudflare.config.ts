@@ -5,7 +5,15 @@ const perClient = (namespace: string) => bindings.rateLimit({ namespace, simple:
 // `--mode` names the Worker of an MCP server; without it, that of
 // `example/http_bin.wado`.
 const SERVERS = {
-  skein: { env: { RATE_LIMITER: perClient("1001") } },
+  skein: {
+    env: {
+      RATE_LIMITER: perClient("1001"),
+      GUEST_ENV: bindings.text("SKEIN_SEAL_KEY SKEIN_SEAL_KEY_PREVIOUS SKEIN_CLIENT_KEY SKEIN_CLIENT_KEY_PREVIOUS"),
+      // Each `_PREVIOUS` is there only while a key is being replaced.
+      SKEIN_SEAL_KEY: bindings.secret(),
+      SKEIN_CLIENT_KEY: bindings.secret(),
+    },
+  },
   kite: {
     env: {
       RATE_LIMITER: perClient("1002"),

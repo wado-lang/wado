@@ -1,8 +1,8 @@
 # Skein — Read Bluesky from an AI Client
 
 Skein is a [Model Context Protocol](https://modelcontextprotocol.io/) server for
-Bluesky's public posts and profiles. It needs no account and only reads. A skein
-is a bundle of thread, and a flight of geese.
+Bluesky's posts and profiles. It only reads. A skein is a bundle of thread, and a
+flight of geese.
 
 | Tool                 | Reads                                                     |
 | -------------------- | --------------------------------------------------------- |
@@ -19,6 +19,18 @@ Every tool returns a few fields by default, such as a post's `uri`, `author`,
 `text` and `createdAt`. A caller names others in `fields`. Bluesky's own answer
 for a busy thread runs to 300 KB, most of which a model has no use for.
 
+## Sign In
+
+Over HTTP, Skein reads Bluesky as you see it, so you sign in first. The client
+opens a page that asks for your handle, and you sign in at your own account's
+server. Skein never sees the password. It asks for the five queries above and
+nothing else, so it cannot post, follow, or read your messages.
+
+Skein stores nothing. Your session is encrypted, and the client holds it. To end
+it, remove Skein from your account's connected apps.
+
+Over stdio there is no sign-in, and Skein reads what anyone can.
+
 ## Run
 
 Run the commands at the root of the repository. Over stdio, the client starts the
@@ -31,23 +43,45 @@ claude mcp add skein -- wado run "$PWD/package-skein/src/stdio.wado"
 Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
 needs.
 
-Over HTTP, the server runs on its own. A client that subscribed to changes, as
-Claude Code's interactive session does, reads the tools again once a new server
-takes the old one's place. `wado serve` told to stop waits for a subscription to
-end, up to 35 seconds; `kill -9` does not wait.
+Over HTTP, it runs on a Cloudflare Worker, here or deployed. Install what
+[the Worker needs](../cloudflare-worker/README.md#run) first, and make its
+[keys](#keys) once. Making them again signs everyone out:
 
 ```sh
-wado serve --addr 127.0.0.1:8080 package-skein/src/service.wado
+wado run package-skein/tools/keys.wado > cloudflare-worker/.env
+```
+
+Then start it:
+
+```sh
+cd cloudflare-worker
+./build.sh ../package-skein/src/service.wado
+npx cf dev --mode skein
 ```
 
 While it runs, add it from another terminal:
 
 ```sh
-claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
+claude mcp add --transport http bluesky http://127.0.0.1:8787/mcp
 ```
 
-[`cloudflare-worker/README.md`](../cloudflare-worker/README.md) says how to
-serve it from a Cloudflare Worker.
+Name the server `127.0.0.1`, not `localhost`: Bluesky sends a browser back to an
+address alone.
+
+### Keys
+
+The environment holds the keys, and `tools/keys.wado` makes new ones.
+
+| Variable           | What the key does                                     |
+| ------------------ | ----------------------------------------------------- |
+| `SKEIN_SEAL_KEY`   | encrypts the sessions that clients hold               |
+| `SKEIN_CLIENT_KEY` | signs Skein's requests to the servers of the accounts |
+
+To replace a key, keep the old one as the same name with `_PREVIOUS` after it.
+Whoever signed in under the old `SKEIN_CLIENT_KEY` signs in again once that is
+gone.
+
+`wado serve` passes no environment on, so it cannot serve Skein.
 
 ## Protocol
 
