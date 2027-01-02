@@ -1,5 +1,6 @@
-// Client-side Wado playground: compile → transpile (jco) → import and run, all
-// in the browser. See README.md for the pipeline.
+// Client-side Wado playground: compile → transpile (jco) → import and run, or
+// extract a module's documentation, all in the browser. See README.md for the
+// pipeline.
 
 import { transpileBytes } from "./vendor/jco-transpile.browser.js";
 import { shimMap } from "./shims/map.js";
@@ -38,32 +39,18 @@ async function loadCompiler() {
 }
 
 /**
- * Compile Wado source → Component Model Wasm bytes (or throw with diagnostics),
- * at `optLevel`, one of `OPT_LEVELS`.
- * `onPhase(name)`, if given, is called synchronously for each compiler phase
- * (`parse`, `monomorphize`, `codegen`, …) as compilation progresses.
+ * Call `compiler`'s export `name` with `texts`, each as a buffer it frees,
+ * then `flags`. Returns the bytes it answers, or throws the diagnostics.
  */
-export async function compile(source, optLevel, onPhase) {
-  const { memory, wado_alloc, wado_compile, wado_free } = (await loadCompiler()).exports;
-  const copyIn = (text) => {
+function callCompiler(compiler, name, texts, ...flags) {
+  const { memory, wado_alloc, wado_free, [name]: call } = compiler.exports;
+  const buffers = texts.flatMap((text) => {
     const bytes = new TextEncoder().encode(text);
     const ptr = wado_alloc(bytes.length);
     new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
     return [ptr, bytes.length];
-  };
-  const [srcPtr, srcLen] = copyIn(source);
-  const [levelPtr, levelLen] = copyIn(optLevel);
-
-  // wado_compile frees both inputs and returns an owned result buffer; copy,
-  // then free. Pass reportPhases=0 when no listener wants progress, so the
-  // compiler skips the per-phase debug stream entirely.
-  _onPhase = onPhase ?? null;
-  let outPtr;
-  try {
-    outPtr = wado_compile(srcPtr, srcLen, levelPtr, levelLen, onPhase ? 1 : 0);
-  } finally {
-    _onPhase = null;
-  }
+  });
+  const outPtr = call(...buffers, ...flags);
   const header = new DataView(memory.buffer, outPtr, 8);
   const status = header.getUint32(0, true);
   const len = header.getUint32(4, true);
@@ -72,6 +59,37 @@ export async function compile(source, optLevel, onPhase) {
 
   if (status === 1) return payload;
   throw new Error(new TextDecoder().decode(payload));
+}
+
+/**
+ * Compile Wado source → Component Model Wasm bytes (or throw with diagnostics),
+ * at `optLevel`, one of `OPT_LEVELS`.
+ * `onPhase(name)`, if given, is called synchronously for each compiler phase
+ * (`parse`, `monomorphize`, `codegen`, …) as compilation progresses.
+ */
+export async function compile(source, optLevel, onPhase) {
+  const compiler = await loadCompiler();
+  // Synchronous from here, so no other compile reports to this listener.
+  _onPhase = onPhase ?? null;
+  try {
+    // Without a listener the compiler skips the per-phase debug stream.
+    return callCompiler(compiler, "wado_compile", [source, optLevel], onPhase ? 1 : 0);
+  } finally {
+    _onPhase = null;
+  }
+}
+
+/**
+ * The documentation of the module `source`, as `wado doc` extracts it:
+ * `{ markdown, html }`, formatted and rendered by Marl, which the first call
+ * loads. A program with an error has none, and throws its diagnostics.
+ */
+export async function doc(source) {
+  const unformatted = new TextDecoder().decode(callCompiler(await loadCompiler(), "wado_doc", [source]));
+  const { marl } = await import("./vendor/marl/marl.js");
+  const markdown = await marl.format(unformatted);
+  const { html } = await marl.render(markdown);
+  return { markdown, html };
 }
 
 /** Transpile a component to a single importable ES module URL (blob). */

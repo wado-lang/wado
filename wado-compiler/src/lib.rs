@@ -37,7 +37,6 @@ pub(crate) mod demanded_imports;
 pub(crate) mod dependency_snapshot;
 pub mod developer;
 pub(crate) mod divergence;
-pub mod doc;
 pub mod effect_check;
 pub mod elaborator;
 pub mod entry_name;

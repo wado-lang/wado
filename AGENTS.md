@@ -180,6 +180,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-lsp/` — the language service engine, also compiled to Wasm for the browser.
 - `wado-playground/` — the browser playground: the compiler and `wado-lsp` in one `wasm32-unknown-unknown` module behind a small C ABI, and the page that drives it.
 - `wado-vscode/` — the VS Code extension.
+- `wado-doc/` — a module's documentation: its DOM, extracted from the source and its analysis, and the Markdown rendered from it. `wado doc` and the playground share it.
 - `wado-from-idl/` — generates the `wasi:*` and `core:kiln` stdlib modules from WIT, and `package-web`'s DOM bindings from WebIDL.
 - `wado-manifest/` — `wado.toml` / `wado.lock` parsing, validation, and dependency resolution.
 - `wado-path-pattern/` — Wado's path patterns, which the manifest, the CLI's filters and a path-scoped `internal(…)` take.
