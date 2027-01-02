@@ -36,6 +36,9 @@ pub(crate) struct Liveness {
     /// of `E` so that a free function only it calls is not reported dead, but
     /// enters this set only when a call reaches it.
     pub(crate) emit_live: IndexSet<AstId>,
+    /// The types `emit_live` holds: an impl derived for any other has no call
+    /// to answer.
+    pub(crate) held_types: IndexSet<Head>,
     /// Candidates reachable from neither production nor tests (`∉ E ∧ ∉ T`),
     /// in source order. `DeadFunction` / `DeadGlobal`.
     pub(crate) dead_items: Vec<AstId>,
@@ -694,7 +697,7 @@ impl<'a> Graph<'a> {
     fn finish(self) -> (Liveness, LivenessIndex) {
         let production = self.used_from(self.export_seeds.clone());
         let tests = self.used_from(self.index.test_seeds.keys().copied().collect());
-        let emit_live = self.emitted();
+        let (emit_live, held_types) = self.emitted();
 
         let mut dead_items = Vec::new();
         let mut test_only_items = Vec::new();
@@ -713,6 +716,7 @@ impl<'a> Graph<'a> {
 
         let liveness = Liveness {
             emit_live,
+            held_types,
             dead_items,
             test_only_items,
         };
@@ -740,9 +744,10 @@ impl<'a> Graph<'a> {
         reached
     }
 
-    /// What the emitted program calls. An impl monomorphization may pick waits
-    /// until a reached item holds a type its block serves.
-    fn emitted(&self) -> IndexSet<AstId> {
+    /// What the emitted program calls, and the types it holds. An impl
+    /// monomorphization may pick waits until a reached item holds a type its
+    /// block serves.
+    fn emitted(&self) -> (IndexSet<AstId>, IndexSet<Head>) {
         let index = &self.index;
         let mut held_types = HeldTypes::new(self.state, &index.impls_by_head);
         let mut reached: IndexSet<AstId> = IndexSet::default();
@@ -776,7 +781,7 @@ impl<'a> Graph<'a> {
                 continue;
             }
             let Some(key) = work.pop() else {
-                return reached;
+                return (reached, held_types.into_heads());
             };
             if !reached.insert(key) {
                 continue;

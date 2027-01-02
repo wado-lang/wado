@@ -679,6 +679,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 key,
                 StaticMethodDispatch {
                     method_def: method_info_result.method_def,
+                    reflects: None,
                     function_ref: func_ref,
                     param_is_mut: vec![false; args.len()],
                     type_args: vec![],
@@ -1509,6 +1510,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             key,
             StaticMethodDispatch {
                 method_def: declaration,
+                reflects: None,
                 function_ref: func_ref,
                 param_is_mut,
                 type_args: method_type_args,

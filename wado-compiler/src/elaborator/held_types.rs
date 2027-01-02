@@ -16,8 +16,8 @@ use crate::layered::LayeredMap;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, StructDef, TypeId};
 
-/// The head of a type an impl is written for.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// The head of a type an impl is written or derived for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Head {
     Decl(DefId),
     Primitive(PrimitiveType),
@@ -80,6 +80,11 @@ impl<'a> HeldTypes<'a> {
 
     pub(super) fn holds(&self, head: Head) -> bool {
         self.heads.contains(&head)
+    }
+
+    /// Every head held.
+    pub(super) fn into_heads(self) -> IndexSet<Head> {
+        self.heads
     }
 
     /// The heads held since the last call.

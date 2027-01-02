@@ -398,17 +398,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::ERROR;
         }
 
-        self.tysys
-            .type_table
-            .borrow_mut()
-            .record_bound_driven_synth_request_for(
-                structure_ty,
-                &module_source,
-                &reflect_trait_name
-                    .canonical()
-                    .expect("a compiler trait item names a declaration"),
-            );
-
         let return_type = if method == methods.from_fields {
             self_ty
         } else if method == methods.default_slot || method == methods.empty_slots {
@@ -429,17 +418,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &method,
             module_source,
         );
-        self.record_reflect_dispatch(static_call.id, func_ref, Vec::new());
+        self.record_reflect_dispatch(static_call.id, structure_ty, func_ref, Vec::new());
 
         return_type
     }
 
-    /// Record a reflect call's dispatch fact for reify. A reflection member
+    /// Record a reflect call on `subject` for reify. A reflection member
     /// carries no method-level type args, no parameter defaults and no
     /// self-in-args, so only the callee and the argument list vary.
     fn record_reflect_dispatch(
         &mut self,
         call_id: AstId,
+        subject: TypeId,
         function_ref: FunctionRef,
         param_is_mut: Vec<bool>,
     ) {
@@ -449,6 +439,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // Reflection dispatches to an impl the reflect-bridge
                 // synthesis mints; there is no declaration to name.
                 method_def: None,
+                reflects: Some(subject),
                 function_ref,
                 param_is_mut,
                 param_types: Vec::new(),
@@ -653,7 +644,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             monomorph_info: None,
             method_info: Some(method_info),
         };
-        self.record_reflect_dispatch(static_call.id, func_ref, param_is_mut);
+        self.record_reflect_dispatch(static_call.id, subject, func_ref, param_is_mut);
     }
 
     /// The `Assoc = [..F]` pack binding on `subject`'s bound of the reflection
@@ -963,7 +954,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &method,
             module_source,
         );
-        self.record_reflect_dispatch(static_call.id, func_ref, Vec::new());
+        self.record_reflect_dispatch(static_call.id, self_ty, func_ref, Vec::new());
 
         result
     }
@@ -1057,6 +1048,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         self.record_reflect_dispatch(
             static_call.id,
+            self_ty,
             func_ref,
             arg_param_is_mut(methods.reads_value(&method)),
         );
@@ -1127,17 +1119,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::ERROR;
         }
 
-        self.tysys
-            .type_table
-            .borrow_mut()
-            .record_bound_driven_synth_request_for(
-                structure_ty,
-                &module_source,
-                &trait_name
-                    .canonical()
-                    .expect("a compiler trait item names a declaration"),
-            );
-
         let return_type = if is_discriminant {
             TypeTable::I32
         } else if method == methods.cases {
@@ -1156,7 +1137,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &method,
             module_source,
         );
-        self.record_reflect_dispatch(static_call.id, func_ref, arg_param_is_mut(is_discriminant));
+        self.record_reflect_dispatch(
+            static_call.id,
+            structure_ty,
+            func_ref,
+            arg_param_is_mut(is_discriminant),
+        );
 
         return_type
     }
@@ -1390,17 +1376,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::ERROR;
         };
 
-        self.tysys
-            .type_table
-            .borrow_mut()
-            .record_bound_driven_synth_request_for(
-                structure_ty,
-                &module_source,
-                &trait_name
-                    .canonical()
-                    .expect("a compiler trait item names a declaration"),
-            );
-
         let param_is_mut = self.tysys.reflect_scalar_param_is_mut(spec, &method);
         let receiver = self
             .tysys
@@ -1418,7 +1393,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             monomorph_info: None,
             method_info: Some(method_info),
         };
-        self.record_reflect_dispatch(static_call.id, func_ref, param_is_mut);
+        self.record_reflect_dispatch(static_call.id, structure_ty, func_ref, param_is_mut);
 
         return_type
     }

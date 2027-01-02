@@ -149,6 +149,7 @@ fn types_at(facts: &BodyFacts, id: AstId, found: &mut Vec<TypeId>) {
     }
     if let Some(dispatch) = facts.static_method_dispatch.get(&id) {
         callee(&dispatch.function_ref, found);
+        found.extend(dispatch.reflects);
         found.extend(&dispatch.type_args);
     }
     let operators = [

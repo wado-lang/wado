@@ -2886,6 +2886,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             key,
             StaticMethodDispatch {
                 method_def: callee.def(),
+                reflects: None,
                 function_ref: func_ref,
                 param_is_mut,
                 type_args: type_args.clone(),

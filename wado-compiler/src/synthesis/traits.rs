@@ -10,6 +10,7 @@ use std::rc::Rc;
 use crate::compiler_item::{CompilerItem, CompilerItems};
 use crate::hashmap::{IndexMap, IndexSet};
 
+use crate::elaborator::held_types::Head;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
 use crate::lower::wide_int_literal::method_ref;
@@ -308,6 +309,7 @@ pub fn synthesize_traits(project: Package) -> Package {
             module: module_source,
             names: &names,
             partial_impls: &partial_impls,
+            held_types: &project.held_types,
         };
         generate_eq_impls(module, &mut ctx);
         generate_scalar_ord_impls(module, &mut ctx);
@@ -354,77 +356,52 @@ pub fn synthesize_defaults(project: &mut Package) {
             module: module_source,
             names: &names,
             partial_impls: &partial_impls,
+            held_types: &project.held_types,
         };
         generate_struct_default_impls(module, &mut ctx);
     }
 }
 
-/// Generate the `ReflectStruct` impl of each eligible struct
-/// (WEP 2026-06-13 §1).
-pub fn synthesize_reflect(project: &mut Package) {
-    let trait_name = reflect_trait_fq(project, CompilerItem::ReflectStruct);
-    // Not demand-driven: `TypeTable::is_reflect_eligible` decides coverage, and
-    // the bound check reads the same predicate.
-    let requested = SynthRequests::default();
-    run_reflect_synthesis(
-        project,
-        &trait_name,
-        &requested,
-        generate_struct_reflect_impls,
-    );
+/// Generate the reflection metadata of the types the program holds
+/// (WEP 2026-06-13 §1, §3b–d). Exactly once: a second run would emit every
+/// member function again.
+pub fn synthesize_reflect_metadata(project: &mut Package) {
+    let [of_struct, of_variant, of_enum, of_flags, of_template] = {
+        let tt = shared_type_table(project).borrow();
+        [
+            CompilerItem::ReflectStruct,
+            CompilerItem::ReflectVariant,
+            CompilerItem::ReflectEnum,
+            CompilerItem::ReflectFlags,
+            CompilerItem::ReflectTemplate,
+        ]
+        .map(|item| tt.compiler_trait_fq(item))
+    };
+    let held = &project.held_types;
+    let modules = &mut project.tir_modules;
+    let mut each_module = |generate: &dyn Fn(&mut TirModule)| {
+        modules.values_mut().for_each(generate);
+    };
+    each_module(&|module| generate_struct_reflect_impls(module, held, &of_struct));
+    each_module(&|module| generate_variant_reflect_impls(module, held, &of_variant));
+    each_module(&|module| generate_enum_reflect_impls(module, held, &of_enum));
+    each_module(&|module| generate_flags_reflect_impls(module, held, &of_flags));
+    each_module(&|module| generate_newtype_reflect_impls(module, held));
+    each_module(&|module| generate_template_reflect_impls(module, &of_template));
 }
 
-/// A reflect trait's fully-qualified name, read off the compiler-item registry
-/// any module shares.
-fn reflect_trait_fq(project: &Package, trait_item: CompilerItem) -> FqTraitName {
-    shared_type_table(project)
-        .borrow()
-        .compiler_items()
-        .trait_fq(trait_item)
-}
-
-/// Run one reflect kind's per-module impl generator across the project,
-/// threading a fresh [`SynthesisCtx`] into each module. `requested` is the
-/// demand set the generator filters on — empty for a kind whose coverage a
-/// predicate decides instead.
-fn run_reflect_synthesis(
-    project: &mut Package,
-    trait_name: &FqTraitName,
-    requested: &SynthRequests,
-    generate_impls: fn(&mut TirModule, &mut SynthesisCtx<'_, '_, '_>, &FqTraitName),
-) {
-    let trait_env = project.trait_env.clone();
-    let partial_impls = shared_type_table(project).borrow().solver().partial_impls();
-    let mut pending = SynthRequests::default();
-    for module in project.tir_modules.values_mut() {
-        let module_source = module.module_source.clone();
-        let names = {
-            let tt = module.type_table.borrow();
-            TraitsStdlibNames::from_type_table(&tt)
-        };
-        let mut ctx = SynthesisCtx {
-            trait_env: &trait_env,
-            pending: &mut pending,
-            requested,
-            module: module_source,
-            names: &names,
-            partial_impls: &partial_impls,
-        };
-        generate_impls(module, &mut ctx, trait_name);
-    }
-}
-
-/// Synthesize the `ReflectStruct` impl of every requested struct in `module`.
+/// Synthesize the `ReflectStruct` impl of every held struct in `module`, and of
+/// every anonymous shape.
 fn generate_struct_reflect_impls(
     module: &mut TirModule,
-    ctx: &mut SynthesisCtx<'_, '_, '_>,
+    held_types: &IndexSet<Head>,
     reflect_trait_name: &FqTraitName,
 ) {
     if module.structs.is_empty() {
         return;
     }
 
-    let targets = collect_reflect_targets(module);
+    let targets = collect_reflect_targets(module, held_types);
     if targets.is_empty() {
         return;
     }
@@ -444,10 +421,6 @@ fn generate_struct_reflect_impls(
         let methods =
             generate_struct_reflect_methods(&module.type_table, &env, reflect_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
-        ctx.record_impl(
-            &target.receiver,
-            &reflect_trait_name.canonical().expect(KEYED),
-        );
     }
 
     module.functions.extend(generated);
@@ -493,10 +466,10 @@ enum Openness {
 }
 
 /// Select the structs in `module` that need a synthesized `ReflectStruct` impl:
-/// every declared struct, generic or not. Monomorphized instances inherit the
+/// every held struct, generic or not, and every anonymous shape. Monomorphized instances inherit the
 /// generic impl through substitution. A tagged template literal's type is a
 /// struct of the template kind, not this one.
-fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
+fn collect_reflect_targets(module: &TirModule, held_types: &IndexSet<Head>) -> Vec<ReflectTarget> {
     let tt = module.type_table.borrow();
     module
         .structs
@@ -504,7 +477,7 @@ fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
         .filter(|s| s.monomorph_info.is_none())
         .filter(|s| match s.def {
             StructDef::Anon(shape) => tt.template_shape(shape).is_none(),
-            StructDef::Decl(_) => true,
+            StructDef::Decl(def) => held_types.contains(&Head::Decl(def)),
         })
         .map(|s| ReflectTarget {
             def: s.def,
@@ -710,25 +683,6 @@ impl ReflectSynthEnv {
                 .to_string(),
         }
     }
-}
-
-/// Shared driver for the kind-specific reflection syntheses (`ReflectVariant` /
-/// `ReflectEnum` / `ReflectFlags`): resolve the trait's bound-driven synth
-/// requests once, then run `generate_impls` per module. Only the trait item and
-/// the per-module impl generator differ between the three kinds.
-fn synthesize_reflect_kind(
-    project: &mut Package,
-    trait_item: CompilerItem,
-    generate_impls: fn(&mut TirModule, &mut SynthesisCtx<'_, '_, '_>, &FqTraitName),
-) {
-    let trait_name = reflect_trait_fq(project, trait_item);
-    let trait_key = trait_name.canonical();
-    let requested: SynthRequests = shared_type_table(project)
-        .borrow()
-        .bound_driven_synth_requests(|key| Some(key) == trait_key.as_ref())
-        .into_iter()
-        .collect();
-    run_reflect_synthesis(project, &trait_name, &requested, generate_impls);
 }
 
 /// `members()` for any reflected kind: a member-handle literal per row, each of
@@ -1379,21 +1333,6 @@ fn constant_method(method_info: LocalMethodName, value: TirExpr) -> TirFunction 
     )
 }
 
-/// Generate the `ReflectTemplate` impl of every tagged template shape
-/// (WEP 2026-01-10): `decl_name()`, `wire_name_policy()`, `members()`,
-/// `tail()`, `raw_tail()`, plus the per-hole-type `$hole_get` and `$hole_ref`
-/// bridges. The `$hole_fmt` bridge is minted by `synthesis::template`, beside
-/// the specifier lowering it reuses.
-pub fn synthesize_reflect_template(project: &mut Package) {
-    let trait_name = reflect_trait_fq(project, CompilerItem::ReflectTemplate);
-    run_reflect_synthesis(
-        project,
-        &trait_name,
-        &SynthRequests::default(),
-        generate_template_reflect_impls,
-    );
-}
-
 /// A template shape selected for `ReflectTemplate` synthesis.
 struct ReflectTemplateTarget {
     def: StructDef,
@@ -1402,12 +1341,11 @@ struct ReflectTemplateTarget {
     span: Span,
 }
 
-/// Synthesize the `ReflectTemplate` impl of every template shape in `module`.
-fn generate_template_reflect_impls(
-    module: &mut TirModule,
-    ctx: &mut SynthesisCtx<'_, '_, '_>,
-    template_trait_name: &FqTraitName,
-) {
+/// Synthesize the `ReflectTemplate` impl of every template shape in `module`
+/// (WEP 2026-01-10), held or not: reify makes the type of an untagged template,
+/// after the program's held types are found. `synthesis::template` mints the
+/// `$hole_fmt` bridge, beside the specifier lowering it reuses.
+fn generate_template_reflect_impls(module: &mut TirModule, template_trait_name: &FqTraitName) {
     let targets: Vec<ReflectTemplateTarget> = {
         let tt = module.type_table.borrow();
         module
@@ -1525,7 +1463,6 @@ fn generate_template_reflect_impls(
             ),
         ]);
         generated.extend(functions.into_iter().map(|f| Rc::new(RefCell::new(f))));
-        ctx.record_impl(receiver, &template_trait_name.canonical().expect(KEYED));
     }
 
     module.functions.extend(generated);
@@ -1607,28 +1544,17 @@ fn generate_template_members_fn(
     generate_reflect_member_tuple_fn(method_info, member_types, members_tuple_type, rows, span)
 }
 
-/// Generate the `ReflectVariant` members for each requested variant
-/// (WEP 2026-06-13 §3d): `decl_name()`, `discriminant(&self)`, `cases()`, plus
-/// the per-payload `extract` / `construct` helpers.
-pub fn synthesize_reflect_variant(project: &mut Package) {
-    synthesize_reflect_kind(
-        project,
-        CompilerItem::ReflectVariant,
-        generate_variant_reflect_impls,
-    );
-}
-
-/// Synthesize the `ReflectVariant` impl of every requested variant in `module`.
+/// Synthesize the `ReflectVariant` impl of every held variant in `module`.
 fn generate_variant_reflect_impls(
     module: &mut TirModule,
-    ctx: &mut SynthesisCtx<'_, '_, '_>,
+    held_types: &IndexSet<Head>,
     variant_trait_name: &FqTraitName,
 ) {
     if module.variants.is_empty() {
         return;
     }
 
-    let targets = collect_reflect_variant_targets(module);
+    let targets = collect_reflect_variant_targets(module, held_types);
     if targets.is_empty() {
         return;
     }
@@ -1640,10 +1566,6 @@ fn generate_variant_reflect_impls(
         let methods =
             generate_variant_reflect_methods(&module.type_table, &env, variant_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
-        ctx.record_impl(
-            &target.receiver,
-            &variant_trait_name.canonical().expect(KEYED),
-        );
     }
 
     module.functions.extend(generated);
@@ -1666,11 +1588,15 @@ struct ReflectVariantTarget {
 }
 
 /// Select the variants in `module` that need a synthesized `ReflectVariant`
-/// impl: every eligible declaration, generic or not.
-fn collect_reflect_variant_targets(module: &TirModule) -> Vec<ReflectVariantTarget> {
+/// impl: every held and eligible declaration, generic or not.
+fn collect_reflect_variant_targets(
+    module: &TirModule,
+    held_types: &IndexSet<Head>,
+) -> Vec<ReflectVariantTarget> {
     module
         .variants
         .iter()
+        .filter(|v| held_types.contains(&Head::Decl(v.def)))
         .filter(|v| {
             let tt = module.type_table.borrow();
             tt.find_named_type_by_def(v.def)
@@ -2177,21 +2103,10 @@ pub(super) fn generate_variant_instance_discriminant_fn(
     )
 }
 
-/// Generate the `ReflectEnum` members for each requested enum
-/// (WEP 2026-06-13 §3b): `decl_name()`, `discriminant(&self)`,
-/// `from_discriminant(disc)`, and `members()`.
-pub fn synthesize_reflect_enum(project: &mut Package) {
-    synthesize_reflect_kind(
-        project,
-        CompilerItem::ReflectEnum,
-        generate_enum_reflect_impls,
-    );
-}
-
-/// Synthesize the `ReflectEnum` impl of every requested enum in `module`.
+/// Synthesize the `ReflectEnum` impl of every held enum in `module`.
 fn generate_enum_reflect_impls(
     module: &mut TirModule,
-    ctx: &mut SynthesisCtx<'_, '_, '_>,
+    held_types: &IndexSet<Head>,
     enum_trait_name: &FqTraitName,
 ) {
     if module.enums.is_empty() {
@@ -2201,7 +2116,7 @@ fn generate_enum_reflect_impls(
     let targets: Vec<ReflectEnumTarget> = module
         .enums
         .iter()
-        .filter(|e| e.type_params.is_empty())
+        .filter(|e| e.type_params.is_empty() && held_types.contains(&Head::Decl(e.def)))
         .map(|e| ReflectEnumTarget {
             def: e.def,
             receiver: FqTypeName::declared(module.type_table.borrow().defs(), e.def),
@@ -2223,7 +2138,6 @@ fn generate_enum_reflect_impls(
         let methods =
             generate_enum_reflect_methods(&module.type_table, &env, enum_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
-        ctx.record_impl(&target.receiver, &enum_trait_name.canonical().expect(KEYED));
     }
 
     module.functions.extend(generated);
@@ -2529,32 +2443,16 @@ fn generate_enum_from_discriminant_fn(
     )
 }
 
-/// Generate the `ReflectNewtype` impl of every newtype (WEP 2026-06-13): the
-/// root's `decl_name()` and the `Base` associated type. The kind with no
-/// members needs no member channel and no value bridge — a newtype's `From` is
-/// bidirectional and already generated. Declaration-driven like the struct
-/// kind, since every newtype is nameable.
-pub fn synthesize_reflect_newtype(project: &mut Package) {
-    let trait_name = reflect_trait_fq(project, CompilerItem::ReflectNewtype);
-    run_reflect_synthesis(
-        project,
-        &trait_name,
-        &SynthRequests::default(),
-        generate_newtype_reflect_impls,
-    );
-}
-
-/// Synthesize the `ReflectNewtype` impl of every newtype in `module`.
-fn generate_newtype_reflect_impls(
-    module: &mut TirModule,
-    ctx: &mut SynthesisCtx<'_, '_, '_>,
-    newtype_trait_name: &FqTraitName,
-) {
+/// Synthesize the `ReflectNewtype` impl of every held newtype in `module`. The
+/// kind has no members, and a newtype's `From` is generated elsewhere, so the
+/// impl is the root's methods.
+fn generate_newtype_reflect_impls(module: &mut TirModule, held_types: &IndexSet<Head>) {
     let targets: Vec<ReflectNewtypeTarget> = {
         let tt = module.type_table.borrow();
         module
             .newtypes
             .iter()
+            .filter(|nt| held_types.contains(&Head::Decl(nt.def)))
             .map(|nt| ReflectNewtypeTarget {
                 receiver: FqTypeName::declared(tt.defs(), nt.def),
                 display_name: tt.decl_name(nt.def).to_string(),
@@ -2569,7 +2467,6 @@ fn generate_newtype_reflect_impls(
     }
 
     let root = ReflectRootEnv::resolve(&mut module.type_table.borrow_mut());
-    let newtype_trait_key = newtype_trait_name.canonical().expect(KEYED);
 
     let mut generated = Vec::new();
     for target in &targets {
@@ -2587,8 +2484,6 @@ fn generate_newtype_reflect_impls(
             method.impl_type_params.clone_from(&target.type_params);
             generated.push(Rc::new(RefCell::new(method)));
         }
-
-        ctx.record_impl(&target.receiver, &newtype_trait_key);
     }
 
     module.functions.extend(generated);
@@ -2611,21 +2506,10 @@ struct ReflectNewtypeTarget {
     span: Span,
 }
 
-/// Generate the `ReflectFlags` members for each requested flags type
-/// (WEP 2026-06-13 §3c): `decl_name()`, `bits(&self)`, `from_bits(raw)` — the
-/// u64-normalized bit bridge — and `members()`.
-pub fn synthesize_reflect_flags(project: &mut Package) {
-    synthesize_reflect_kind(
-        project,
-        CompilerItem::ReflectFlags,
-        generate_flags_reflect_impls,
-    );
-}
-
-/// Synthesize the `ReflectFlags` impl of every requested flags type in `module`.
+/// Synthesize the `ReflectFlags` impl of every held flags type in `module`.
 fn generate_flags_reflect_impls(
     module: &mut TirModule,
-    ctx: &mut SynthesisCtx<'_, '_, '_>,
+    held_types: &IndexSet<Head>,
     flags_trait_name: &FqTraitName,
 ) {
     if module.flags.is_empty() {
@@ -2635,6 +2519,7 @@ fn generate_flags_reflect_impls(
     let targets: Vec<ReflectFlagsTarget> = module
         .flags
         .iter()
+        .filter(|f| held_types.contains(&Head::Decl(f.def)))
         .filter_map(|f| {
             let flags_type = module.type_table.borrow().find_flags_type(f.def)?;
             Some(ReflectFlagsTarget {
@@ -2659,10 +2544,6 @@ fn generate_flags_reflect_impls(
         let methods =
             generate_flags_reflect_methods(&module.type_table, &env, flags_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
-        ctx.record_impl(
-            &target.receiver,
-            &flags_trait_name.canonical().expect(KEYED),
-        );
     }
 
     module.functions.extend(generated);
@@ -2913,6 +2794,8 @@ pub(crate) struct SynthesisCtx<'env, 'pend, 'req> {
     /// The impl blocks reaching only some instances of their head, read once
     /// per pass before the table is borrowed for writing.
     pub(crate) partial_impls: &'env IndexSet<DefId>,
+    /// The types the program holds.
+    pub(crate) held_types: &'env IndexSet<Head>,
 }
 
 impl SynthesisCtx<'_, '_, '_> {
@@ -3647,7 +3530,7 @@ fn generate_inspect_impls(
     let resource_infos: Vec<(String, Span, DefId)> = module
         .resources
         .iter()
-        .filter(|r| r.type_params.is_empty())
+        .filter(|r| r.type_params.is_empty() && ctx.held_types.contains(&Head::Decl(r.head.def())))
         .map(|r| (r.head.name().to_string(), r.span, r.head.def()))
         .collect();
 
@@ -3831,6 +3714,7 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
     let enum_infos: Vec<_> = module
         .enums
         .iter()
+        .filter(|e| ctx.held_types.contains(&Head::Decl(e.def)))
         .map(|e| {
             let cases: Vec<_> = e.cases.iter().map(|c| (c.name.clone(), c.index)).collect();
             (e.name.clone(), cases, e.span, e.def)

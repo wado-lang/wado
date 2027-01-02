@@ -7,6 +7,7 @@
 use crate::builtin_registry::BuiltinRegistry;
 use crate::codegen_flags::CodegenFlags;
 use crate::component_model::CmInterfaceRegistry;
+use crate::elaborator::held_types::Head;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::loader::WasmAsset;
@@ -41,6 +42,8 @@ pub struct Package {
     /// re-scanning all modules. Held by `Arc` because the elaborator also
     /// keeps a reference (LSP queries reuse the same indices).
     pub(crate) trait_env: Arc<TraitEnv>,
+    /// The types the program holds, which synthesis derives impls for.
+    pub(crate) held_types: IndexSet<Head>,
     /// Implicitly imported modules (e.g., core:prelude)
     pub implicit_modules: IndexSet<ModuleSource>,
     /// Module name for the output (derived from filename)
@@ -187,11 +190,12 @@ impl TestSelection {
 
 impl Package {
     /// Create a new Package from compilation artifacts (before optimization).
-    pub fn new(
+    pub(crate) fn new(
         entry_module_source: ModuleSource,
         tir_modules: IndexMap<ModuleSource, TirModule>,
         symbols: SymbolTable,
         trait_env: Arc<TraitEnv>,
+        held_types: IndexSet<Head>,
         implicit_modules: IndexSet<ModuleSource>,
         module_name: String,
         cm_interface_registry: Arc<CmInterfaceRegistry>,
@@ -204,6 +208,7 @@ impl Package {
             tir_modules,
             symbols,
             trait_env,
+            held_types,
             implicit_modules,
             module_name,
             cm_interface_registry,

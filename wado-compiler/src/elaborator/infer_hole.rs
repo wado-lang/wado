@@ -2111,6 +2111,7 @@ fn sub_static_dispatch(
     sd: &mut StaticMethodDispatch,
     subst: &IndexMap<InferVarId, TypeId>,
 ) {
+    sd.reflects = sd.reflects.map(|ty| sub(tt, ty, subst));
     sub_vec(tt, &mut sd.type_args, subst);
     sub_vec(tt, &mut sd.param_types, subst);
     sub_monomorph(tt, &mut sd.function_ref, subst);

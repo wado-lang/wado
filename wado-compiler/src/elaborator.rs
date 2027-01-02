@@ -23,7 +23,7 @@ mod expr;
 pub(crate) mod float_literal;
 mod flow;
 mod handlers;
-mod held_types;
+pub(crate) mod held_types;
 mod infer;
 mod infer_hole;
 mod initialization;

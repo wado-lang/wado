@@ -490,6 +490,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             call_id,
             StaticMethodDispatch {
                 method_def: Some(method_def),
+                reflects: None,
                 function_ref: func_ref,
                 param_is_mut: Vec::new(),
                 type_args: method_type_args,

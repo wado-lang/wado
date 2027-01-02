@@ -944,6 +944,9 @@ pub(crate) struct StaticMethodDispatch {
     /// (`Point::tag()` answered by `impl<T: Marker> Tag for T`) names it here
     /// and nowhere else.
     pub(crate) method_def: Option<DefId>,
+    /// The type a reflect call asks about. Its impl is synthesized, so no
+    /// declaration leads to it.
+    pub(crate) reflects: Option<tir::TypeId>,
     /// The resolved callee — `module_source`, mangled `name`,
     /// `method_info`, `monomorph_info` — as the elaborator constructed
     /// it after impl lookup and mangling.
@@ -1039,6 +1042,7 @@ impl StaticMethodDispatch {
     ) -> Self {
         Self {
             method_def,
+            reflects: None,
             function_ref,
             type_args,
             param_is_mut: params.param_is_mut,

@@ -1,6 +1,6 @@
 # WEP: The Lowered Standard Library
 
-Status: adopted. Step 1 of the [roadmap](#roadmap) is implemented.
+Status: adopted. Steps 1 and 2 of the [roadmap](#roadmap) are implemented.
 
 ## Context
 
@@ -119,8 +119,9 @@ compile each fixture both ways and compare the bytes.
 
 ### Alternatives
 
-- Keep only synthesis in the snapshot. It saves up to the first row of the
-  table, and is step 2 of the roadmap. Alone, it leaves the larger rows.
+- Keep only synthesis in the snapshot. A program holds few of the standard
+  library's types, and synthesis derives impls for those alone. Copying them from
+  the snapshot would cost about what deriving them does.
 - Keep each instance a compile makes, for the next compile on the thread. It
   also serves an instance only programs ask for. What a compile does then
   depends on the compiles before it, and a layer beneath would grow while
@@ -135,12 +136,12 @@ compile each fixture both ways and compare the bytes.
 Each step stands alone, and each is measured before the next starts.
 
 1. Name each function as § Names says. Done.
-2. Do in the snapshot the synthesis that the program does not decide: the
-   reflection metadata, the derived impls the layer's own code asks for, and the
-   drops.
+2. Synthesize reflection, `Inspect` and `Display` only for the types the program
+   holds. Done.
 3. Layer the type table, so that a type beneath is erased once and an id means
    the same type in both layers.
-4. Hold the monomorphized functions in the layer.
+4. Hold the monomorphized functions in the layer, with the impls derived for the
+   types they hold, and their drops.
 5. Hold the lowered functions and their facts in the layer, and mark the ones a
    program can change.
 

@@ -65,18 +65,6 @@ impl From<SynthesisError> for Vec<SynthesisError> {
     }
 }
 
-/// The five reflection kinds' metadata (WEP 2026-06-13 §1, §3b–d). Driven by
-/// the declarations themselves, not by demand, so it runs exactly once: a
-/// second run would re-emit every member function.
-fn synthesize_reflect_metadata(project: &mut Package) {
-    traits::synthesize_reflect(project);
-    traits::synthesize_reflect_variant(project);
-    traits::synthesize_reflect_enum(project);
-    traits::synthesize_reflect_flags(project);
-    traits::synthesize_reflect_newtype(project);
-    traits::synthesize_reflect_template(project);
-}
-
 /// Run pre-monomorphize synthesis phases on the project.
 ///
 /// Execution order:
@@ -94,7 +82,7 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // registered it. Emitting a body before that leaves the call naming a
     // per-type impl that never exists. Nothing here reads what the later
     // passes produce — the targets come from the declarations.
-    synthesize_reflect_metadata(&mut project);
+    traits::synthesize_reflect_metadata(&mut project);
 
     let mut project = traits::synthesize_traits(project);
 
