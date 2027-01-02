@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798862007092,
+  "lastUpdate": 1798864497193,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110277,6 +110277,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fc516dd163415b200c3f8e8824f4b53e1d047419"
         },
         "date": 1798862006042,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "036d00dee101464d4f5be69d641fefd7073c42e5",
+          "message": "Merge pull request #3496 from wado-lang/gfx/youthful-heisenberg-02peev\n\nfeat!: add Ascon-AEAD128 authenticated encryption, with no nonce for a caller to misuse",
+          "timestamp": "2027-01-02T03:12:01Z",
+          "tree_id": "a482b7bab8905a6ddae2a74a22faca2c18d98230",
+          "url": "https://github.com/wado-lang/wado/commit/036d00dee101464d4f5be69d641fefd7073c42e5"
+        },
+        "date": 1798864496406,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
