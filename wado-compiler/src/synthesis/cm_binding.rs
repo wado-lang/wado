@@ -1,8 +1,8 @@
 //! CM Binding Synthesis: TIR binding functions for Component Model boundary
 //! crossing, each lowering Wado values to the CM flat ABI and lifting flat
-//! results back. Runs after `effect_check` and before monomorphize, so the
-//! bindings go through monomorphization, lowering and optimization like any
-//! other function. Design: `docs/wep-2026-02-15-cm-binding-synthesis.md`.
+//! results back. An export is bound before monomorphize, and what the
+//! program calls after it. The bindings go through lowering and optimization
+//! like any other function. Design: `docs/wep-2026-02-15-cm-binding-synthesis.md`.
 
 mod callback_export;
 mod cm_free;
@@ -16,8 +16,7 @@ mod call_rewrite;
 mod task_return;
 pub(crate) mod types;
 
-use std::cell::RefCell;
-use std::iter;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::slice::from_ref;
 
@@ -39,22 +38,20 @@ use crate::name::{
 };
 use crate::package::Package;
 use crate::synthesis::SynthesisError;
+use crate::synthesis::effect_dispatch::unbound_routes;
 use crate::tir::{
-    EffectRef, FunctionKind, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TypeId,
+    FunctionKind, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TypeId,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::world_registry::{ComponentExport, TEST_WORLD, WorldExportInfo, WorldInfo};
 
-pub(super) use call_rewrite::CmCallSites;
-use call_rewrite::{collect_effect_calls_in_block, rewrite_calls_in_block};
+pub use call_rewrite::{CmCallSites, ImportBinder};
 pub(super) use callback_export::callback_func_name;
-use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
     ExportBindingEnv, ExportReturnStrategy, synthesize_export_binding, synthesize_post_return,
 };
-use import_adapter::synthesize_adapter;
 pub use lift::synthesize_lift;
 pub use lower::synthesize_lower;
 pub use resource_rewrite::rewrite_async_primitives;
@@ -85,8 +82,7 @@ mod payload_validation {
     use crate::tir_visitor::TirRefVisitor;
     use crate::type_table::TypeTable;
 
-    use super::{NamedPayloadFinder, PayloadJudge};
-    use crate::synthesis::cm_binding::reachable_from_export_bindings;
+    use super::{KeptByWorld, NamedPayloadFinder, PayloadJudge};
 
     /// Witness that a scan ran while the TIR still carried the pristine
     /// `future-new` / `stream-new` shape it matches, which the rewrite that
@@ -95,11 +91,11 @@ mod payload_validation {
     pub struct PayloadsValidated(());
 
     /// The first payload in `functions` that `judge_of` its function refuses.
-    fn first_unresolvable(
+    fn first_unresolvable<'a>(
         tt: &TypeTable,
         registry: &CmInterfaceRegistry,
         functions: &[Rc<RefCell<TirFunction>>],
-        judge_of: impl Fn(&TirFunction) -> Option<PayloadJudge>,
+        judge_of: impl Fn(&TirFunction) -> Option<PayloadJudge<'a>>,
     ) -> Option<SynthesisError> {
         for func_rc in functions {
             let func = func_rc.borrow();
@@ -110,7 +106,7 @@ mod payload_validation {
                 tt,
                 registry,
                 judge,
-                anchor: func.span,
+                func: &func,
                 found: None,
             };
             finder.visit_block(body);
@@ -139,14 +135,9 @@ mod payload_validation {
         flat: &FlatPackage,
         from: usize,
     ) -> Result<PayloadsValidated, SynthesisError> {
-        let reachable = reachable_from_export_bindings(flat);
+        let world = KeptByWorld::new(flat);
         let tt = flat.type_table.borrow();
-        let judge_of = |func: &TirFunction| {
-            let key = (func.module_source.clone(), func.name.clone());
-            Some(PayloadJudge::Concrete {
-                kept: reachable.contains(&key),
-            })
-        };
+        let judge_of = |_: &TirFunction| Some(PayloadJudge::Concrete(&world));
         match first_unresolvable(
             &tt,
             &flat.cm_interface_registry,
@@ -166,7 +157,8 @@ mod payload_validation {
 type FunctionKey = (ModuleSource, String);
 
 /// Every function reachable from the active world's export bindings,
-/// following free-function and method `Call` edges by `(module, name)`. The
+/// following free-function and method `Call` edges by `(module, name)`, and the
+/// call of an operation yet to be routed to what will answer it. The
 /// roots are the synthesized export bindings in the entry module — one per
 /// function the world actually exports (world exports for CLI/HTTP/`--lib`,
 /// `test` functions for the test world), each calling its user function with
@@ -195,6 +187,7 @@ fn reachable_from_export_bindings(flat: &FlatPackage) -> IndexSet<FunctionKey> {
             let func = func_rc.borrow();
             let Some(body) = &func.body else { continue };
             let mut collector = CalleeCollector {
+                flat,
                 callees: Vec::new(),
             };
             collector.visit_block(body);
@@ -208,41 +201,62 @@ fn reachable_from_export_bindings(flat: &FlatPackage) -> IndexSet<FunctionKey> {
     visited
 }
 
-struct CalleeCollector {
+struct CalleeCollector<'a> {
+    flat: &'a FlatPackage,
     callees: Vec<FunctionKey>,
 }
 
-impl TirRefVisitor for CalleeCollector {
+impl TirRefVisitor for CalleeCollector<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         if let TirExprKind::Call { func, .. } = &expr.kind {
             self.callees
                 .push((func.module_source.clone(), func.name.clone()));
+            let routed = unbound_routes(expr, self.flat).functions;
+            (self.callees).extend(routed.into_iter().map(|id| (id.module_source, id.name)));
         }
         self.walk_expr(expr);
     }
 }
 
+/// The functions the active world keeps, collected when first asked for.
+struct KeptByWorld<'a> {
+    flat: &'a FlatPackage,
+    reachable: OnceCell<IndexSet<FunctionKey>>,
+}
+
+impl<'a> KeptByWorld<'a> {
+    fn new(flat: &'a FlatPackage) -> Self {
+        Self {
+            flat,
+            reachable: OnceCell::new(),
+        }
+    }
+
+    fn keeps(&self, func: &TirFunction) -> bool {
+        self.reachable
+            .get_or_init(|| reachable_from_export_bindings(self.flat))
+            .contains(&(func.module_source.clone(), func.name.clone()))
+    }
+}
+
 /// What a function can say of the payloads it names.
 #[derive(Clone, Copy)]
-enum PayloadJudge {
+enum PayloadJudge<'a> {
     /// A template judges each payload it writes closed. One it leaves open is
     /// each instance's to judge.
     Template,
-    /// Every payload is concrete.
-    Concrete {
-        /// Whether the world keeps the function: a record's resolvability
-        /// depends on the world, unlike classifiability.
-        kept: bool,
-    },
+    /// Every payload is concrete. A record's resolvability depends on whether
+    /// the world keeps the function, unlike classifiability.
+    Concrete(&'a KeptByWorld<'a>),
 }
 
 struct NamedPayloadFinder<'a> {
     tt: &'a TypeTable,
     registry: &'a CmInterfaceRegistry,
-    judge: PayloadJudge,
-    /// Where a site the compiler wrote (a drop at the end of a scope) is
-    /// reported: the function holding it.
-    anchor: Span,
+    judge: PayloadJudge<'a>,
+    /// The function searched, where a site the compiler wrote (a drop at the
+    /// end of a scope) is reported.
+    func: &'a TirFunction,
     /// Why the first site found cannot lower, and where it is.
     found: Option<(String, Span)>,
 }
@@ -251,46 +265,44 @@ impl TirRefVisitor for NamedPayloadFinder<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         if self.found.is_none() {
             let span = if expr.span.is_synthetic() {
-                self.anchor
+                self.func.span
             } else {
                 expr.span
             };
-            self.found =
-                unresolvable_future_stream_payload(self.tt, self.registry, expr, self.judge)
-                    .map(|message| (message, span));
+            self.found = self.rejection(expr).map(|message| (message, span));
         }
         self.walk_expr(expr);
     }
 }
 
-fn unresolvable_future_stream_payload(
-    tt: &TypeTable,
-    registry: &CmInterfaceRegistry,
-    expr: &TirExpr,
-    judge: PayloadJudge,
-) -> Option<String> {
-    let (payload, is_future) = future_stream_payload_site(tt, expr)?;
-    let kept = match judge {
-        PayloadJudge::Template if !tt.is_concrete(payload) => return None,
-        PayloadJudge::Template => false,
-        PayloadJudge::Concrete { kept } => {
-            assert!(tt.is_concrete(payload), "monomorphization closes a payload");
-            kept
+impl NamedPayloadFinder<'_> {
+    /// Why the payload `expr` names cannot lower, where it names one.
+    fn rejection(&self, expr: &TirExpr) -> Option<String> {
+        let tt = self.tt;
+        let (payload, is_future) = future_stream_payload_site(tt, expr)?;
+        match self.judge {
+            PayloadJudge::Template if !tt.is_concrete(payload) => return None,
+            PayloadJudge::Template => {}
+            PayloadJudge::Concrete(world) => {
+                assert!(tt.is_concrete(payload), "monomorphization closes a payload");
+                if let Some(name) = unresolvable_record_in_payload(tt, self.registry, payload)
+                    && world.keeps(self.func)
+                {
+                    return Some(format!(
+                        "record type `{name}` is used as a `future` / `stream` payload, \
+                         which is only supported in library (`--lib`) components"
+                    ));
+                }
+            }
         }
-    };
-    if kept && let Some(name) = unresolvable_record_in_payload(tt, registry, payload) {
-        return Some(format!(
-            "record type `{name}` is used as a `future` / `stream` payload, \
-             which is only supported in library (`--lib`) components"
-        ));
+        if is_future {
+            return future_payload_rejection(tt, payload);
+        }
+        if is_cm_record_stream_element(tt, payload) {
+            return None;
+        }
+        stream_payload_rejection(tt, payload)
     }
-    if is_future {
-        return future_payload_rejection(tt, payload);
-    }
-    if is_cm_record_stream_element(tt, payload) {
-        return None;
-    }
-    stream_payload_rejection(tt, payload)
 }
 
 /// Two shapes name a payload: a `new()` static call, and a CM method on a
@@ -388,23 +400,18 @@ fn named_decl_of(ty: &ResolvedType) -> Option<DefId> {
     }
 }
 
-/// Phase entry point: generate CM binding functions and rewrite call sites.
+/// Synthesize what the host calls: export adapters, guest callbacks and the
+/// test world's bindings, then reduce the task returns left.
 ///
-/// Ordered pipeline: import adapters, export adapters, test-world bindings, and
-/// task-return reduction. The async and resource primitives wait for
-/// monomorphization, which makes their payloads concrete.
+/// What the program calls is bound after monomorphization, which makes every
+/// call's types concrete: an import by [`ImportBinder`], and the async and
+/// resource primitives by [`rewrite_async_primitives`].
 ///
-/// Adapter functions flow through monomorphize → lower → optimize → codegen
-/// like any other function.
-pub(super) fn generate_adapters(
+/// Adapter functions flow through lower → optimize → codegen like any other
+/// function.
+pub(super) fn generate_export_adapters(
     mut project: Package,
-    call_sites: &CmCallSites<'_>,
 ) -> Result<Package, Vec<SynthesisError>> {
-    let host_calls = generate_import_adapters(&mut project, call_sites);
-    synthesize_callback_exports(&mut project, &host_calls.callbacks);
-    if host_calls.extern_slots {
-        synthesize_extern_slot_exports(&mut project);
-    }
     synthesize_export_adapters(&mut project)?;
     synthesize_guest_callback_bindings(&mut project);
     generate_test_world_bindings(&mut project);
@@ -422,83 +429,6 @@ fn entry_type_table(project: &Package) -> Rc<RefCell<TypeTable>> {
         .expect("entry module should exist")
         .type_table
         .clone()
-}
-
-/// Synthesize a binding function for each used WASI effect call and resource
-/// method call, add each to the module declaring what it binds, and rewrite
-/// effect-like call sites to target them. Answers the closure types those calls
-/// pass.
-fn generate_import_adapters(project: &mut Package, call_sites: &CmCallSites<'_>) -> HostCalls {
-    let registry = call_sites.registry;
-    let entry_type_table = entry_type_table(project);
-
-    let mut seen_effects: IndexSet<String> = IndexSet::default();
-    for module in project.tir_modules.values() {
-        for func_rc in &module.functions {
-            let func = func_rc.borrow();
-            if let Some(body) = &func.body {
-                collect_effect_calls_in_block(body, &mut seen_effects, call_sites);
-            }
-        }
-    }
-    let mut host_calls = HostCalls::default();
-    if seen_effects.is_empty() {
-        return host_calls;
-    }
-
-    let mut adapters: IndexMap<String, Rc<RefCell<TirFunction>>> = IndexMap::default();
-    for key in &seen_effects {
-        let func_info = registry
-            .get_function(key)
-            .expect("the collector records only a registered CM function");
-        host_calls.extern_slots |= registry.crosses_extern_handle_in_slot(func_info);
-        // An operation on `E`, effect or resource alike, requires `with E`, for
-        // each `E` binding the function; a world function belongs to no
-        // interface and requires nothing.
-        let effects: Vec<EffectRef> = call_sites
-            .owners(key)
-            .map(|owner| EffectRef::Concrete(owner.clone()))
-            .collect();
-        assert!(
-            effects.is_empty() == func_info.interface().is_none(),
-            "an interface function's effect is declared"
-        );
-        let home = call_sites.home(key);
-        let produced = synthesize_adapter(
-            func_info,
-            registry,
-            &entry_type_table,
-            &project.interner,
-            effects,
-            home,
-        );
-        let functions = &mut project
-            .tir_modules
-            .get_mut(home)
-            .expect("the module declaring a called import is loaded")
-            .functions;
-        for func in iter::once(&produced.adapter).chain(&produced.auxiliary) {
-            func.borrow_mut().module_source = home.clone();
-            functions.push(func.clone());
-        }
-        adapters.insert(key.clone(), produced.adapter);
-    }
-
-    for module in project.tir_modules.values() {
-        for func_rc in &module.functions {
-            let mut func = func_rc.borrow_mut();
-            if let Some(body) = &mut func.body {
-                rewrite_calls_in_block(
-                    body,
-                    &adapters,
-                    call_sites,
-                    &entry_type_table,
-                    &mut host_calls.callbacks,
-                );
-            }
-        }
-    }
-    host_calls
 }
 
 /// Synthesize an export binding for each world export (signature-driven) and

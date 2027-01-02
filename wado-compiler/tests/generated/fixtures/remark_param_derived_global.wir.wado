@@ -122,10 +122,6 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$dae[a_start,b_start]"(a, a_end, b, b_end) {
     if a_end != b_end {
         return 0;
@@ -161,6 +157,10 @@ fn "core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$dae[a_start,b_sta
         };
     };
     return 1;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/string.wado/$value_copy$core:prelude/string.wado/String"(v) {

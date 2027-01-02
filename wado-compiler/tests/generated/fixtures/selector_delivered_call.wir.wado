@@ -293,25 +293,25 @@ type "functype//core:rt/unreachable" = fn();  // TypeId(78)
 
 type "functype//core:rt/cm_wait_event" = fn(i32, i32) -> ref "core:prelude/async.wado//WaitEvent";  // TypeId(79)
 
-type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i64) -> ref null "core:prelude/async.wado//AsyncCall<()>";  // TypeId(80)
+type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(80)
 
-type "functype//wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i32);  // TypeId(81)
+type "functype//core:rt/core:rt/inspect_slot_value<bool>" = fn(bool) -> ref "core:prelude/string.wado//String";  // TypeId(81)
 
-type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(82)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(82)
 
-type "functype//core:rt/core:rt/inspect_slot_value<bool>" = fn(bool) -> ref "core:prelude/string.wado//String";  // TypeId(83)
+type "functype//core:prelude/$drop$Array<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>>" = fn(ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>>");  // TypeId(83)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(84)
+type "functype//core:prelude/$drop$Array<core:prelude/async.wado/AsyncCall<()>>" = fn(ref null "Array<core:prelude/async.wado/AsyncCall<()>>");  // TypeId(84)
 
-type "functype//core:prelude/$drop$Array<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>>" = fn(ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>>");  // TypeId(85)
+type "functype//core:prelude/$drop$Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>" = fn(ref null "Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>");  // TypeId(85)
 
-type "functype//core:prelude/$drop$Array<core:prelude/async.wado/AsyncCall<()>>" = fn(ref null "Array<core:prelude/async.wado/AsyncCall<()>>");  // TypeId(86)
+type "functype//core:prelude/$drop$Array<./selector_delivered_call.wado/Timer>" = fn(ref null "Array<./selector_delivered_call.wado/Timer>");  // TypeId(86)
 
-type "functype//core:prelude/$drop$Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>" = fn(ref null "Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>");  // TypeId(87)
+type "functype//core:prelude/list.wado/$drop$core:prelude/list.wado/List<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>" = fn(ref null "Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>", i32);  // TypeId(87)
 
-type "functype//core:prelude/$drop$Array<./selector_delivered_call.wado/Timer>" = fn(ref null "Array<./selector_delivered_call.wado/Timer>");  // TypeId(88)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i64) -> ref null "core:prelude/async.wado//AsyncCall<()>";  // TypeId(88)
 
-type "functype//core:prelude/list.wado/$drop$core:prelude/list.wado/List<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>" = fn(ref null "Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>>", i32);  // TypeId(89)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i32);  // TypeId(89)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>>::remove$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(90)
 
@@ -1018,30 +1018,6 @@ fn "core:rt/cm_wait_event"(code, out_ptr) {
     }) };
 }
 
-fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) with MonotonicClock {
-    let $subtask_handle: i32;
-    let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
-    $subtask_handle = "wasi/$wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) >>u 4;
-    $subtask = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0;
-    if $subtask_handle != 0 {
-        $subtask = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: $subtask_handle, backing: ref.null eq } };
-    }
-    return struct.new "core:prelude/async.wado//AsyncCall<()>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_call_set_0: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
-        if $subtask_handle == 0 {
-            break $inline_cm_call_set_0: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
-        }
-        break $inline_cm_call_set_0: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
-    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$2 }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_0$3, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$4 }, promise: ref.null noextern };
-}
-
-fn "wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for"($outptr) {
-    return nop;
-}
-
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -1071,9 +1047,9 @@ fn "core:prelude/$drop$Array<core:prelude/async.wado/Ready<core:prelude/async.wa
     let $load_5: ref null "core:prelude/async.wado//AsyncCall<()>";
     $end_1 = builtin::array_len(value);
     $index_2 = 0;
-    b88: block {
-        l89: loop {
-            break_if b88 $index_2 >= $end_1;
+    b86: block {
+        l87: loop {
+            break_if b86 $index_2 >= $end_1;
             if ref.is_null(local.tee $slot_3(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/AsyncCall<()>>">(value, $index_2))) == 0 {
                 if ref.is_null(local.tee $load_5($slot_3.member)) == 0 {
                     "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/traits.wado/Drop::drop"($load_5);
@@ -1081,7 +1057,7 @@ fn "core:prelude/$drop$Array<core:prelude/async.wado/Ready<core:prelude/async.wa
                 $slot_3.member = ref.null none;
             }
             $index_2 = $index_2 + 1;
-            continue l89;
+            continue l87;
         };
     };
 }
@@ -1092,14 +1068,14 @@ fn "core:prelude/$drop$Array<core:prelude/async.wado/AsyncCall<()>>"(value) {
     let $slot_3: ref null "core:prelude/async.wado//AsyncCall<()>";
     $end_1 = builtin::array_len(value);
     $index_2 = 0;
-    b92: block {
-        l93: loop {
-            break_if b92 $index_2 >= $end_1;
+    b90: block {
+        l91: loop {
+            break_if b90 $index_2 >= $end_1;
             if ref.is_null(local.tee $slot_3(builtin::array_get_value<ref null "core:prelude/async.wado//AsyncCall<()>">(value, $index_2))) == 0 {
                 "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/traits.wado/Drop::drop"($slot_3);
             }
             $index_2 = $index_2 + 1;
-            continue l93;
+            continue l91;
         };
     };
 }
@@ -1112,9 +1088,9 @@ fn "core:prelude/$drop$Array<core:prelude/async.wado/Ready<./selector_delivered_
     let $load_6: ref null "./selector_delivered_call.wado//Timer";
     $end_1 = builtin::array_len(value);
     $index_2 = 0;
-    b95: block {
-        l96: loop {
-            break_if b95 $index_2 >= $end_1;
+    b93: block {
+        l94: loop {
+            break_if b93 $index_2 >= $end_1;
             if ref.is_null(local.tee $slot_3(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<./selector_delivered_call.wado/Timer>">(value, $index_2))) == 0 {
                 if ref.is_null(local.tee $load_6((if ref.is_null(local.tee $slot_box_1($slot_3.member)) -> ref null "./selector_delivered_call.wado//Timer" {
                     ref.null none;
@@ -1130,7 +1106,7 @@ fn "core:prelude/$drop$Array<core:prelude/async.wado/Ready<./selector_delivered_
                 }
             }
             $index_2 = $index_2 + 1;
-            continue l96;
+            continue l94;
         };
     };
 }
@@ -1142,9 +1118,9 @@ fn "core:prelude/$drop$Array<./selector_delivered_call.wado/Timer>"(value) {
     let $slot_box_1: ref null "core:prelude//$Cell<./selector_delivered_call.wado/Timer>";
     $end_1 = builtin::array_len(value);
     $index_2 = 0;
-    b101: block {
-        l102: loop {
-            break_if b101 $index_2 >= $end_1;
+    b99: block {
+        l100: loop {
+            break_if b99 $index_2 >= $end_1;
             if ref.is_null(local.tee $slot_3((if ref.is_null(local.tee $slot_box_1(builtin::array_get_value<ref null "core:prelude//$Cell<./selector_delivered_call.wado/Timer>">(value, $index_2))) -> ref null "./selector_delivered_call.wado//Timer" {
                 ref.null none;
             } else {
@@ -1153,7 +1129,7 @@ fn "core:prelude/$drop$Array<./selector_delivered_call.wado/Timer>"(value) {
                 "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/traits.wado/Drop::drop"(ref.cast "./selector_delivered_call.wado//Timer::Only"($slot_3).payload_0);
             }
             $index_2 = $index_2 + 1;
-            continue l102;
+            continue l100;
         };
     };
 }
@@ -1164,9 +1140,9 @@ fn "core:prelude/list.wado/$drop$core:prelude/list.wado/List<core:prelude/async.
     let $slot_box_1: ref null "core:prelude//$Cell<./selector_delivered_call.wado/Timer>";
     let $load_7: ref null "./selector_delivered_call.wado//Timer";
     $index_3 = 0;
-    b105: block {
-        l106: loop {
-            break_if b105 $index_3 >= $mv$value$used;
+    b103: block {
+        l104: loop {
+            break_if b103 $index_3 >= $mv$value$used;
             if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<./selector_delivered_call.wado/Timer>">($mv$value$repr, $index_3))) == 0 {
                 if ref.is_null(local.tee $load_7((if ref.is_null(local.tee $slot_box_1($slot_4.member)) -> ref null "./selector_delivered_call.wado//Timer" {
                     ref.null none;
@@ -1182,9 +1158,33 @@ fn "core:prelude/list.wado/$drop$core:prelude/list.wado/List<core:prelude/async.
                 }
             }
             $index_3 = $index_3 + 1;
-            continue l106;
+            continue l104;
         };
     };
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) with MonotonicClock {
+    let $subtask_handle: i32;
+    let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
+    $subtask_handle = "wasi/$wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) >>u 4;
+    $subtask = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0;
+    if $subtask_handle != 0 {
+        $subtask = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: $subtask_handle, backing: ref.null eq } };
+    }
+    return struct.new "core:prelude/async.wado//AsyncCall<()>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_call_set_0: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
+        if $subtask_handle == 0 {
+            break $inline_cm_call_set_0: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
+        }
+        break $inline_cm_call_set_0: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
+    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$2 }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_0$3, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$4 }, promise: ref.null noextern };
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for"($outptr) {
+    return nop;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>>::remove$contract_report0"(index, $v_1, $site) {

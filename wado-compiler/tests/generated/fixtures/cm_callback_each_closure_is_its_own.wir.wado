@@ -37,11 +37,11 @@ type "functype//./cm_callback_each_closure_is_its_own.wado/keep" = fn(ref "canon
 
 type "functype//./cm_callback_each_closure_is_its_own.wado/register$dae[times]" = fn(ref extern);  // TypeId(11)
 
-type "functype//./cm_callback_each_closure_is_its_own.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(12)
+type "functype//./cm_callback_each_closure_is_its_own.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//./cm_callback_each_closure_is_its_own.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(13)
+type "functype//./cm_callback_each_closure_is_its_own.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(13)
 
-type "functype//./cm_callback_each_closure_is_its_own.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./cm_callback_each_closure_is_its_own.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(14)
 
 type "functype//./cm_callback_each_closure_is_its_own.wado/./cm_callback_each_closure_is_its_own.wado/$Closure_0@register::$call$dae[self,$discarded_0]" = fn();  // TypeId(15)
 
@@ -76,6 +76,14 @@ fn "./cm_callback_each_closure_is_its_own.wado/register$dae[times]"(target) with
     };
 }
 
+fn "./cm_callback_each_closure_is_its_own.wado/$cm_export__run"() {
+    if black_box(0) {
+        "./cm_callback_each_closure_is_its_own.wado/register$dae[times]"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_each_closure_is_its_own.wado::$const_obj_0 } }));
+        "./cm_callback_each_closure_is_its_own.wado/keep"(struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./cm_callback_each_closure_is_its_own.wado//$Closure_0@run$1, func: ref.func "closure/./cm_callback_each_closure_is_its_own.wado/$closure_wrapper_1" });
+    }
+    "wasi/task-return"(0);
+}
+
 fn "./cm_callback_each_closure_is_its_own.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
     "wasi/$example:demo/target#listen"(self, listener);
 }
@@ -83,14 +91,6 @@ fn "./cm_callback_each_closure_is_its_own.wado/$cm_binding__example:demo/target#
 fn "./cm_callback_each_closure_is_its_own.wado/$cm_callback__call-handle"(closure, a0) {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0);
-}
-
-fn "./cm_callback_each_closure_is_its_own.wado/$cm_export__run"() {
-    if black_box(0) {
-        "./cm_callback_each_closure_is_its_own.wado/register$dae[times]"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_each_closure_is_its_own.wado::$const_obj_0 } }));
-        "./cm_callback_each_closure_is_its_own.wado/keep"(struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./cm_callback_each_closure_is_its_own.wado//$Closure_0@run$1, func: ref.func "closure/./cm_callback_each_closure_is_its_own.wado/$closure_wrapper_1" });
-    }
-    "wasi/task-return"(0);
 }
 
 fn "./cm_callback_each_closure_is_its_own.wado/./cm_callback_each_closure_is_its_own.wado/$Closure_0@register::$call$dae[self,$discarded_0]"() {

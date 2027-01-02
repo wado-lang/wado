@@ -1,0 +1,17 @@
+// A generic function calling an import's operation itself is reported there
+// alone, not again at what instantiates it.
+use { FuelHost } from "core:fuel";
+
+fn stamp<T>(_x: T) with FuelHost {
+    let _ = FuelHost::spent();
+}
+
+fn caller() with FuelHost {
+    stamp::<i32>(1);
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": ":5:1: analysis error: this function reaches `core:fuel/fuel-host@0.1.0`, which a component of the `wasi:cli/command` world cannot import", "compile_error_codes": ["WORLD_IMPORT"], "compile_errors_not_contains": [":9:1:"]}

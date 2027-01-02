@@ -204,7 +204,7 @@ pub use parser::{ParseError, ParseErrorKind, Parser};
 use self_by_value::self_by_value_diagnostics;
 use self_comparison::self_comparison_diagnostics;
 use synthesis::SynthesisError;
-use synthesis::cm_binding::validate_boundary_signatures;
+use synthesis::cm_binding::{ImportBinder, validate_boundary_signatures};
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use unused_must_use::unused_must_use_diagnostics;
@@ -358,25 +358,27 @@ fn refuse_instances<H: CompilerHost>(
     if refused { Err(Bail) } else { Ok(()) }
 }
 
-/// Bind the `#[cm]` calls of every function, now that `mono` made their payloads
+/// Bind the `#[cm]` calls of every function, now that `mono` made their types
 /// concrete. An installed handler claims a call before the CM binding does. The
-/// helpers that binding mints call generics of their own, whose new instances
-/// hold `#[cm]` calls in turn (a stream lift's `List<R>::push` drops an `R`), so
-/// binding and instantiating repeat until an instantiation adds nothing.
+/// adapters and helpers that binding mints hold `#[cm]` calls of their own, and
+/// call generics whose new instances do (a stream lift's `List<R>::push` drops
+/// an `R`), so binding and instantiating repeat until neither adds a function.
 fn bind_monomorphized<H: CompilerHost>(
     flat: &mut FlatPackage,
     mono: &mut Monomorphization,
     logger: &Logger<'_, H>,
 ) -> Result<(), Bail> {
+    let mut imports = ImportBinder::default();
     let mut unbound = 0;
     loop {
+        let bound = flat.functions.len();
         // Ahead of the rewrites: both consume the pristine `#[cm]` call shape
         // the scan matches.
         let validated = synthesis::cm_binding::reject_unresolvable_payloads(flat, unbound)
             .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
-        synthesis::effect_dispatch::rewrite_instantiated_calls(flat, unbound);
+        synthesis::effect_dispatch::route_operation_calls(flat, unbound);
+        imports.bind(flat, unbound);
         synthesis::cm_binding::rewrite_async_primitives(flat, &validated, unbound);
-        let bound = flat.functions.len();
         mono.resume(flat);
         refuse_instances(mono.refused_templates(), logger)?;
         if flat.functions.len() == bound {

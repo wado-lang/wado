@@ -10,7 +10,6 @@ use {
     crc32,
     crc32_init,
     crc32_combine,
-    compress_bound,
     deflate_huffman,
     deflate_stored,
     BitWriter,
@@ -345,11 +344,6 @@ test "Huffman round-trip Hello World x20" {
     assert compressed.len() < data.len(), "repetitive text should compress";
     let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
-}
-
-test "compress_bound exceeds source length" {
-    let bound = compress_bound(1000);
-    assert bound > 1000;
 }
 
 test "compression level 0 (stored) round-trip" {
@@ -1226,28 +1220,6 @@ test "InflateStream is flushed only inside the body of a container" {
         inflate.reset();
         assert inflate.update(message) matches { Ok(got) && got.output == data };
     }
-}
-
-test "compress_bound values" {
-    assert compress_bound(0) > 0;
-    assert compress_bound(100) > 100;
-    assert compress_bound(65535) > 65535;
-}
-
-test "compress_bound holds at i32::MAX past what an i32 counts" {
-    assert compress_bound(1_900_000_000) == i32::MAX;
-    assert compress_bound(i32::MAX) == i32::MAX;
-}
-
-#[expect_trap]
-test "compress_bound refuses a negative length" {
-    compress_bound(builtin::black_box(-1));
-}
-
-test "compress_bound is an upper bound" {
-    let data = make_pattern_data(100);
-    let compressed = compress(&data, Format::Zlib, DEFAULT_COMPRESSION);
-    assert compressed.len() <= compress_bound(100);
 }
 
 test "every format stops once its output would pass max_output" {

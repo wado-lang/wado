@@ -7,12 +7,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::compiler_item::CompilerItem;
+use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexSet;
 use crate::intrinsic::Intrinsic;
 use crate::name::{
     CALLBACK_HANDLE_WORD, ExternSlotAccess, callback_export_name, cm_callback_func_name,
 };
-use crate::package::Package;
 use crate::synthesis::common::{
     block, builtin_call, expr_stmt, local_ref, locals_from_params, return_stmt, rt_call,
     synth_param, synth_span,
@@ -20,7 +20,6 @@ use crate::synthesis::common::{
 use crate::tir::{ResolvedType, TirExpr, TirExprKind, TirFunction, TypeId};
 use crate::type_table::TypeTable;
 
-use super::entry_type_table;
 use super::import_adapter::make_binding_function;
 
 /// The closure types the imports are passed, each with the extern handle type
@@ -36,11 +35,18 @@ pub(super) struct HostCalls {
     pub extern_slots: bool,
 }
 
-/// Add an export for each shape of arguments and result among `callbacks` to
-/// the entry module.
-pub(super) fn synthesize_callback_exports(project: &mut Package, callbacks: &Callbacks) {
-    let type_table = entry_type_table(project);
-    let mut names: IndexSet<String> = IndexSet::default();
+/// Add the exports `calls` ask for to the entry module, but for those an
+/// earlier call added.
+pub(super) fn synthesize_host_exports(flat: &mut FlatPackage, calls: &HostCalls) {
+    synthesize_callback_exports(flat, &calls.callbacks);
+    if calls.extern_slots {
+        synthesize_extern_slot_exports(flat);
+    }
+}
+
+/// Add an export for each shape of arguments and result among `callbacks`.
+fn synthesize_callback_exports(flat: &mut FlatPackage, callbacks: &Callbacks) {
+    let type_table = Rc::clone(&flat.type_table);
     for &(closure, extern_object) in callbacks {
         let (params, result, name) = {
             let type_table = type_table.borrow();
@@ -48,7 +54,7 @@ pub(super) fn synthesize_callback_exports(project: &mut Package, callbacks: &Cal
             let name = callback_func_name(&type_table, closure);
             (params.to_vec(), result, name)
         };
-        if !names.insert(name.clone()) {
+        if flat.component_plan.host_core_exports.contains(&name) {
             continue;
         }
         let mut tir_params = vec![synth_param("closure", 0, extern_object)];
@@ -86,14 +92,14 @@ pub(super) fn synthesize_callback_exports(project: &mut Package, callbacks: &Cal
             u32::try_from(locals.len()).expect("a closure takes few parameters"),
             locals,
         );
-        export_to_host(project, function);
+        export_to_host(flat, function);
     }
 }
 
 /// Add the exports the host reaches an extern handle's slot through
-/// ([`ExternSlotAccess`]) to the entry module.
-pub(super) fn synthesize_extern_slot_exports(project: &mut Package) {
-    let extern_object = entry_type_table(project).borrow_mut().make_extern_object();
+/// ([`ExternSlotAccess`]).
+fn synthesize_extern_slot_exports(flat: &mut FlatPackage) {
+    let extern_object = flat.type_table.borrow_mut().make_extern_object();
     let accessors = [
         (
             ExternSlotAccess::Put,
@@ -109,9 +115,13 @@ pub(super) fn synthesize_extern_slot_exports(project: &mut Package) {
         ),
     ];
     for (access, item, param, result) in accessors {
+        let name = access.export_name();
+        if flat.component_plan.host_core_exports.contains(&name) {
+            continue;
+        }
         let params = vec![synth_param("a0", 0, param)];
         let call = rt_call(
-            &entry_type_table(project).borrow(),
+            &flat.type_table.borrow(),
             item,
             vec![local_ref(0, "a0", param)],
             result,
@@ -119,33 +129,30 @@ pub(super) fn synthesize_extern_slot_exports(project: &mut Package) {
         );
         let locals = locals_from_params(&params);
         let function = make_binding_function(
-            access.export_name(),
+            name,
             params,
             result,
             block(vec![return_stmt(Some(call))]),
             1,
             locals,
         );
-        export_to_host(project, function);
+        export_to_host(flat, function);
     }
 }
 
 /// Make `function` a core export of the main module under its own name, in
 /// the entry module. The host calls it, so it is a root with a fixed
 /// signature.
-fn export_to_host(project: &mut Package, function: Rc<RefCell<TirFunction>>) {
+fn export_to_host(flat: &mut FlatPackage, function: Rc<RefCell<TirFunction>>) {
     {
         let mut function = function.borrow_mut();
         function.is_export = true;
         function.is_cm_export = true;
-        project.host_core_exports.push(function.name.clone());
+        function.module_source = flat.entry_module_source.clone();
+        let exports = &mut flat.component_plan.host_core_exports;
+        exports.push(function.name.clone());
     }
-    project
-        .tir_modules
-        .get_mut(&project.entry_module_source)
-        .expect("entry module should exist")
-        .functions
-        .push(function);
+    flat.functions.push(function);
 }
 
 /// The function through which the host calls a closure of type `closure` back.

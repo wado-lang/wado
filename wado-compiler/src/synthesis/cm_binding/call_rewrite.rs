@@ -5,52 +5,72 @@
 //! for `Fields`); erasure makes the two one type.
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 
 use crate::call_args::CallArgs;
 use crate::component_model::{CmFunctionInfo, CmInterfaceRegistry, cm_payload_function_key};
 use crate::defs::DefId;
+use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
-use crate::name::DeclaredHead;
+use crate::name::{DeclaredHead, FunctionId};
 use crate::package::Package;
 use crate::tir::{
-    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, deref_to_held,
+    CallArg, EffectRef, FunctionRef, TemplateId, TirExpr, TirExprKind, TirFunction, deref_to_held,
 };
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
+use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{builtin_call, cast, option_none};
 
-use super::callback_export::Callbacks;
+use super::callback_export::{HostCalls, synthesize_host_exports};
 use super::entry_type_table;
-use super::import_adapter::is_gc_passthrough_param;
+use super::import_adapter::{AdapterArtifacts, is_gc_passthrough_param, synthesize_adapter};
 use super::types::{cm_type_to_type_id, flatten_param_type, is_wasm_flat_type};
 
-pub(super) fn rewrite_calls_in_block(
-    block: &mut TirBlock,
-    adapters: &IndexMap<String, Rc<RefCell<TirFunction>>>,
-    call_sites: &CmCallSites,
-    type_table: &Rc<RefCell<TypeTable>>,
-    callbacks: &mut Callbacks,
-) {
-    CallRewriteWalker {
-        adapters,
-        call_sites,
-        type_table,
-        callbacks,
+/// The adapters of the CM imports the program calls, each synthesized where
+/// the first call of its import is found.
+#[derive(Default)]
+pub struct ImportBinder {
+    adapters: IndexMap<String, Rc<RefCell<TirFunction>>>,
+}
+
+impl ImportBinder {
+    /// Point each call of a CM import in the functions of `flat` from `from` on
+    /// at its adapter, the ones ahead of it bound already. Appends the adapters
+    /// this needs, and the exports through which the host reaches the closures
+    /// and the handles those calls pass it.
+    pub fn bind(&mut self, flat: &mut FlatPackage, from: usize) {
+        let mut walker = CallRewriteWalker {
+            adapters: &mut self.adapters,
+            flat,
+            synthesized: Vec::new(),
+            host_calls: HostCalls::default(),
+        };
+        for func in &flat.functions[from..] {
+            if let Some(body) = &mut func.borrow_mut().body {
+                walker.visit_block(body);
+            }
+        }
+        let CallRewriteWalker {
+            synthesized,
+            host_calls,
+            ..
+        } = walker;
+        flat.functions.extend(synthesized);
+        synthesize_host_exports(flat, &host_calls);
     }
-    .visit_block(block);
 }
 
 /// Points every call of a CM import at its adapter.
 struct CallRewriteWalker<'a> {
-    adapters: &'a IndexMap<String, Rc<RefCell<TirFunction>>>,
-    call_sites: &'a CmCallSites<'a>,
-    type_table: &'a Rc<RefCell<TypeTable>>,
-    /// The type of every closure an import takes, which the host calls back.
-    callbacks: &'a mut Callbacks,
+    adapters: &'a mut IndexMap<String, Rc<RefCell<TirFunction>>>,
+    flat: &'a FlatPackage,
+    /// The adapters synthesized for these calls, with the functions beside them.
+    synthesized: Vec<Rc<RefCell<TirFunction>>>,
+    host_calls: HostCalls,
 }
 
 impl TirMutVisitor for CallRewriteWalker<'_> {
@@ -103,25 +123,52 @@ fn adapter_params_of<A>(
 }
 
 impl CallRewriteWalker<'_> {
+    /// The adapter of `func_info`, which `key` names.
+    fn adapter_of(&mut self, key: &str, func_info: &CmFunctionInfo) -> Rc<RefCell<TirFunction>> {
+        if let Some(adapter) = self.adapters.get(key) {
+            return Rc::clone(adapter);
+        }
+        let flat = self.flat;
+        let registry = &flat.cm_interface_registry;
+        self.host_calls.extern_slots |= registry.crosses_extern_handle_in_slot(func_info);
+        // An operation on `E`, effect or resource alike, requires `with E`, for
+        // each `E` binding the function; a world function belongs to no
+        // interface and requires nothing.
+        let effects: Vec<EffectRef> = (flat.cm_call_sites.owners(key))
+            .map(|owner| EffectRef::Concrete(owner.clone()))
+            .collect();
+        assert!(
+            effects.is_empty() == func_info.interface().is_none(),
+            "an interface function's effect is declared"
+        );
+        let home = flat.cm_call_sites.home(key);
+        let AdapterArtifacts { adapter, auxiliary } = synthesize_adapter(
+            func_info,
+            registry,
+            &flat.type_table,
+            &flat.interner,
+            effects,
+            home,
+        );
+        for func in iter::once(&adapter).chain(&auxiliary) {
+            func.borrow_mut().module_source = home.clone();
+            self.synthesized.push(Rc::clone(func));
+        }
+        self.adapters.insert(key.to_string(), Rc::clone(&adapter));
+        adapter
+    }
+
     fn rewrite_expr(&mut self, expr: &mut TirExpr) {
-        let Some((key, kind)) = self
-            .call_sites
-            .key_of(expr)
-            .filter(|(key, _)| self.adapters.contains_key(key))
-        else {
+        let flat = self.flat;
+        let Some((key, kind, func_info)) = flat.cm_call_sites.import_of(expr, flat) else {
             self.walk_expr(expr);
             return;
         };
-        let adapter = &self.adapters[&key];
-        let func_info = self
-            .call_sites
-            .registry
-            .get_function(&key)
-            .expect("an adapter exists only for a registered CM function");
+        let adapter = self.adapter_of(&key, func_info);
         let mut args: Vec<CallArg> = take_call_args(expr)
             .into_iter()
             .map(|arg| CallArg {
-                expr: extern_handle_by_value(arg.expr, &self.type_table.borrow()),
+                expr: extern_handle_by_value(arg.expr, &flat.type_table.borrow()),
                 ..arg
             })
             .collect();
@@ -134,7 +181,7 @@ impl CallRewriteWalker<'_> {
         );
         let adapted = self.adapt_args(&adapter.borrow(), func_info, args, param_offset);
         let args = receiver.into_iter().chain(adapted).collect();
-        self.retarget_to_adapter(expr, adapter, args);
+        self.retarget_to_adapter(expr, &adapter, args);
     }
 
     /// Replace each closure `func_info` takes with the extern handle it
@@ -152,12 +199,13 @@ impl CallRewriteWalker<'_> {
             }
             let extern_object = cm_type_to_type_id(
                 &func_info.params[param].2,
-                &mut self.type_table.borrow_mut(),
-                self.call_sites.registry,
+                &mut self.flat.type_table.borrow_mut(),
+                &self.flat.cm_interface_registry,
             );
             // A diverging argument never reaches the call.
-            if !self.type_table.borrow().is_never(arg.type_id) {
-                self.callbacks.insert((arg.type_id, extern_object));
+            if !self.flat.type_table.borrow().is_never(arg.type_id) {
+                let callbacks = &mut self.host_calls.callbacks;
+                callbacks.insert((arg.type_id, extern_object));
             }
             let closure = arg.take();
             *arg = builtin_call(Intrinsic::ClosureAsExtern, vec![closure], extern_object);
@@ -177,16 +225,16 @@ impl CallRewriteWalker<'_> {
             func_info,
             args.into_iter(),
             param_offset,
-            self.call_sites.registry,
+            &self.flat.cm_interface_registry,
         )
         .into_iter()
         .map(|(param_idx, CallArg { expr: arg, .. })| {
             let adapter_type = adapter.params[param_idx].type_id;
             let arg = if matches!(arg.kind, TirExprKind::Null) {
                 // The source null's inner type may be unknown.
-                option_none(adapter_type, self.type_table.borrow().compiler_items())
+                option_none(adapter_type, self.flat.type_table.borrow().compiler_items())
             } else if is_wasm_flat_type(adapter_type) {
-                cast(&self.type_table.borrow(), arg, adapter_type)
+                cast(&self.flat.type_table.borrow(), arg, adapter_type)
             } else {
                 arg
             };
@@ -229,15 +277,15 @@ fn take_call_args(expr: &mut TirExpr) -> Vec<CallArg> {
 
 /// Whether a CM import call passes its receiver apart from the args it
 /// lowers: a resource method called through one does.
-enum CmCallKind {
+pub(crate) enum CmCallKind {
     Function,
     Method,
 }
 
 /// Which CM function a call binds, found from the declaration it calls and
 /// never from its spelling: two interfaces may share a name.
-pub(in crate::synthesis) struct CmCallSites<'a> {
-    pub(super) registry: &'a CmInterfaceRegistry,
+#[derive(Debug, Default)]
+pub struct CmCallSites {
     /// The key each operation of an interface or resource binds.
     operation_keys: IndexMap<DefId, String>,
     /// The interfaces and resources whose operations bind each key.
@@ -248,8 +296,9 @@ pub(in crate::synthesis) struct CmCallSites<'a> {
     homes: IndexMap<String, ModuleSource>,
 }
 
-impl<'a> CmCallSites<'a> {
-    pub(in crate::synthesis) fn new(registry: &'a CmInterfaceRegistry, project: &Package) -> Self {
+impl CmCallSites {
+    pub(in crate::synthesis) fn new(project: &Package) -> Self {
+        let registry = &project.cm_interface_registry;
         let type_table = entry_type_table(project);
         let type_table = type_table.borrow();
         let defs = type_table.defs();
@@ -288,7 +337,6 @@ impl<'a> CmCallSites<'a> {
             }
         }
         Self {
-            registry,
             operation_keys,
             owners,
             world_imports,
@@ -298,7 +346,7 @@ impl<'a> CmCallSites<'a> {
 
     /// The interfaces and resources whose operations bind `key`: none for a
     /// world import, which belongs to no interface.
-    pub(super) fn owners(&self, key: &str) -> impl Iterator<Item = &DeclaredHead> {
+    fn owners(&self, key: &str) -> impl Iterator<Item = &DeclaredHead> {
         self.owners.get(key).into_iter().flatten()
     }
 
@@ -306,6 +354,23 @@ impl<'a> CmCallSites<'a> {
     /// synthesized beside it.
     pub(in crate::synthesis) fn home(&self, key: &str) -> &ModuleSource {
         &self.homes[key]
+    }
+
+    /// The adapter of `import`, which `key` names.
+    pub(crate) fn adapter_id(&self, key: &str, import: &CmFunctionInfo) -> FunctionId {
+        FunctionId::new(self.home(key).clone(), import.binding_name())
+    }
+
+    /// The CM import `expr` calls and its key, where the registry of `flat`
+    /// holds one.
+    pub(crate) fn import_of<'f>(
+        &self,
+        expr: &TirExpr,
+        flat: &'f FlatPackage,
+    ) -> Option<(String, CmCallKind, &'f CmFunctionInfo)> {
+        let (key, kind) = self.key_of(expr)?;
+        let func_info = flat.cm_interface_registry.get_function(&key)?;
+        Some((key, kind, func_info))
     }
 
     /// The key of the CM function `expr` calls, bound or not.
@@ -331,35 +396,5 @@ impl<'a> CmCallSites<'a> {
             None => CmCallKind::Function,
         };
         Some((key, kind))
-    }
-}
-
-pub(super) fn collect_effect_calls_in_block(
-    block: &TirBlock,
-    effects: &mut IndexSet<String>,
-    call_sites: &CmCallSites,
-) {
-    EffectCallCollector {
-        effects,
-        call_sites,
-    }
-    .visit_block(block);
-}
-
-/// Records the registry key of every CM import call, for
-/// [`super::generate_adapters`] to synthesize an adapter for each.
-struct EffectCallCollector<'a> {
-    effects: &'a mut IndexSet<String>,
-    call_sites: &'a CmCallSites<'a>,
-}
-
-impl TirRefVisitor for EffectCallCollector<'_> {
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        if let Some((key, _)) = self.call_sites.key_of(expr)
-            && self.call_sites.registry.get_function(&key).is_some()
-        {
-            self.effects.insert(key);
-        }
-        self.walk_expr(expr);
     }
 }

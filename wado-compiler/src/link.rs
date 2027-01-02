@@ -37,7 +37,6 @@ pub fn link(package: Package) -> FlatPackage {
         &package.post_return_binding_names,
         &package.cm_interface_registry,
         package.is_lib_world(),
-        &package.host_core_exports,
         &package.guest_callbacks,
     );
 
@@ -87,7 +86,8 @@ pub fn link(package: Package) -> FlatPackage {
         entry_module_source: package.entry_module_source,
         type_table,
         interner: package.interner,
-        dispatch_wrappers: package.dispatch_wrappers,
+        operation_routes: package.operation_routes,
+        cm_call_sites: package.cm_call_sites,
         handler_slots: package.handler_slots,
         functions,
         structs,
