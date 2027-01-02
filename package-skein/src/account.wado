@@ -1,0 +1,170 @@
+//! Who an account is, and which server signs it in. Read from
+//! https://atproto.com/specs/handle, https://atproto.com/specs/did and
+//! https://atproto.com/specs/oauth.
+
+use { from_string } from "core:json";
+use { Deserialize } from "core:serde";
+use { format_query, Url } from "core:url";
+use { Value } from "core:value";
+use { is_public, Web } from "wado-lang:mcp";
+
+/// Resolves a handle however its owner published it, over DNS or HTTPS.
+global RESOLVER: String = "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle";
+
+/// An account, and the authorization server that answers for it.
+internal struct Account {
+    /// As typed, less its `@` and in lower case.
+    internal handle: String,
+    internal did: String,
+    /// The origin of the account's own server, its PDS.
+    internal pds: String,
+    internal server: AuthorizationServer,
+}
+
+internal struct AuthorizationServer {
+    internal issuer: String,
+    internal authorization_endpoint: String,
+    internal token_endpoint: String,
+    internal pushed_authorization_request_endpoint: String,
+    internal dpop_signing_alg_values_supported: List<String>,
+    internal token_endpoint_auth_signing_alg_values_supported: List<String>,
+}
+
+impl Account {
+    /// The account `typed`, a handle with or without its `@`, or what is wrong
+    /// with it.
+    internal fn find(typed: String) -> Result<Account, String> with Web {
+        struct Resolved {
+            did: String,
+        }
+
+        let handle = typed.trim_prefix("@").to_ascii_lowercase();
+        if !is_handle(&handle) {
+            return Result::Err("This is not a handle. One looks like alice.bsky.social.");
+        }
+        let Ok(resolved) = get::<Resolved>(`${RESOLVER}?${format_query({ handle })}`) else {
+            return Result::Err(`There is no account ${handle}.`);
+        };
+        let pds = pds_of(resolved.did, &handle)?;
+        return Result::Ok(Account { handle, did: resolved.did, pds, server: AuthorizationServer::of(pds)? });
+    }
+}
+
+/// The PDS of the account `did`, once the account claims `handle` too.
+fn pds_of(did: String, handle: &String) -> Result<String, String> with Web {
+    struct Service {
+        id: String,
+        type: String,
+        #[wire(name = "serviceEndpoint")]
+        service_endpoint: Value,
+    }
+
+    struct Document {
+        id: String,
+        #[wire(name = "alsoKnownAs")]
+        also_known_as: List<String> = [],
+        service: List<Service> = [],
+    }
+
+    let unknown = `The identity of ${handle} could not be read`;
+    let url = if did.starts_with("did:plc:") {
+        `https://plc.directory/${did}`;
+    } else if let Some(host) = did.strip_prefix("did:web:") {
+        // "Only hostname-level did:web DIDs are supported: paths are not."
+        `https://${host}/.well-known/did.json`;
+    } else {
+        return Result::Err(unknown);
+    };
+    let document = get::<Document>(url).map_err(&|e| `${unknown}: ${e}`)?;
+    if document.id != did {
+        return Result::Err(unknown);
+    }
+    // A handle points at an account, and the account has to point back.
+    if !document.also_known_as.contains(&`at://${handle}`) {
+        return Result::Err(`The account ${handle} points to goes by another handle.`);
+    }
+    for let service of document.service {
+        if service.id.ends_with("#atproto_pds") && service.type == "AtprotoPersonalDataServer" {
+            // An object is an endpoint of another kind.
+            if let String(endpoint) = service.service_endpoint && let Some(pds) = origin(endpoint) {
+                return Result::Ok(pds);
+            }
+        }
+    }
+    return Result::Err(`The account ${handle} has no server.`);
+}
+
+impl AuthorizationServer {
+    /// The server that signs in the accounts of `pds`.
+    fn of(pds: String) -> Result<AuthorizationServer, String> with Web {
+        struct ProtectedResource {
+            authorization_servers: List<String>,
+        }
+
+        let refused = `${pds} does not say how to sign in`;
+        let found = get::<ProtectedResource>(`${pds}/.well-known/oauth-protected-resource`).map_err(
+            &|e| `${refused}: ${e}`,
+        )?;
+        // "Must contain an `authorization_servers` array of strings, with a single
+        // element, which is a fully-qualified URL."
+        if found.authorization_servers.len() != 1 {
+            return Result::Err(refused);
+        }
+        let Some(issuer) = origin(found.authorization_servers[0]) else {
+            return Result::Err(refused);
+        };
+        let server = get::<AuthorizationServer>(`${issuer}/.well-known/oauth-authorization-server`).map_err(
+            &|e| `${refused}: ${e}`,
+        )?;
+        let endpoints = [
+            server.authorization_endpoint, server.token_endpoint, server.pushed_authorization_request_endpoint,
+        ] as List<String>;
+        // "Must match the origin of the URL used to fetch the metadata document
+        // itself."
+        if server.issuer != issuer
+            || !endpoints.into_iter().all(&|endpoint| Url::from_str(endpoint) matches { Ok(url) && is_public(&url) }) {
+            return Result::Err(refused);
+        }
+        if !server.dpop_signing_alg_values_supported.contains(&"ES384")
+            || !server.token_endpoint_auth_signing_alg_values_supported.contains(&"ES384") {
+            return Result::Err(`${issuer} does not accept ES384, the one signature Skein makes.`);
+        }
+        return Result::Ok(server);
+    }
+}
+
+/// "https: scheme, no credentials, no path, no query string or fragment."
+fn origin(text: String) -> Option<String> {
+    let Ok(url) = Url::from_str(text) else {
+        return null;
+    };
+    if !is_public(&url) || url.path_with_query() != "/" || url.fragment matches { Some(_) } {
+        return null;
+    }
+    return Option::Some(url.origin());
+}
+
+/// Whether `text` could be a handle: letters, digits and hyphens between dots.
+fn is_handle(text: &String) -> bool {
+    return text.len() <= 253
+        && text.contains(".")
+        && text
+            .split(".")
+            .all(
+                &|label| !label.is_empty() && label.chars().all(&|c| c.is_ascii_alphanumeric() || c == '-'),
+            );
+}
+
+fn get<T: Deserialize>(url: String) -> Result<T, String> with Web {
+    if !Url::from_str(url) matches { Ok(parsed) && is_public(&parsed) } {
+        return Result::Err("not a public address");
+    }
+    let response = Web::send({
+        url,
+        headers: { accept: "application/json", "user-agent": "skein" },
+    })?;
+    if response.status != 200 {
+        return Result::Err(`answered ${response.status}`);
+    }
+    return from_string::<T>(response.body).map_err(&|e| `${e}`);
+}

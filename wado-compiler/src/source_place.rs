@@ -151,3 +151,28 @@ fn written_subscripts(write: Write<'_>, is_reference: impl Fn(&Expr) -> bool) ->
         })
         .collect()
 }
+
+/// Whether `expr` is a literal, its sign and its type aside: it reads and runs
+/// nothing.
+pub fn is_inert(expr: &Expr) -> bool {
+    match expr {
+        Expr::Literal(_) => true,
+        Expr::Cast(c) => is_inert(&c.expr),
+        Expr::Unary(u) => u.op == UnaryOp::Neg && is_inert(&u.expr),
+        _ => false,
+    }
+}
+
+/// Whether evaluating `expr` runs nothing that could write a place.
+pub fn runs_nothing(expr: &Expr) -> bool {
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) => true,
+        Expr::FieldAccess(f) => runs_nothing(&f.expr),
+        Expr::Cast(c) => runs_nothing(&c.expr),
+        Expr::Unary(u) => {
+            is_inert(expr)
+                || matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) && runs_nothing(&u.expr)
+        }
+        _ => false,
+    }
+}

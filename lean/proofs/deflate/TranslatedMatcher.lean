@@ -122,9 +122,6 @@ theorem digits_xor (c : Nat → Nat) (hc : ∀ i, c i < 2) :
       Nat.div_eq_of_lt (by omega : 65535 < 2 ^ k)]
     simp
 
-theorem toNat_ofNat (k : Nat) (hk : k < 2 ^ 32) : (Int32.ofNat k).toBitVec.toNat = k := by
-  rw [show (Int32.ofNat k).toBitVec.toNat = k % 2 ^ 32 from rfl, Nat.mod_eq_of_lt hk]
-
 /-- `i32_ctz` of a 16-bit pattern is its lowest set bit. -/
 theorem ctz_digits (c : Nat → Nat) (hc : ∀ i, c i < 2) (o : Nat) (ho : o < 16) (h1 : c o = 1)
     (h0 : ∀ i, i < o → c i = 0) : Builtin.i32_ctz (Int32.ofNat (digits 1 c 16)) = pure (Int32.ofNat o) := by

@@ -1042,6 +1042,46 @@ test "a path keeps encoded reserved bytes and stray percent signs" {
     assert Url::from_str("http://h/..").unwrap().path == "/";
 }
 
+test "a path that ends in a dot segment is a directory" {
+    for let [path, stored] of [
+        ["/a/.", "/a/"],
+        ["/a/b/..", "/a/"],
+        ["/a/b/%2e%2e", "/a/"],
+        ["/a//..", "/a/"],
+        ["/a/..", "/"],
+        ["/..", "/"],
+        ["/.", "/"],
+        ["", "/"],
+    ] as List<[String, String]> {
+        assert Url::from_str(`http://h${path}`).unwrap().path == stored, path;
+    }
+    let base = Url::from_str("http://h/a/b/c").unwrap();
+    assert base.resolve("..").unwrap().path == "/a/";
+    assert base.resolve(".").unwrap().resolve("next").unwrap().path == "/a/b/next";
+}
+
+test "a percent-encoded dot segment is a dot segment" {
+    assert Url::from_str("http://h/a/%2e%2E/b/%2e/c").unwrap().path == "/b/c";
+    assert Url::from_str("http://h/a/b").unwrap().resolve(".%2e/c").unwrap().path == "/c";
+}
+
+test "a path, query and fragment are stored percent-encoded, each by its own set" {
+    let url = Url::from_str("http://h/é \"<>`{}^'|?é \"<>`{}^'|?#é \"<>`{}^'|#").unwrap();
+    assert url.path == "/%C3%A9%20%22%3C%3E%60%7B%7D%5E'|";
+    assert url.query == Some("%C3%A9%20%22%3C%3E`{}^%27|?");
+    assert url.fragment == Some("%C3%A9%20%22%3C%3E%60{}^'|#");
+    assert Url::from_str(url.to_string()).unwrap() == url;
+    assert url.resolve("/é?é#é").unwrap().to_string() == "http://h/%C3%A9?%C3%A9#%C3%A9";
+}
+
+test "from_parts stores what it is given percent-encoded" {
+    let url = Url::from_parts("http", "h", Some("/a b#é?'"), Some("é"));
+    assert url.to_string() == "http://h/a%20b%23%C3%A9?%27#%C3%A9";
+    let other = Url::from_parts("x", "h", Some("/a\\[b]?'"), null);
+    assert other.path == "/a\\[b]";
+    assert other.query == Some("'");
+}
+
 test "from_parts keeps a malformed authority as the host" {
     let url = Url::from_parts("http", "[::1", Option::Some("?a=1"), null);
     assert url.host == "[::1";

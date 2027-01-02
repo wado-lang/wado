@@ -159,8 +159,9 @@ export fn run() {
     let mut n = Pair { a: builtin::black_box(1), b: builtin::black_box(2) };
     assert through_mut(&mut n) == 1003;
     let c = Shared::new(Pair { a: builtin::black_box(1), b: builtin::black_box(2) });
-    assert store_then_read(&mut c.value, &c.value) == 12;
-    assert read_around_a_callee(&mut c.value, &c.value) == 100;
+    let alias = c;
+    assert store_then_read(&mut c.value, &alias.value) == 12;
+    assert read_around_a_callee(&mut c.value, &alias.value) == 100;
     let s = Span { tag: builtin::black_box(5), start: builtin::black_box(1), end: builtin::black_box(3) };
     let t = Span { tag: builtin::black_box(5), start: builtin::black_box(2), end: builtin::black_box(2) };
     assert span_head(&s) == 5;

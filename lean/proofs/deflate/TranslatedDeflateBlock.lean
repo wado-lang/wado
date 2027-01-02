@@ -210,8 +210,8 @@ theorem write_coded_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (final 
   obtain ⟨lf, df, hyc, hlf, hdf⟩ := count_block_freqs_ok tl ts htl hok (by omega) F (by omega) (fun _ => True)
   refine bind_ex (length_codes_ok F (by omega) _) (bind_ex (dist_codes_ok F (by omega) _) (bind_ex hyc ?_))
   refine bind_ex (fixed_lit_lengths_ok F (by omega) _) (bind_ex (fixed_dist_lengths_ok F (by omega) _) ?_)
-  obtain ⟨v, hv⟩ := encoded_data_bits_ok lf df _ _ _ _ fixLit fixDist 288 hlf hdf lit_hold (by omega) dist_hold F (by omega) _
-  refine bind_ex hv ?_
+  refine bind_ex (encoded_data_bits_ok lf df _ _ _ _ fixLit fixDist 288 hlf hdf lit_hold (by omega) dist_hold F
+    (by omega) _) ?_
   obtain ⟨p, df', hyp, ⟨d, LL, DL, BL, hpf⟩, -⟩ := plan_dynamic_block_ok lf df (freqL ts) (freqD ts) hlf hdf
     (fun x _ => by have := freqL_le ts x; omega) (fun x _ => by have := freqD_le ts x; omega)
     (by simp [freqL]) (freqL_two ts hne hok) F (by omega) _

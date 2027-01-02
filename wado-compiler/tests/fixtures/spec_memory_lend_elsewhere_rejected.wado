@@ -1,0 +1,24 @@
+struct Point { x: i32, y: i32 }
+
+fn add(p: &Point, c: Shared<Point>) -> i32 {
+    c.value.x += 100;
+    return p.x;
+}
+
+test {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    add(&c.value, c);                // Error: `add` writes what it is lent
+    if let Point { x, .. } = &mut c.value {
+        c.value.x = 5;               // Error: `c.value` is lent until the arm ends
+        x = 1;
+    }
+}
+
+__DATA__
+{
+  "compile_error": ":10:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+  "test": {},
+  "compile_errors_contains": [
+    ":12:9: analysis error: `c.value.x` is written while `&mut c.value` is lent, until the arm ends"
+  ]
+}

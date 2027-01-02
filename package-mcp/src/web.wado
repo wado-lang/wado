@@ -1,0 +1,90 @@
+//! Requests to other servers, as an effect a test can answer in the network's
+//! place.
+
+use { HttpClient } from "core:http_client";
+use { Url } from "core:url";
+use { Duration } from "wasi:clocks";
+use { Client, Method } from "wasi:http";
+
+/// A request body is sent by POST, and a request without one by GET.
+pub struct WebRequest {
+    pub url: String,
+    pub headers: List<[String, String]> = [],
+    pub body: Option<String> = null,
+    /// A longer answer is an error.
+    pub max_bytes: i32 = 65_536,
+}
+
+pub struct WebResponse {
+    pub status: u16,
+    pub body: String = "",
+    /// The header `DPoP-Nonce`.
+    pub dpop_nonce: Option<String> = null,
+    /// The header `WWW-Authenticate`.
+    pub challenge: Option<String> = null,
+}
+
+pub interface Web {
+    /// Send `request`, or say why it got no answer. A redirect is an answer.
+    fn send(request: WebRequest) -> Result<WebResponse, String>;
+}
+
+/// How long another server may stay silent, in nanoseconds. A person is waiting.
+global TIMEOUT: Option<Duration> = Some(10_000_000_000);
+
+/// The network itself.
+pub struct Internet {
+}
+
+impl Web for Internet {
+    fn send(&self, request: WebRequest) -> Result<WebResponse, String> with Client {
+        resume fetch(request);
+    }
+}
+
+fn fetch(request: WebRequest) -> Result<WebResponse, String> with Client {
+    let url = Url::from_str(request.url).map_err(&|e| `${request.url}: ${e}`)?;
+    let origin = url.origin();
+    let client = HttpClient::new(origin, {
+        headers: request.headers,
+        connect_timeout: TIMEOUT,
+        first_byte_timeout: TIMEOUT,
+        between_bytes_timeout: TIMEOUT,
+    }).map_err(&|e| `${origin}: ${e}`)?;
+    let body: ByteList = request.body.unwrap_or("").bytes().collect();
+    let has_body = request.body matches { Some(_) };
+    let mut response = client
+        .request_to(&url, {
+            method: if has_body { Method::Post } else { Method::Get },
+            body: if has_body { Option::Some(body.as_byte_slice()) } else { null },
+        })
+        .map_err(&|e| `${origin}: ${e}`)?;
+    let nonce = response.headers().header("dpop-nonce").unwrap_or(null).map(&|v| v.to_string());
+    let challenge = response.headers().header("www-authenticate").unwrap_or(null).map(&|v| v.to_string());
+    let status = response.status;
+    let text = response.text(request.max_bytes).map_err(&|e| `${origin}: ${e}`)?;
+    return Result::Ok(WebResponse { status, body: text, dpop_nonce: nonce, challenge });
+}
+
+/// Whether `url`, which a stranger wrote, may be asked for: HTTPS, and a host
+/// with a public name, not an address
+/// (draft-ietf-oauth-client-id-metadata-document-00 §6.5). The name may still
+/// resolve to an address of this server's own network, which only what connects
+/// can tell.
+pub fn is_public(url: &Url) -> bool {
+    let Some([_, last]) = url.host.rsplit_once(".") else {
+        return false;
+    };
+    // A host whose last label is a number is an IPv4 address, and `0x` begins a
+    // number in hexadecimal: https://url.spec.whatwg.org/#ends-in-a-number-checker.
+    // A `%` may spell any of it.
+    let is_address = last.chars().all(&|c| c.is_ascii_digit())
+        || last.starts_with("0x") && last.chars().skip(2).all(&|c| c.is_hexdigit())
+        || url.host.contains("%");
+    let private: List<String> = ["localhost", "local", "internal"];
+    return url.scheme == "https"
+        && url.username.is_empty()
+        && url.password.is_empty()
+        && !is_address
+        && !private.contains_str(last);
+}

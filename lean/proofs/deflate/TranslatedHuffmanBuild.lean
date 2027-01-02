@@ -282,6 +282,14 @@ theorem lens_get (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x 
   rw [u8_index l S x h.used (Nat.le_of_eq h.size.symm) h.small hx, h.get x hx]
   exact Returns.pure _ _ _
 
+open Std.WP in
+theorem lens_get_at (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (m0 : Mem) (F : Nat) (k : Int32) :
+    ⦃ fun mem fu => RunAt m0 F mem fu ∧ k.toBitVec.toNat < S ⦄
+      «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index» l k
+      ⦃ fun r mem fu => r = (L k.toBitVec.toNat).toUInt8 ∧ RunAt m0 F mem fu ⦄ :=
+  at_spec m0 F fun hk => ⟨_, rfl, by
+    have := lens_get l L S h _ hk F (· = m0); rw [i32_ofNat_toNat] at this; exact this m0 rfl⟩
+
 theorem lens_init (S : Nat) (hS : S < 2 ^ 30) :
     ∃ l, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::filled» (Int32.ofNat S) 0 = pure l ∧
       LensHold l (fun _ => 0) S := by

@@ -7,10 +7,15 @@ import { giveUpTime, Turns } from "./turns.js";
 
 export { types };
 
+// The shim leaves `redirect` unset, which has `fetch` follow a redirect. To
+// `wasi:http` a redirect is a response like another.
+const fetchFollowing = globalThis.fetch;
+globalThis.fetch = (url, init) => fetchFollowing(url, { ...init, redirect: "manual" });
+
 const OK = { tag: "ok", val: undefined };
 
-// What a guest needs to read a body.
-const BODY_HEADERS = new Set(["content-type", "content-encoding"]);
+// What a guest needs to read a body, or to go where a redirect leads.
+const SHOWN_HEADERS = new Set(["content-type", "content-encoding", "location"]);
 
 /// A client that sends one request at a time to a host in `gaps`, and the next
 /// one that many milliseconds after the whole answer came, or later where the
@@ -34,7 +39,7 @@ export function createClient({ gaps = {}, keeps = {}, kept } = {}) {
       console.log(`[wado] ${host} answered ${status}, Retry-After: ${asked}`);
       return { refused: (Number.parseInt(asked, 10) || 0) * 1000 };
     }
-    const shown = headers.filter(([name]) => BODY_HEADERS.has(name));
+    const shown = headers.filter(([name]) => SHOWN_HEADERS.has(name));
     if (isKept && status === 200) {
       const { ms, holding } = keeps[host];
       if (new TextDecoder().decode(bytes).includes(holding)) await kept.put(url, shown, bytes, ms);

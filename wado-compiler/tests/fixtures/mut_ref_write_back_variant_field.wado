@@ -177,7 +177,8 @@ test "the place is evaluated once" {
 // callee replaced is stored back.
 test "a write through another route to the place is not undone" {
     let b = Shared::new(Bag { item: Payload::Empty, tick: 0 });
-    writes_through_the_other_argument(b, &mut b.value.item);
+    let alias = b;
+    writes_through_the_other_argument(alias, &mut b.value.item);
     assert b.value.item matches { Text(t) && t == `via_b` };
 }
 

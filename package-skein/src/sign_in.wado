@@ -1,0 +1,157 @@
+//! Signing in with a Bluesky account, and the queries an account's own server
+//! then runs for it.
+
+use { Value } from "core:value";
+use { SystemClock } from "wasi:clocks";
+use { Random } from "wasi:random";
+use { About, Departure, Grant, Hints, Refusal, Server, Service, SignIn, Web, WebRequest } from "wado-lang:mcp";
+use { Account } from "./account.wado";
+use { Bluesky, MAX_RESPONSE_BYTES, Query, query_url, read } from "./bluesky.wado";
+use { APP_VIEW, Bond, Client, ClientKey, METADATA_PATH, send_proven, Tokens } from "./oauth.wado";
+use { Skein } from "./skein.wado";
+use { Tool } from "./tools.wado";
+
+internal struct BlueskySignIn {
+    /// The first one signs for new sessions. One that signed for an earlier
+    /// session stays here for as long as the session may go on.
+    internal keys: List<ClientKey>,
+}
+
+/// A sign-in the account's authorization server has yet to finish.
+internal struct Started {
+    internal bond: Bond,
+    internal verifier: String,
+}
+
+internal struct Session {
+    internal bond: Bond,
+    internal access_token: String,
+}
+
+internal struct Renewal {
+    internal bond: Bond,
+    internal refresh_token: String,
+}
+
+impl SignIn for BlueskySignIn {
+    type Started = Started;
+    type Session = Session;
+    type Renewal = Renewal;
+    type Server = SignedIn;
+
+    fn about(&self) -> Service {
+        return Service {
+            server: "Skein",
+            name: "Bluesky",
+            account_label: "Bluesky handle",
+            account_example: "alice.bsky.social",
+            access: "It can read Bluesky as your account sees it. It cannot post, or change anything.",
+        };
+    }
+
+    fn start(
+        &mut self,
+        origin: String,
+        account: String,
+    ) -> Result<Departure<Started>, String> with (Random, SystemClock, Web) {
+        let found = Account::find(account)?;
+        let { url, state, verifier, bond } = self.client(origin).push(&found)?;
+        return Result::Ok(Departure {
+            url,
+            state,
+            issuer: found.server.issuer,
+            started: Started { bond, verifier },
+        });
+    }
+
+    fn finish(
+        &mut self,
+        started: Started,
+        code: String,
+    ) -> Result<Grant<Session, Renewal>, Refusal> with (Random, SystemClock, Web) {
+        let { bond, verifier } = started;
+        return Result::Ok(granted(bond, self.client(bond.origin).redeem(&bond, code, verifier)?));
+    }
+
+    fn renew(&mut self, renewal: Renewal) -> Result<Grant<Session, Renewal>, Refusal> with (Random, SystemClock, Web) {
+        let { bond, refresh_token } = renewal;
+        return Result::Ok(granted(bond, self.client(bond.origin).refresh(&bond, refresh_token)?));
+    }
+
+    fn server(&self, session: Session) -> SignedIn {
+        return SignedIn { session };
+    }
+
+    fn document(&self, origin: String, path: String) -> Option<String> {
+        return if path == METADATA_PATH { self.client(origin).metadata() } else { null };
+    }
+}
+
+impl BlueskySignIn {
+    fn client(&self, origin: String) -> Client {
+        return Client { origin, keys: self.keys };
+    }
+}
+
+fn granted(bond: Bond, tokens: Tokens) -> Grant<Session, Renewal> {
+    return Grant {
+        session: Session { bond, access_token: tokens.access_token },
+        // It was running before this server heard of it.
+        expires_in: tokens.expires_in - 10,
+        renewal: tokens.refresh_token.map(&|refresh_token| Renewal { bond, refresh_token }),
+    };
+}
+
+/// Skein, for an account.
+internal struct SignedIn {
+    session: Session,
+}
+
+impl Server for SignedIn {
+    type Tool = Tool;
+
+    fn about(&self) -> About {
+        return Skein {}.about();
+    }
+
+    fn hints(name: String) -> Hints {
+        return Skein::hints(name);
+    }
+
+    fn call(&mut self, tool: Tool) -> Result<String, String> with (Random, SystemClock, Web) {
+        let api = AccountServer { session: self.session };
+        return with Bluesky => &api do {
+            Skein {}.call(tool);
+        };
+    }
+}
+
+/// The API as the account sees it: its own server passes each query on, and
+/// signs it.
+struct AccountServer {
+    session: Session,
+}
+
+impl Bluesky for AccountServer {
+    fn query(
+        &self,
+        query: Query,
+        params: List<[String, String]>,
+    ) -> Result<Value, String> with (Random, SystemClock, Web) {
+        let { bond, access_token } = self.session;
+        let url = query_url(bond.pds, query, params);
+        let answered = send_proven(&bond.key, url, Some(access_token), &|| WebRequest {
+            url,
+            headers: [
+                ["accept", "application/json"],
+                ["user-agent", "skein"],
+                ["atproto-proxy", APP_VIEW],
+            ],
+            max_bytes: MAX_RESPONSE_BYTES,
+        });
+        resume match answered {
+            Ok(response) => read(&response),
+            Err(e) => Result::Err(`Bluesky could not be reached: ${e}`),
+        };
+    }
+}

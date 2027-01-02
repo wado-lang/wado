@@ -83,7 +83,8 @@ export fn run() with Stdout {
     fill(&mut xs);
     println(`${xs:?}`);
     let cell = Shared::new(Counter { used: 0 });
-    println(`${observed(&mut cell.value, &cell.value)}`);
+    let alias = cell;
+    println(`${observed(&mut cell.value, &alias.value)}`);
     println(`${across_call(&mut c)}`);
     println(`${early(&mut c, builtin::black_box(true))} ${c.used}`);
     let mut o = Outer { inner: Mid { inner: 0 } };

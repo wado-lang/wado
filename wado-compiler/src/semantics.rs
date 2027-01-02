@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, ItemBodies,
-    Module, SelfKind, UseDecl, Visibility,
+    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, ForOfStmt, IdCollector, ImplBlock, Item,
+    ItemBodies, MethodCallExpr, Module, SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::body_checks::Findings;
@@ -24,14 +24,15 @@ use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
 use crate::defs::DefId;
 use crate::dependency_snapshot::order_by_layer;
 use crate::effect_check::{BodyFacts, CheckedBodies};
-use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
+use crate::elaborator::flow::ExprFacts;
 use crate::elaborator::liveness::{Liveness, LivenessScope, PackageScope};
 use crate::elaborator::orchestration::{AnnotateState, rt_unreachable_calls};
 use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
 };
 use crate::elaborator::sem::{Fact, ModuleSemantics};
+use crate::elaborator::{Elaborator, called_by};
 use crate::entry_name::EntryName;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
@@ -797,12 +798,6 @@ impl Semantics {
         )
     }
 
-    /// [`TypeAnnotations::loops_over_walk`], of the module that holds `id`.
-    pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {
-        self.fact_home(ModuleSemantics::DESUGARS, id)
-            .is_some_and(|(_home, sem)| sem.types.loops_over_walk(id))
-    }
-
     /// Whether a value of `type_id` is move-only in a body whose `affine` type
     /// parameters are `affine_params`.
     pub(crate) fn is_affine(&self, type_id: TypeId, affine_params: &[TypeId]) -> bool {
@@ -917,11 +912,38 @@ impl Semantics {
         self.types.implemented_method(func.method_info.as_ref()?)
     }
 
-    /// Whether the method call at `id` takes its receiver as `&mut self`, in
-    /// any of its recorded dispatches.
-    pub(crate) fn method_call_takes_mut_receiver(&self, id: AstId) -> bool {
-        self.method_dispatches_at(id)
-            .any(|dispatch| dispatch.self_kind == SelfKind::MutRef)
+    /// The function `call` runs, where it is one whatever the instance. A trait's
+    /// own declaration is not: an impl may write another body. Nor is what an
+    /// open instance of an impl reaches: a more specific impl may win.
+    pub(crate) fn callee_body_at(&self, call: &Expr) -> Option<&ast::Function> {
+        let one = |dispatched: Vec<(Option<DefId>, &FunctionRef)>| {
+            let settled = |callee: &FunctionRef| {
+                let args = callee.monomorph_info.iter().flat_map(|m| &m.impl_type_args);
+                args.copied().all(|arg| self.types.is_concrete(arg))
+            };
+            let first = dispatched.first()?.0;
+            (dispatched.iter())
+                .all(|&(def, callee)| def == first && settled(callee))
+                .then_some(first)?
+        };
+        let def = called_by(
+            call,
+            |id| {
+                let dispatches = self.method_dispatches_at(id);
+                one(dispatches
+                    .map(|d| (d.method_def, &d.function_ref))
+                    .collect())
+            },
+            |id| {
+                let dispatches = self.facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id);
+                one(dispatches
+                    .map(|d| (d.method_def, &d.function_ref))
+                    .collect())
+            },
+        )?;
+        let declaration = self.state.as_ref()?.tysys.resolutions.defs().ast_id(def);
+        let (function, item) = self.function_and_item_at(declaration)?;
+        item.as_trait().is_none().then_some(function)
     }
 
     /// Iterate every recorded method-dispatch decision keyed by the
@@ -1501,6 +1523,37 @@ impl Semantics {
                 .name_span_of(ast_id)
                 .is_some_and(|name| name.contains(line, column)),
         })
+    }
+}
+
+impl ExprFacts for Semantics {
+    fn is_never(&self, expr: &Expr) -> bool {
+        self.fact_home(ModuleSemantics::EXPRESSION_TYPES, expr.id())
+            .is_some_and(|(_home, sem)| sem.types.is_never(&self.types, expr.id()))
+    }
+
+    fn loops_over_walk(&self, for_of: &ForOfStmt) -> bool {
+        self.fact_home(ModuleSemantics::DESUGARS, for_of.id)
+            .is_some_and(|(_home, sem)| sem.types.loops_over_walk(for_of.id))
+    }
+
+    fn walks_in_place(&self, for_of: &ForOfStmt) -> bool {
+        self.fact_home(ModuleSemantics::FOR_OF_ITERATORS, for_of.id)
+            .is_some_and(|(_home, sem)| sem.types.walks_in_place(for_of.id))
+    }
+
+    fn lends(&self, expr: &Expr) -> Option<RefKind> {
+        Self::lends(self, expr)
+    }
+
+    fn receiver_lend(&self, call: &MethodCallExpr) -> Option<RefKind> {
+        let (_home, sem) = self.fact_home(ModuleSemantics::METHOD_DISPATCH, call.id)?;
+        sem.types.receiver_lend(call.id)
+    }
+
+    fn defaults_run_nothing(&self, expr: &Expr) -> bool {
+        self.fact_home(ModuleSemantics::DEFAULT_SITES, expr.id())
+            .is_none_or(|(_home, sem)| sem.types.defaults_run_nothing(expr.id()))
     }
 }
 

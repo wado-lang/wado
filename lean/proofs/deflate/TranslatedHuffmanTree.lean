@@ -1,4 +1,5 @@
 import TranslatedHuffman
+import Wado.VC
 
 /-!
 # `huffman_parents` builds a full binary tree, whose leaves fill the Kraft sum
@@ -274,6 +275,14 @@ theorem ints_get (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (
     Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, i32_lt x 0 (by omega) (by omega),
     Nat.not_lt_zero]
   rfl
+
+open Std.WP in
+theorem ints_get_at (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (m0 : Mem) (F : Nat) (k : Int32) :
+    ⦃ fun mem fu => RunAt m0 F mem fu ∧ k.toBitVec.toNat < M ⦄
+      «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index» l k
+      ⦃ fun r mem fu => r = v k.toBitVec.toNat ∧ RunAt m0 F mem fu ⦄ :=
+  at_spec m0 F fun hk => ⟨_, rfl, by
+    have e := ints_get l v M h _ hk; rw [i32_ofNat_toNat] at e; rw [e]; rfl⟩
 
 theorem ints_set (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (x : Nat) (hx : x < M)
     (w : Int32) (v' : Nat → Int32) (hv : ∀ y, y < M → v' y = if y = x then w else v y) :

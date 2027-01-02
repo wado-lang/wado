@@ -6,7 +6,7 @@ use crate::ast::{self, AssertStmt, AstId, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{assert_capture_name, assert_seen_name, assert_text_name};
-use crate::source_place;
+use crate::source_place::{self, is_inert, runs_nothing};
 use crate::tir::TypeId;
 use crate::unparse::unparse_expr_source;
 
@@ -230,17 +230,6 @@ fn is_place_expr(expr: &Expr) -> bool {
     matches!(expr, Expr::Ident(_))
 }
 
-/// Whether `expr` computes nothing an operand could observe. Such a fragment
-/// neither earns a slot nor keeps a later operand from being bound ahead.
-fn is_inert(expr: &Expr) -> bool {
-    match expr {
-        Expr::Literal(_) => true,
-        Expr::Cast(c) => is_inert(&c.expr),
-        Expr::Unary(u) => u.op == UnaryOp::Neg && is_inert(&u.expr),
-        _ => false,
-    }
-}
-
 /// The place `expr`, a `&place`, lends, where it is more than a variable: a
 /// part of one, or what a call may lend.
 fn lent_part(expr: &Expr) -> Option<&Expr> {
@@ -253,20 +242,6 @@ fn lent_part(expr: &Expr) -> Option<&Expr> {
         _ => false,
     };
     (unary.op == UnaryOp::Ref && reached).then_some(&unary.expr)
-}
-
-/// Whether evaluating `expr` runs nothing that could write a place.
-fn runs_nothing(expr: &Expr) -> bool {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) => true,
-        Expr::FieldAccess(f) => runs_nothing(&f.expr),
-        Expr::Cast(c) => runs_nothing(&c.expr),
-        Expr::Unary(u) => {
-            is_inert(expr)
-                || matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) && runs_nothing(&u.expr)
-        }
-        _ => false,
-    }
 }
 
 /// The local an lvalue chain roots at. `None` where it roots in an rvalue,
