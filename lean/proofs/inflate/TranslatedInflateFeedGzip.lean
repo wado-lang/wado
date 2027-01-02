@@ -252,11 +252,11 @@ theorem new_gzip_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk}
 `InflateStream::new` opens, decodes as the spec does from all the input, however
 it is split: each call returns what the spec writes past what the calls before
 it returned, under the window `wb` allows. Where the calls end the member, with
-none failing, under the window of 32 KiB (`wb` 15), all they returned is what
-`gzipAt` writes from all the pieces. Where `gzipAt` decodes all the pieces, and
-each call's `max_output` allows all it writes, no call fails and the calls end
-the member, under that window too. `Room` asks the heap `update_split`
-asks. -/
+none failing, all they returned is what `gzipAt` writes from all the pieces.
+Where `gzipAt` decodes all the pieces under that window, as it does under 32 KiB
+wherever no distance reaches past the window, and each call's `max_output`
+allows all it writes, no call fails and the calls end the member. `Room` asks
+the heap `update_split` asks. -/
 theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat}
     {fr fb T : Nat} (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
     (hroom : fr + wide 5800 < 2 ^ 32) (hfb : fr + wide 5800 ≤ fb) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
@@ -266,7 +266,7 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
         .ok (z, mem1) ∧ feedAll z ps mem1 F = .ok ((rs, z'), mem2) ∧
       FeedOut .Gzip (grun (2 ^ wb)) (FedG (2 ^ wb) E Q fb T) .empty .empty ps (rs, z') mem2 ∧
       (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → ∃ n, gzipAt (joined ps) 0 = .ok (returned rs, n)) ∧
-      (wb = 15 → ∀ out n, gzipAt (joined ps) 0 = .ok (out, n) → (∀ q ∈ ps, out.size ≤ q.2) →
+      (∀ out n, gzipAt (joined ps) 0 (2 ^ wb) = .ok (out, n) → (∀ q ∈ ps, out.size ≤ q.2) →
         z'.part = .End ∧ ∀ r ∈ rs, ∃ o, r = .Ok o) := by
   obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_gzip_ok wb h8 h15 mem F h hF (by omega) hroom hT' hall
   have hW : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
@@ -274,10 +274,9 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
     .inl ⟨rfl, winOut wb, 0, .head, 0, winOut_outq h15, hP.mono (Nat.le_trans hfr hfb) (Nat.le_refl _) hT'⟩
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedG.update hW hT hT' hFo hz hr) (fun hz => hz.going) ps
     h0 hfits
-  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok => ?_, fun hwb out n hz hbound => ?_⟩
+  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok => ?_, fun out n hz hbound => ?_⟩
   rotate_left
-  · subst hwb
-    obtain ⟨st, hrun, hout, htr⟩ := gzipAt_grun hz
+  · obtain ⟨st, hrun, hout, htr⟩ := gzipAt_grun hz
     subst hout
     exact FeedOut.whole (grun_ext _) (grun_settled _) (grun_pre _) (fun hz h => hz.short h) hfo hrun htr hbound
   obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends (grun_ext _) (fun hz => hz.going) ps hfo hend hok

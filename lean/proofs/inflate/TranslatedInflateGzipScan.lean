@@ -822,17 +822,17 @@ theorem grun_settled (W : Nat) (x y : ByteArray) (e : Error) (s : Zlib.State) (h
   · rw [hset (by rw [hx]; intro g q e; cases e), hx] at h'
     cases h'
 
-/-- Where the spec's gzip member at byte 0 of `x` decodes, `grun` under its
-window ends on `x` with what it wrote and the trailer past it whole and
+/-- Where the spec's gzip member at byte 0 of `x` decodes under a window `W`,
+`grun` under `W` ends on `x` with what it wrote and the trailer past it whole and
 checking. -/
-theorem gzipAt_grun {x out : ByteArray} {n : Nat} (h : gzipAt x 0 = .ok (out, n)) :
-    ∃ st, grun 32768 x = .ok () st ∧ st.out = out ∧ TrOk .Gzip x st := by
+theorem gzipAt_grun {x out : ByteArray} {W n : Nat} (h : gzipAt x 0 W = .ok (out, n)) :
+    ∃ st, grun W x = .ok () st ∧ st.out = out ∧ TrOk .Gzip x st := by
   rcases hh : gzipHeader x 0 with e | ⟨hd, i⟩
   · simp [gzipAt, gzipHeaderEnd_eq, hh, bind, Except.bind] at h
   have hi : i ≤ x.size := Nat.le_of_not_lt fun hlt =>
     gzipAt_past x 0 (fun hd' i' h' => by rw [hh] at h'; cases h'; exact hlt) _ h
   rw [gzipAt_run x 0 hh hi] at h
-  rcases hR : inflateRun x i with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
+  rcases hR : inflateRun x i W with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
   obtain ⟨h1, h2, h3⟩ := tail_ok x st.out _ _ h
   have h8 := TranslatedDecompress.u32le_end h2
   rw [u32le_ok x _ (by omega), Except.ok.injEq] at h1 h2
