@@ -253,7 +253,7 @@ fn e57fa1eaefb0abeb HashMap::default
 fn acb26224382683e5 HashSet::default
 fn d8a9244562fb064d HashMap::serialize
 fn 560bb02eb1fc7661 HashMap::deserialize
-fn edc7fac5ecf431f1 HashMap::insert_decoded
+fn be5cce81ee1bcf6e HashMap::insert_decoded
 fn 2ef58e2c8c9691f0 HashSet::serialize
 fn 1a1cd42d3861a288 HashSet::deserialize
 module core:collections/treemap.wado
@@ -315,7 +315,7 @@ fn 01483eef47de2b3f TreeSet::into_iter
 fn 65420f080abd826f TreeSet::from
 fn 774f2aba13c3f034 TreeMap::serialize
 fn 8a1d859c22f88352 TreeMap::deserialize
-fn df1e4bed2ec31e7e TreeMap::insert_decoded
+fn 238ea2cdf4f522e1 TreeMap::insert_decoded
 fn 121b818d71ea47ec TreeSet::serialize
 fn 7f00089e94a7d229 TreeSet::deserialize
 fn 110daf55409b7ce4 TreeMap::inspect
@@ -368,6 +368,7 @@ fn d3baa5cdb031a235 JsonSerializer::serialize_i128
 fn 179afe2588af6bcb JsonSerializer::serialize_u128
 fn 1cdf63c237b9d50c JsonSerializer::serialize_f32
 fn 4edab41d3f4b27e3 JsonSerializer::serialize_f64
+fn f14a7e4d75696371 JsonSerializer::serialize_number
 fn 8c623f28d1b5b735 JsonSerializer::serialize_bool
 fn a83170e911d69c70 JsonSerializer::serialize_char
 fn 5fc541e44128c5a4 JsonSerializer::serialize_string
@@ -397,6 +398,7 @@ fn 2963d0c2e20e7f0f PrettyJsonSerializer::serialize_i128
 fn 127a96bfa87e6708 PrettyJsonSerializer::serialize_u128
 fn 4f79193b4cd2bf17 PrettyJsonSerializer::serialize_f32
 fn 47edb783d88f12ff PrettyJsonSerializer::serialize_f64
+fn e60140f4a858bc2f PrettyJsonSerializer::serialize_number
 fn 53fcee0c0ccdc8da PrettyJsonSerializer::serialize_bool
 fn 144733d931feccc1 PrettyJsonSerializer::serialize_char
 fn 8fbc137aa8dd3620 PrettyJsonSerializer::serialize_string
@@ -445,6 +447,7 @@ fn 4500902912226b7e JsonDeserializer::parse_i32_with_lead
 fn 92c1d9bb984aad0b JsonDeserializer::parse_i64_direct
 fn 263bdbc00cdd6548 JsonDeserializer::parse_i64_with_lead
 fn 06d1544335fbd603 JsonDeserializer::scan_integral
+fn 611c996112408db6 JsonDeserializer::number_token
 fn 980e73651d7d81d3 JsonDeserializer::quoted_number
 fn 2fba6b38e0103337 JsonDeserializer::parse_u64_direct
 fn 6c1ba668d7d56b2b JsonDeserializer::parse_u64_with_lead
@@ -469,6 +472,7 @@ fn 7ec3b1b88a42967e JsonKeyDeserializer::deserialize_f32
 fn 16918f4d82e29a69 JsonKeyDeserializer::deserialize_f64
 fn 3bdb67465fedc453 JsonKeyDeserializer::deserialize_f16
 fn 68179f6923d0097d JsonKeyDeserializer::deserialize_bf16
+fn 4bf335bb6907a4e3 JsonKeyDeserializer::deserialize_number
 fn cad45a83940247c6 JsonKeyDeserializer::deserialize_bool
 fn fc54d9315a3bf5eb JsonKeyDeserializer::deserialize_char
 fn 0f660ef965d3acf1 JsonKeyDeserializer::deserialize_string
@@ -504,6 +508,7 @@ fn 73ce758312112008 JsonDeserializer::deserialize_f32
 fn 882a7801e88ae153 JsonDeserializer::deserialize_f64
 fn e23da7eb182e7c57 JsonDeserializer::deserialize_f16
 fn 427242abd3a03bc3 JsonDeserializer::deserialize_bf16
+fn 79084d046bb9bf5b JsonDeserializer::deserialize_number
 fn 937662fc5917740a JsonDeserializer::deserialize_bool
 fn 38a6d69f51c632f5 JsonDeserializer::deserialize_char
 fn 9c8d42ccc84ca5bf JsonDeserializer::deserialize_string
@@ -513,7 +518,7 @@ fn 74f88a8b5804245c JsonDeserializer::begin_seq
 fn eaeaeb7a74cf9787 JsonDeserializer::begin_map
 fn 7c9f964b9e182ac7 JsonDeserializer::begin_struct
 fn 3c2c3484fadcb985 JsonDeserializer::begin_variant
-fn 64b70dfff4c9c627 JsonDeserializer::deserialize_any
+fn d78369e9b061065e JsonDeserializer::deserialize_any
 fn a492d758a6716e5a write_ecmascript_number
 fn eb6ae70d46f24ce5 write_canonical_f64
 fn 2a4a5a71d8829d87 write_canonical_f32
@@ -538,6 +543,7 @@ fn 73685bef20f525ad CanonicalJsonSerializer::serialize_i128
 fn 75d7c80fa9346d83 CanonicalJsonSerializer::serialize_u128
 fn a19591f964cf3edf CanonicalJsonSerializer::serialize_f32
 fn d45069f6ec4fd2c4 CanonicalJsonSerializer::serialize_f64
+fn 30143a059a5d0226 CanonicalJsonSerializer::serialize_number
 fn 2ed032af0d113b9f CanonicalJsonSerializer::serialize_bool
 fn 8fc639c7fb1dac32 CanonicalJsonSerializer::serialize_char
 fn 34b6197b514519a6 CanonicalJsonSerializer::serialize_string
@@ -801,7 +807,7 @@ fn 309c4da94ece03df BinaryFormat::quiet_nan_bits
 fn 8669d08c610bcf85 BinaryFormat::sign_bit
 fn 116514b2cd9abf07 parse_bits
 fn 92d2ed02914e0bb1 parse
-fn e93b70769f324840 parse_text_bits
+fn 602e1c3df412f29b parse_text_bits
 fn d6b1567a95ffc2c6 push_exponent_digit
 fn 6dbfd8975a7c2ffb decimal_scale
 fn a2993416eadfea4b round_decimal
@@ -1171,24 +1177,61 @@ fn 10ccef4fd7725387 List::default
 fn d9e9c18fab9ecc93 List::inspect
 fn ebfc031f6021474c List::fmt
 module core:prelude/number_literal.wado
+fn d7a566998f10342f Scan::lead
+fn 8e2aad8b48090d0f Scan::signum
+fn 2b4e439b685ce016 NumberLiteral::of_text
 fn 2fe3fd9531be83b5 NumberLiteral::as_str_slice
-fn a00ffb1fc761b20d NumberLiteral::whole
-fn 4af23210d80e61a2 NumberLiteral::scaled
-fn aaa156408dc23698 NumberLiteral::unsigned
-fn 3d39501786edcd1e NumberLiteral::signed
-fn 8fba2fa4728f1c7f NumberLiteral::float_bits
+fn 10a446b16cc96953 NumberLiteral::cmp_value
+fn 3a3d9a753dee68e1 NumberLiteral::cmp_magnitude
+fn 9d7e630c38cbecc8 NumberLiteral::to_exact_f64
+fn b722609ca4c940db NumberLiteral::of_float
+fn 90cf2297706e062d NumberLiteral::scientific
+fn 76d67c050a530f9e NumberLiteral::is_integer_text
+fn fb86fc141054d72c NumberLiteral::decimal
+fn 2c2468e7a263cbb3 NumberLiteral::scan
+fn 2ee3aec1c2deaba8 NumberLiteral::digits_of
+fn eba7f73463d56616 NumberLiteral::scaled
+fn b3da31a93a00414a NumberLiteral::whole
+fn acf287c789a22a5d NumberLiteral::unsigned
+fn 762d87b6d74875a6 NumberLiteral::signed
+fn ece1c048ae35d927 NumberLiteral::expect_unsigned
+fn 3b11596473793a9f NumberLiteral::expect_signed
+fn effc1b8bf8fa4c9e NumberLiteral::float_bits
+fn fba68e55730cb5d0 NumberLiteral::refuse_integer
 fn 5ecac9fb32bdeffd NumberLiteral::refuse
-fn 472db64f737c945c exponent_of
-fn bbf5f76253959311 i8::from
-fn 3017e9c8bbfbf91e i16::from
-fn 85cc8c292981b037 i32::from
-fn 0f3ace6062d22a32 i64::from
-fn c38f6bb1464df8f7 i128::from
-fn b62578ce83a023ee u8::from
-fn 13b31339c4d7af91 u16::from
-fn b96e86f2b59bb818 u32::from
-fn d0e379e9555e2bd3 u64::from
-fn 916a5accbf797bef u128::from
+fn 36f32e2875b4081d exponent_of
+fn 81771e44f3b59eae NumberLiteral::fmt
+fn 6f3f21f099937c55 ParseNumberError::fmt
+fn e1279403a0ee595f skip_digits
+fn 6e2de63972b659af check_number
+fn 1cdec27b666e93d8 NumberLiteral::from_str
+fn 50d27c4d38f7368b LenientParseError::from
+fn cd432bbfbbd99ee4 NumberLiteral::from_str_lenient
+fn d8dc0f7f92758622 NumberLiteral::from
+fn 32064761b7b914c6 NumberLiteral::from
+fn ad2b9bf14859c26c NumberLiteral::from
+fn 48061e67be69cf26 NumberLiteral::from
+fn b64916ad1fb9afd3 NumberLiteral::from
+fn ed6ea9819af84282 NumberLiteral::from
+fn a93ea1a968e4c706 NumberLiteral::from
+fn 4d88d9679b369218 NumberLiteral::from
+fn 97d1f341700c5fbb NumberLiteral::from
+fn a9b11a044b718830 NumberLiteral::from
+fn 7035347e2e8c0803 NumberLiteral::try_from
+fn cc38a557ffee5cc1 NumberLiteral::try_from
+fn 60f393d4d621a265 NumberLiteral::try_from
+fn d6f120748cc41092 NumberLiteral::try_from
+fn 6be840181462335e not_finite
+fn de1b3eaf0fd9255a i8::from
+fn e4df3a01ff95d9fb i16::from
+fn d25e0a00b80f9fd2 i32::from
+fn c50b047804d46b9e i64::from
+fn a8b46f442c8af1c7 i128::from
+fn fae8e117951be638 u8::from
+fn 84a77347d0944940 u16::from
+fn 0239187a45e7f24d u32::from
+fn d9673db825678c58 u64::from
+fn ffb1c3bc729a4606 u128::from
 fn 6094b22379374ee2 f16::from
 fn 6d10729f4068e2f0 bf16::from
 fn 490703d3a9249ea5 f32::from
@@ -1606,14 +1649,14 @@ fn a5bd083360596bcb f32::try_from
 module core:prelude/numparse.wado
 fn 44371df9d06ecee9 lenient_int_preprocess
 fn f623724b06dd5523 LenientParseError::from
-fn 10f7426aeead23a9 LenientParseError::from
+fn 5dc3f7904ef2f162 LenientParseError::from
 fn 3d794cffedcf615e lenient_float_preprocess
 fn 84c422aa2e1b2479 ParseIntError::new
 fn 86aeff99be704f0f ParseIntError::kind
 fn 052f1a3465ebbfb1 ParseIntError::fmt
 fn e03163f5cdf61c45 ParseFloatError::new
 fn 4124a6bce4b5dc8c ParseFloatError::kind
-fn 1483af9ff2393fad ParseFloatError::fmt
+fn e999910a6de9a31f ParseFloatError::fmt
 fn 4f227d002a653978 digit_value
 fn ccda93e94ff89571 parse_u64_digits
 fn bd550e1ded4c8fb8 parse_u128_digits
@@ -1621,7 +1664,7 @@ fn b35d87cb0f8ca999 split_sign
 fn 58d6a1c88647529e split_plus
 fn 12fd70695d652e35 parse_i64_radix
 fn 7fe89b800f7568b0 parse_u64_radix
-fn 1bd06a40696fcc3f parse_float_bits
+fn 2069bd5a40e1787c parse_float_bits
 module core:prelude/option.wado
 fn 49a1ab41ae055c3b Option::take
 fn f96adc6c98784577 Option::replace
@@ -2302,6 +2345,7 @@ fn 86ccd7c101546971 Visitor::visit_i64
 fn 10c0fa753940f66f Visitor::visit_u64
 fn a36e05785fccaa77 Visitor::visit_i128
 fn e3bf2394625fa73f Visitor::visit_u128
+fn 5ac56dcbdd410e90 Visitor::visit_number
 fn 4a268f8dc6fabdd9 Visitor::visit_bytes
 fn df546095c6fe5fe4 Visitor::visit_unknown
 fn df7c63d4d0fa20fb Visitor::visit_undefined
@@ -2322,6 +2366,7 @@ fn 9f2c8ecaa90c3920 f32::serialize
 fn 1fea66c0de254d11 f64::serialize
 fn 4e2183d04bf72317 f16::serialize
 fn 3ea1613d3bb683dc bf16::serialize
+fn aa6743b5d74154d9 NumberLiteral::serialize
 fn 24bcda1f09ba6ff1 bool::serialize
 fn 48c24f7249de71f0 char::serialize
 fn fa6e7c9db2ccbc33 String::serialize
@@ -2347,6 +2392,7 @@ fn bddf52d51736eb0c f32::deserialize
 fn ed5261fe9ae07047 f64::deserialize
 fn 150667e1f8c87c95 f16::deserialize
 fn d980fc8bf1f25822 bf16::deserialize
+fn 2b20cfc75c22c74b NumberLiteral::deserialize
 fn eec4af0174b50363 bool::deserialize
 fn b82deb2dacf99e20 char::deserialize
 fn 1293fa48ccef551e String::deserialize
@@ -2355,6 +2401,7 @@ fn 8395d11fd4ce11c5 IgnoredAny::deserialize
 fn 85df1c2c8c3ac150 IgnoredAnyVisitor::visit_null
 fn 71c1caccbbad079e IgnoredAnyVisitor::visit_bool
 fn 384a48dab18d65e3 IgnoredAnyVisitor::visit_f64
+fn 4223282f0682129e IgnoredAnyVisitor::visit_number
 fn f51ad9f875f1a3b8 IgnoredAnyVisitor::visit_string
 fn f455d0f3363cc080 IgnoredAnyVisitor::visit_bytes
 fn e96ee875731bc065 IgnoredAnyVisitor::visit_unknown
@@ -2369,6 +2416,7 @@ fn adfd40986bbb4efc TextKeySerializer::serialize_i128
 fn fd2a367b43e4a904 TextKeySerializer::serialize_u128
 fn ed01a6cd980a587d TextKeySerializer::serialize_f32
 fn c0adabdf50dee02d TextKeySerializer::serialize_f64
+fn 2c22fd332db0271f TextKeySerializer::serialize_number
 fn b1c27c1d4fa448d1 TextKeySerializer::serialize_bool
 fn 7ee14a210229e332 TextKeySerializer::serialize_char
 fn 1440ed9fe0dbbfad TextKeySerializer::serialize_string
@@ -2389,6 +2437,7 @@ fn 75cc518a71930aa8 TextKeyDeserializer::deserialize_f32
 fn a0dcb566e31f80b6 TextKeyDeserializer::deserialize_f64
 fn b3911defee79b466 TextKeyDeserializer::deserialize_f16
 fn 35d13b86a0b2c6a7 TextKeyDeserializer::deserialize_bf16
+fn b38ed20d7d19efaa TextKeyDeserializer::deserialize_number
 fn 1725d995885d87ae TextKeyDeserializer::deserialize_bool
 fn 726e41663d7a5537 TextKeyDeserializer::deserialize_char
 fn 7aa2188923783a10 TextKeyDeserializer::deserialize_string
