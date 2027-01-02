@@ -7,9 +7,11 @@ use crate::ast::{
     UnaryOp, walk_expr, walk_stmt,
 };
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place;
 use crate::type_table::TypeTable;
+use std::iter;
 use std::rc::Rc;
 
 pub(super) struct CertainWrites<'a> {
@@ -35,12 +37,7 @@ impl<'a> CertainWrites<'a> {
         let Some(callee) = self.sem.callee_body_at(call) else {
             return Vec::new();
         };
-        let args: Vec<&Expr> = match call {
-            Expr::Call(call) => call.args.iter().collect(),
-            Expr::StaticMethodCall(call) => call.args.iter().collect(),
-            Expr::MethodCall(call) => std::iter::once(&call.receiver).chain(&call.args).collect(),
-            _ => unreachable!("only a call has a callee"),
-        };
+        let args = arguments(call);
         let places = self.of(callee);
         places
             .iter()
@@ -72,6 +69,16 @@ impl<'a> CertainWrites<'a> {
         let places = Rc::new(walk.places);
         self.of.insert(function.id, Rc::clone(&places));
         places
+    }
+}
+
+/// What `call` gives each parameter of its callee, the receiver first.
+fn arguments(call: &Expr) -> Vec<&Expr> {
+    match call {
+        Expr::Call(call) => call.args.iter().collect(),
+        Expr::StaticMethodCall(call) => call.args.iter().collect(),
+        Expr::MethodCall(call) => iter::once(&call.receiver).chain(&call.args).collect(),
+        _ => unreachable!("only a call has arguments"),
     }
 }
 
@@ -289,9 +296,21 @@ impl<'a> AstVisitor<'a> for Walk<'_, 'a> {
                 self.write_named(&unary.expr);
             }
             Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
-                walk_expr(self, expr);
+                if let Expr::Call(call) = expr {
+                    self.visit_expr(&call.callee);
+                }
+                let args = arguments(expr);
+                for arg in &args {
+                    self.visit_expr(source_place::lent(arg).map_or(arg, |(_, place)| place));
+                }
+                // Its lends start once every argument is evaluated.
                 if self.reach != Reach::Certain {
                     return;
+                }
+                for arg in args {
+                    if let Some((RefKind::Mut, place)) = source_place::lent(arg) {
+                        self.write_named(place);
+                    }
                 }
                 if let Expr::MethodCall(call) = expr
                     && self.writes.sem.method_call_takes_mut_receiver(call.id)

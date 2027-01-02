@@ -86,13 +86,15 @@ test "a read while lent by `&mut`" {
     assert c.value.x == 5;
 }
 
-impl Point {
-    fn y_ref(&self) -> &i32 { yield &self.y; }
+fn raise(n: &mut i32, by: i32) { n += by; }
+
+fn raise_by(p: &Point, by: Option<i32>) -> Option<i32> {
+    raise(&mut ORIGIN.x, by?);
+    return Option::Some(p.x);
 }
 
-test "a field apart from the one a projection lends" {
-    let c = Shared::new(Point { x: 1, y: 2 });
-    assert add(&c.value.y_ref(), c) == 2;
+test "a lend that a later argument leaves before" {
+    assert raise_by(&ORIGIN, null) == null;
 }
 
 fn described() -> String {

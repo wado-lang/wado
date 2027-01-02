@@ -207,8 +207,7 @@ impl<'a> Checker<'_, 'a> {
     }
 
     /// The places `expr` is lent from: its own, or those lent to the projection
-    /// it is a part of. Which part a projection lends, if any, the source does
-    /// not say, so none of what is reached from anywhere is among them.
+    /// it is a part of.
     fn lent(&self, expr: &'a Expr, access: Access) -> Vec<Use<'a>> {
         if let Some(named) = named(self.sem, expr) {
             let place = match named {
@@ -230,7 +229,6 @@ impl<'a> Checker<'_, 'a> {
             .into_iter()
             .filter(|operand| operand.held == Held::Lent)
             .flat_map(|operand| operand.uses)
-            .filter(|lent| !lent.place.is_reached_anywhere(self.sem))
             .collect()
     }
 

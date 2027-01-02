@@ -51,6 +51,12 @@ test "what is lent is written elsewhere" {
     // A lend by `&mut` counts as a write, whatever its callee does.
     look_beside(&c.value, c);
     if let Point { x, .. } = &ORIGIN { assert look(&mut ORIGIN) == x; }
+    // A projection is lent the whole of its receiver.
+    read_and_reset(&c.value.itself(), c);
+}
+
+impl Point {
+    fn itself(&self) -> &Point { yield &self; }
 }
 
 fn look(p: &mut Point) -> i32 { return p.x; }
@@ -70,6 +76,7 @@ __DATA__
     ":48:41: analysis error: `found.value` is written while `&mut found.value` is lent, until the arm ends",
     ":50:34: analysis error: this call writes what `&h.cell.value` lends, until the arm ends",
     ":52:5: analysis error: this call is lent `&c.value`, and writes there by another route",
-    ":53:57: analysis error: `ORIGIN` is written while `&ORIGIN` is lent, until the arm ends"
+    ":53:57: analysis error: `ORIGIN` is written while `&ORIGIN` is lent, until the arm ends",
+    ":55:5: analysis error: this call is lent `&c.value`, and writes there by another route"
   ]
 }
