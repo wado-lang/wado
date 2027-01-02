@@ -83,8 +83,7 @@ test "later" { assert false; }
     assert!(!lean.contains("$test_todo"), "{lean}");
 }
 
-/// A proof unfolds a default's holder through the simp sets the holder is
-/// tagged with, never by its name, which records where the default is written.
+/// A default's holder is tagged with the simp sets a proof unfolds it through.
 #[test]
 fn a_default_holder_is_tagged_for_the_proofs_to_unfold() {
     let lean = translate(
@@ -107,6 +106,39 @@ fn call() -> i32 { return padded(1) + same(2); }
             "{lean}"
         );
     }
+}
+
+/// A holder is named by what it is the default of, so an edit elsewhere in the
+/// module leaves the name alone, and two methods of one name keep two.
+#[test]
+fn a_default_holder_is_named_apart_from_where_it_is_written() {
+    const SOURCE: &str = r#"
+struct A { n: i32 = 1 }
+struct B { n: i32 = 2 }
+impl A { fn new(n: i32 = 3) -> A { return A { n }; } }
+impl B { fn new(n: i32 = 4) -> B { return B { n }; } }
+fn call() -> i32 { return A::new().n + B::new().n + A {}.n + B {}.n; }
+"#;
+    let holders = |source: &str| -> Vec<String> {
+        let lean = translate(source, &["call"]).unwrap();
+        let mut names: Vec<String> = (lean.lines())
+            .filter(|line| line.contains("def «") && line.contains("$default$"))
+            .map(|line| {
+                line.split('«')
+                    .nth(1)
+                    .unwrap()
+                    .split('»')
+                    .next()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    let written = holders(SOURCE);
+    assert_eq!(written.len(), 4, "{written:?}");
+    assert_eq!(holders(&format!("\n{SOURCE}")), written);
 }
 
 #[test]

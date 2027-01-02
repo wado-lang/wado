@@ -11,7 +11,6 @@
 //   3: stored zlib - stdin[1..]=data → compressed bytes
 //   4: compress_with_strategy - stdin[1]=level, stdin[2]=index of the `Strategy` case, stdin[3..]=data → compressed bytes
 //   5: checksums - stdin[1..]=data → "adler32 crc32" as decimal
-//   6: compress_bound - stdin[1..4]=size as big-endian i32 → bound as decimal
 //   8: adler32_combine - stdin[1..5]=adler1, stdin[5..9]=adler2, stdin[9..13]=len2 → combined
 //   9: crc32_combine - stdin[1..5]=crc1, stdin[5..9]=crc2, stdin[9..13]=len2 → combined
 //  10: adler32_incremental - stdin[1..5]=split_point as BE i32, stdin[5..]=data → adler32
@@ -27,7 +26,6 @@ use {
     compress,
     NO_COMPRESSION,
     Strategy,
-    compress_bound,
     adler32,
     adler32_init,
     adler32_combine,
@@ -138,10 +136,6 @@ export fn run() with (Stdout, Stdin) {
         let a = adler32(adler32_init(), &data, 0, len);
         let c = crc32(crc32_init(), &data, 0, len);
         println(`${a} ${c}`);
-    } else if cmd == 6 {
-        // compress_bound: size=BE i32 at input[1..5]
-        let size = read_be_i32(&input, 1);
-        println(`${compress_bound(size)}`);
     } else if cmd == 8 {
         // adler32_combine: adler1=BE u32 at 1, adler2=BE u32 at 5, len2=BE i32 at 9
         let a1 = read_be_u32(&input, 1);
