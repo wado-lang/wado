@@ -17,17 +17,18 @@ use crate::intrinsic::Intrinsic;
 use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner};
 use crate::primitive::PrimitiveType;
 use crate::tir::{
-    ResolvedType, TemplateId, TirBinaryOp, TirExpr, TirExprKind, TirModule, TirParam, TirStruct,
-    TirVariantDecl, TypeId,
+    ResolvedType, TemplateId, TirBinaryOp, TirExpr, TirExprKind, TirLocal, TirModule, TirParam,
+    TirStmt, TirStruct, TirVariantDecl, TypeId,
 };
 use crate::type_table::TypeTable;
 
 use crate::component_model::map_key_rejection;
 use crate::component_model::{future_payload_rejection, stream_payload_rejection};
 use crate::defs::{DefId, DefKind, DefTable};
-use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
+use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME, minted_name};
 use crate::synthesis::common::{
-    binary, builtin_call, convert, f64_const, i32_const, i64_const, synth_span,
+    alloc_mut_local, binary, builtin_call, convert, f64_const, i32_const, i64_const, let_mut_stmt,
+    synth_span,
 };
 use crate::tir::StructDef;
 
@@ -1094,6 +1095,27 @@ pub(super) fn cm_zero(vt: cm_abi::CmValType) -> TirExpr {
         ),
         cm_abi::CmValType::F64 => f64_const(0.0),
     }
+}
+
+/// A zeroed mutable local for each of `flat_types`, named after `what` it
+/// holds, for whichever branch runs to assign its flat values into.
+pub(super) fn zeroed_slots(
+    flat_types: &[cm_abi::CmValType],
+    what: &str,
+    next_local: &mut u32,
+    stmts: &mut Vec<TirStmt>,
+    locals: &mut Vec<TirLocal>,
+) -> Vec<(u32, String)> {
+    flat_types
+        .iter()
+        .map(|&vt| {
+            let type_id = cm_val_type_to_type_id(vt);
+            let local = alloc_mut_local(next_local, locals, type_id);
+            let name = minted_name(what, local);
+            stmts.push(let_mut_stmt(&name, local, type_id, cm_zero(vt)));
+            (local, name)
+        })
+        .collect()
 }
 
 /// The compiler items a CM signature names, which the registry tells apart by

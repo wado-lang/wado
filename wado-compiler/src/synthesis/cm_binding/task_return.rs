@@ -41,6 +41,7 @@ use super::export_adapter::{synthesize_lower_to_flat, synthesize_variant_lower_t
 use super::import_adapter::make_binding_function;
 use super::types::{
     LiftContext, cm_val_type_to_type_id, cm_zero, flat_types_from_type_id, variant_decl_of,
+    zeroed_slots,
 };
 
 /// Turn each `task return value;` in `functions` into a call of the binding
@@ -463,16 +464,7 @@ fn generate_task_return(
         stmts.push(let_stmt("$task_ret", result_local, value_type_id, value));
 
         // Allocate mutable flat value locals (initialized to zero)
-        let flat_locals: Vec<(u32, String)> = flat_return_types
-            .iter()
-            .map(|&vt| {
-                let type_id = cm_val_type_to_type_id(vt);
-                let local = alloc_mut_local(next_local, locals, type_id);
-                let name = minted_name("tv", local);
-                stmts.push(let_mut_stmt(&name, local, type_id, cm_zero(vt)));
-                (local, name)
-            })
-            .collect();
+        let flat_locals = zeroed_slots(flat_return_types, "tv", next_local, &mut stmts, locals);
 
         let task_return_args: Vec<TirExpr> = flat_locals
             .iter()
