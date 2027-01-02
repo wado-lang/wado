@@ -131,7 +131,6 @@ intrinsics! {
     BlackBox = "black_box",
     IsUninitialized = "is_uninitialized",
     IsMoved = "is_moved",
-    BindsLooserThanCast = "binds_looser_than_cast",
     Drop = "drop",
     Forget = "forget",
     Replace = "replace",

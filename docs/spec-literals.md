@@ -1091,7 +1091,32 @@ Rules the table does not carry:
 - A newtype writes its base, then `as` and its own name, as the cast that
   builds it reads. A chain writes one link per newtype: `7 as A as B`. A
   closure, and flags with more than one case set, are parenthesized:
-  `(|x: i32| x + 2) as F`, `(Perms::Read | Perms::Write) as P`.
+  `(|x: i32| x + 2) as F`, `(Perms::Read | Perms::Write) as P`. The base says so
+  itself, in `inspect_as_operand`. Its default writes what `inspect` does, and
+  an `impl Inspect` that writes an operator overrides it:
+  <!-- {"fixture":"spec_literals_format.wado"} -->
+
+  ```wado
+  struct Sum { a: i32, b: i32 }
+  type Total = Sum;
+
+  impl Inspect for Sum {
+      fn inspect(&self, f: &mut Formatter) {
+          f.write_str(`${self.a} + ${self.b}`);
+      }
+
+      fn inspect_as_operand(&self, f: &mut Formatter) {
+          f.write_str(`(${self:?})`);
+      }
+  }
+
+  test "inspect as an operand" {
+      let sum = Sum { a: 1, b: 2 };
+      assert `${sum:?}` == "1 + 2";
+      assert `${sum as Total:?}` == "(1 + 2) as Total";
+  }
+  ```
+
 - An [extern handle](./spec-components.md#extern-handles) renders as the name
   of the resource its class names, whatever the static type says: `Element`. A
   class no resource in the

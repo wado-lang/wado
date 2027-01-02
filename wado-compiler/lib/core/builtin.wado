@@ -581,12 +581,6 @@ pub fn is_uninitialized<affine T>(value: &T) -> bool;
 #[side_effect(none)]
 internal fn is_moved<affine T>(value: T) -> bool;
 
-/// Whether `Inspect` writes `value` as text `as` would bind into: a closure, or
-/// flags joined by ` | `. A newtype writes an `as` of its own, so none does.
-#[storage(none)]
-#[side_effect(none)]
-internal fn binds_looser_than_cast<affine T>(value: &T) -> bool;
-
 /// Drop `value` where it is called (WEP: Affine Types). Resource drop synthesis
 /// replaces the call with the drop of what it takes.
 #[storage(none)]

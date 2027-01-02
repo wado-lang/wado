@@ -357,6 +357,13 @@ Unlike Display, Inspect always shows the "raw" debug representation:
 
 Formats the value as a debug representation and writes to the given formatter.
 
+#### `fn inspect_as_operand(&self, f: &mut Formatter)`
+
+`#[compiler_item("inspect_as_operand")]`
+
+Writes the value as the operand of `as`, in parentheses where the cast
+would otherwise bind to a part of it: `(P::Read | P::Write) as Q`.
+
 ### `pub trait Binary with ()`
 
 Trait for formatting values as binary integers.

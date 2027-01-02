@@ -16,9 +16,9 @@ use crate::module_source::ModuleSource;
 use crate::name::{
     CONTEXT_LOCAL, FqTraitName, FqTypeName, LocalMethodName, closure_call_method_info,
     closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
-    functor_specialization_suffix, mangle_local_method,
+    functor_specialization_suffix,
 };
-use crate::synthesis::common::unreachable_call;
+use crate::synthesis::common::{FormatterParam, unreachable_call};
 use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, ClosureText, FunctionKind, FunctionRef, InlineHint,
     LetStorage, ResolvedType, StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField,
@@ -31,34 +31,6 @@ use crate::type_table::TypeTable;
 
 use super::value_copy::funcset::FuncKeyMap;
 use crate::{hashmap, tir};
-
-/// The `Formatter` facts a synthesized format body is written against, read
-/// from the registry once per functor.
-struct FormatterFacts {
-    fq: FqTypeName,
-    mut_ref: TypeId,
-    string_type: TypeId,
-    write_literal: String,
-}
-
-impl FormatterFacts {
-    fn of(type_table: &mut TypeTable) -> Self {
-        let fq = type_table.compiler_struct_fq_name(CompilerItem::Formatter);
-        let formatter_type = {
-            let def = type_table.require_compiler_item_def(CompilerItem::Formatter);
-            type_table.make_struct(StructDef::Decl(def))
-        };
-        Self {
-            fq,
-            mut_ref: type_table.make_mut_ref(formatter_type),
-            string_type: type_table.make_compiler_struct(CompilerItem::String),
-            write_literal: type_table
-                .compiler_items()
-                .method_name(CompilerItem::FormatterWriteLiteral)
-                .to_string(),
-        }
-    }
-}
 
 /// Records that a parameter of a synthesized fn-param-specialized callee has
 /// been specialized to a functor type. The translator retags the param's `Local`
@@ -875,55 +847,15 @@ impl ClosureLowerer {
         type_table: &mut TypeTable,
         span: Span,
     ) -> TirFunction {
-        let fmt = &FormatterFacts::of(type_table);
+        let fmt = &FormatterParam::of(type_table);
         let items = type_table.compiler_items();
         let trait_name = &items.trait_fq(CompilerItem::Inspect);
         let method_name = items.trait_method_name(CompilerItem::Inspect);
-        let fmt_local = TirExpr::new(
-            TirExprKind::Local {
-                index: 1,
-                name: "f".to_string(),
-            },
-            fmt.mut_ref,
-            span,
-        );
-        let write_str = |text: &str| {
-            TirStmt::new(
-                TirStmtKind::Expr(TirExpr::new(
-                    TirExprKind::method_call(
-                        fmt_local.clone(),
-                        FunctionRef {
-                            module_source: ModuleSource::format(),
-                            name: mangle_local_method(&fmt.fq.to_string(), &fmt.write_literal),
-                            template: None,
-                            monomorph_info: None,
-                            method_info: Some(LocalMethodName::new(
-                                fmt.fq.clone(),
-                                None,
-                                fmt.write_literal.clone(),
-                            )),
-                        },
-                        vec![],
-                        vec![CallArg::new(
-                            TirExpr::new(
-                                TirExprKind::StringLiteral(text.to_string()),
-                                fmt.string_type,
-                                span,
-                            ),
-                            false,
-                        )],
-                    ),
-                    TypeTable::UNIT,
-                    span,
-                )),
-                span,
-            )
-        };
         // `if f.alternate { <source> } else { <signature> }`. The branch is on a
         // field the template synthesiser fills with a constant, so
         // `param_specialize` and constant folding leave one arm behind.
         let alternate_field = field_access(
-            fmt_local.clone(),
+            fmt.local(span),
             FormatterField::Alternate.index(),
             TypeTable::BOOL,
             span,
@@ -932,8 +864,11 @@ impl ClosureLowerer {
         let body = match text {
             Some(ClosureText { signature, source }) => TirStmtKind::If {
                 condition: alternate_field,
-                then_block: TirBlock::new(vec![write_str(source)], span),
-                else_block: Some(Box::new(TirBlock::new(vec![write_str(signature)], span))),
+                then_block: TirBlock::new(vec![fmt.write_literal(source, span)], span),
+                else_block: Some(Box::new(TirBlock::new(
+                    vec![fmt.write_literal(signature, span)],
+                    span,
+                ))),
             },
             None => TirStmtKind::Expr(unreachable_call(TypeTable::UNIT, span)),
         };
@@ -1772,19 +1707,16 @@ impl ClosureCallSiteLowerer<'_> {
     }
 }
 
-/// The method `func` names, when it is `Inspect::inspect` on a bare `fn(..)`
-/// type: the one call a specialised `&$Closure_N` receiver is redirected for.
-/// The safety analysis keeps a receiver specialised for this call and no other,
-/// since anything else would hand the callee a functor where it reads a
-/// canonical closure.
+/// The method `func` names, when [`TypeTable::is_fn_inspect`]: the one call a
+/// specialised `&$Closure_N` receiver is redirected for. The safety analysis
+/// keeps a receiver specialised for this call and no other, since anything else
+/// would hand the callee a functor where it reads a canonical closure.
 fn fn_inspect_method<'f>(
     func: &'f FunctionRef,
     type_table: &TypeTable,
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
-    (info.receiver.is_function()
-        && type_table.implemented_item(info) == Some(CompilerItem::Inspect))
-    .then_some(info)
+    type_table.is_fn_inspect(info).then_some(info)
 }
 
 /// Walk through `Ref` / `MutRef` wrappers to find an inner `Local` and

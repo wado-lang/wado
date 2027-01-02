@@ -352,7 +352,7 @@ pub(super) fn register_enum_compiler_items<H: CompilerHost>(
 }
 
 /// Register a trait declaration's `#[compiler_item(...)]` annotation, if any.
-/// A single-method trait also caches its method's name (see [`Resolved::Trait::method_name`]).
+/// A trait that requires one method also caches its name (see [`Resolved::Trait::method_name`]).
 pub(super) fn register_trait_compiler_item<H: CompilerHost>(
     type_table: &RefCell<TypeTable>,
     attrs: &[Attribute],
@@ -372,7 +372,8 @@ pub(super) fn register_trait_compiler_item<H: CompilerHost>(
         span,
         logger,
         || {
-            let method_name = (methods.len() == 1).then(|| methods[0].name.clone());
+            let mut required = methods.iter().filter(|m| m.body.is_none());
+            let sole = required.next().filter(|_| required.next().is_none());
             // The synthesiser identifies an assoc type by its bound, so both
             // spellings come from the declaration and stay rename-stable.
             let assoc_types = assoc_types
@@ -385,14 +386,13 @@ pub(super) fn register_trait_compiler_item<H: CompilerHost>(
             let type_table = type_table.borrow();
             let defs = type_table.defs();
             let fq = Some(FqTraitName::declared(defs, defs.def_at(decl)));
-            let method_def = (methods.len() == 1).then(|| defs.def_at(methods[0].id));
             Resolved::Trait {
                 module_source: module_source.clone(),
                 name: name.to_string(),
                 decl,
                 fq,
-                method_name,
-                method_def,
+                method_name: sole.map(|m| m.name.clone()),
+                method_def: sole.map(|m| defs.def_at(m.id)),
                 assoc_types,
             }
         },

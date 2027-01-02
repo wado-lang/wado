@@ -15,11 +15,16 @@ so `${x}` on a type without one is a compile error naming `${x:?}` — see
 ### The trait
 
 ```wado
-internal trait Inspect { fn inspect(&self, f: &mut Formatter); }
+pub affine trait Inspect with () {
+    fn inspect(&self, f: &mut Formatter);
+    fn inspect_as_operand(&self, f: &mut Formatter) { self.inspect(&mut f); }
+}
 ```
 
-`internal`: it is the compiler's dispatch target for `?`, not a name to write
-in a bound. A type may write an `impl Inspect` to override the derived one.
+`?` dispatches to `inspect`. A type may write an `impl Inspect` to override the
+derived one. `inspect_as_operand` writes the value where an operator follows it,
+as a newtype's `as` does. The type decides, since it alone knows whether its
+text needs parentheses there.
 The `Formatter` and the rest of the trait family are in
 [WEP: Format Traits](./wep-2026-02-01-format-traits.md).
 
@@ -77,10 +82,10 @@ Rules the table does not carry:
 - Enum, variant and flags cases are always type-qualified — `Color::Red`, not
   `Red` — which is what construction syntax spells. `Option` is an ordinary
   variant and gets no short form.
-- A newtype inspects its base value, then appends `as` and the type's own
-  name, mirroring the cast that builds it. A closure, and flags with
-  more than one case set, are parenthesized, since `as` would bind to their last
-  operand.
+- A newtype inspects its base value as an operand, then appends `as` and the
+  type's own name, mirroring the cast that builds it. A closure, and flags with
+  more than one case set, are parenthesized there, since `as` would bind to
+  their last operand.
 - A resource is an opaque handle, so it renders as the type name and the
   handle in lowercase hex through `LowerHex` — never as a constructible value.
 - An unrestricted resource renders as its dynamic type: the resource whose
@@ -208,6 +213,9 @@ Dispatch stubs, one per inspectable `(N, Ret)`:
   TIR placeholder; WIR build installs the instructions directly. Bodyless
   functions bypass the inliner and other TIR-body walkers, so no
   `inline(never)` workaround is needed.
+
+`fn(..)^Inspect::inspect_as_operand` is synthesised beside the stub, as an
+ordinary body: `(`, a call of the stub, `)`.
 
 The specialised path takes a redirect at lowering: `fn(..)^Inspect` calls on a
 known-local closure receiver rewrite to direct calls on `$Closure_N^Inspect`.

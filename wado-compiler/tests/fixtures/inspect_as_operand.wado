@@ -1,0 +1,84 @@
+// `Inspect::inspect_as_operand` on every kind of type: the trait's default where
+// the type is one operand already, and parentheses where it is not.
+
+flags Perm { Read, Write }
+
+enum Color { Red }
+
+variant Shape { Circle(i32) }
+
+struct Point { x: i32 }
+
+struct Sum { a: i32, b: i32 }
+
+impl Inspect for Sum {
+    fn inspect(&self, f: &mut Formatter) {
+        f.write_str(`${self.a} + ${self.b}`);
+    }
+
+    fn inspect_as_operand(&self, f: &mut Formatter) {
+        f.write_str(`(${self:?})`);
+    }
+}
+
+// Inherits the default, which calls this `inspect`.
+struct Tag {}
+
+impl Inspect for Tag {
+    fn inspect(&self, f: &mut Formatter) {
+        f.write_str("#tag");
+    }
+}
+
+type Total = Sum;
+type Label = Tag;
+type Run = fn(i32) -> i32;
+type Runs = Run;
+type Bytes = Stream<u8>;
+
+fn operand<affine T: Inspect>(value: &T) -> String {
+    let mut f = Formatter::new();
+    value.inspect_as_operand(&mut f);
+    return f.buf;
+}
+
+test "one operand already" {
+    assert operand(&1) == "1";
+    assert operand(&"a") == "\"a\"";
+    assert operand(&[1, "a"]) == "[1, \"a\"]";
+    assert operand(&Point { x: 1 }) == "Point { x: 1 }";
+    assert operand(&Color::Red) == "Color::Red";
+    assert operand(&Shape::Circle(1)) == "Shape::Circle(1)";
+    assert operand(&Perm::Read) == "Perm::Read";
+    assert operand(&Perm::none()) == "Perm::none()";
+}
+
+test "flags with two cases, and a closure" {
+    assert operand(&(Perm::Read | Perm::Write)) == "(Perm::Read | Perm::Write)";
+    let add = |n: i32| n + 1;
+    assert operand(&add) == "(|i32| -> i32)";
+}
+
+test "a closure that is stored" {
+    let fs: List<fn(i32) -> i32> = [|n| n + 1, |n| n * 2];
+    assert operand(&fs[1]) == "(|i32| -> i32)";
+    assert `${fs[1] as Run:#?}` == "(|n| n * 2) as Run";
+}
+
+test "a chain of newtypes parenthesizes its base alone" {
+    let run = |n: i32| n + 1;
+    assert `${run as Run as Runs:?}` == "(|i32| -> i32) as Run as Runs";
+}
+
+test "a written impl" {
+    assert `${Sum { a: 1, b: 2 } as Total:?}` == "(1 + 2) as Total";
+    assert `${Tag {} as Label:?}` == "#tag as Label";
+}
+
+test "a resource" {
+    let [rx, _tx] = Stream::<u8>::new();
+    let handle = `${rx:?}`;
+    assert operand(&rx) == handle;
+    let bytes = (move rx) as Bytes;
+    assert `${bytes:?}` == `${handle} as Bytes`;
+}

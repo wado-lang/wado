@@ -12,7 +12,6 @@ use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
-use crate::intrinsic::Intrinsic;
 use crate::lower::wide_int_literal::method_ref;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTypeName, LocalMethodName, TypeHead};
@@ -29,8 +28,8 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::common::{
-    FormatterWriteStr, deref_expr, make_synthetic_free_function, make_synthetic_method,
-    param_local, positional_fields, ref_expr, synth_span, write_str_stmt,
+    FormatterParam, FormatterWriteStr, deref_expr, make_synthetic_free_function,
+    make_synthetic_method, param_local, positional_fields, ref_expr, synth_span, write_str_stmt,
 };
 use crate::ast::{NamePolicy, Visibility};
 use crate::defs::DefId;
@@ -3674,7 +3673,7 @@ fn generate_inspect_impls(
         }
         let ref_type = tt.make_ref(type_id);
         let type_name = tt.name(type_id);
-        generated.push(Rc::new(RefCell::new(generate_opaque_inspect_fn(
+        let inspect = generate_opaque_inspect_fn(
             &tt.fq_base_type_name(type_id),
             type_arg_names,
             &type_name,
@@ -3687,7 +3686,9 @@ fn generate_inspect_impls(
             &mut tt,
             span,
             &write_str,
-        ))));
+        );
+        let as_operand = inspect_as_operand_like(&inspect, &tt);
+        generated.extend([inspect, as_operand].map(|f| Rc::new(RefCell::new(f))));
     }
 
     for (name, rspan, def) in &resource_infos {
@@ -3697,7 +3698,7 @@ fn generate_inspect_impls(
         }
         let resource_type = tt.make_resource(*def);
         let ref_type = tt.make_ref(resource_type);
-        generated.push(Rc::new(RefCell::new(generate_opaque_inspect_fn(
+        let inspect = generate_opaque_inspect_fn(
             receiver,
             &[],
             name,
@@ -3710,7 +3711,9 @@ fn generate_inspect_impls(
             &mut tt,
             *rspan,
             &write_str,
-        ))));
+        );
+        let as_operand = inspect_as_operand_like(&inspect, &tt);
+        generated.extend([inspect, as_operand].map(|f| Rc::new(RefCell::new(f))));
         ctx.record_impl(receiver, &inspect_key);
     }
 
@@ -3718,35 +3721,15 @@ fn generate_inspect_impls(
     module.functions.extend(generated);
 }
 
-/// What `builtin::binds_looser_than_cast(value)` answers in an instance. The
-/// `value` is a place, so dropping it loses no effect.
-fn binds_looser_than_cast(value: TirExpr, tt: &TypeTable) -> TirExpr {
-    let span = value.span;
-    let base = tt
-        .referent(value.type_id)
-        .expect("`binds_looser_than_cast` takes a `&T`");
-    match tt.get(base) {
-        ResolvedType::Function { .. } => bool_lit(true, span),
-        ResolvedType::Flags { .. } => {
-            let bits = common::convert(deref_expr(value, base, span), TypeTable::I32);
-            let set = common::builtin_call(Intrinsic::I32Popcnt, vec![bits], TypeTable::I32);
-            bool_op(TirBinaryOp::Gt, set, common::int_literal(1, span), span)
-        }
-        _ => bool_lit(false, span),
-    }
-}
-
-/// Mint the `fn(..)^Inspect` dispatch stubs the monomorphized program calls,
-/// each in the module whose call names it, and answer
-/// `builtin::binds_looser_than_cast`. A call is renamed first after its
-/// receiver's type: one written in a generic body is spelled through the body's
-/// parameters (`fn(T)->i32`, `fn(I::Item)->i32`), which only an instance's
-/// receiver has answered. The builtin reads an instance's type too, before
-/// lowering erases a newtype to its base.
+/// Mint the `fn(..)^Inspect` methods the monomorphized program calls, each in
+/// the module whose call names it. A call is renamed first after its
+/// receiver's type: one written in a generic body is spelled through the
+/// body's parameters (`fn(T)->i32`, `fn(I::Item)->i32`), which only an
+/// instance's receiver has answered.
 pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     struct CalledStubs<'a> {
         tt: &'a TypeTable,
-        /// `(module, stub name)` per call, and the signature each name stands for.
+        /// Per module and receiver name, the signature the name stands for.
         called: hashmap::IndexMap<(ModuleSource, String), FnSignature>,
     }
     impl TirMutVisitor for CalledStubs<'_> {
@@ -3755,21 +3738,19 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             let TirExprKind::Call { func, args, .. } = &mut expr.kind else {
                 return;
             };
-            if func.is_intrinsic(Intrinsic::BindsLooserThanCast) {
-                *expr = binds_looser_than_cast(args[0].expr.clone(), self.tt);
+            let Some(info) = func
+                .method_info
+                .as_ref()
+                .filter(|info| self.tt.implemented_item(info) == Some(CompilerItem::Inspect))
+            else {
                 return;
-            }
-            let implemented =
-                (func.method_info.as_ref()).and_then(|info| self.tt.implemented_item(info));
-            if implemented != Some(CompilerItem::Inspect) {
-                return;
-            }
-            // `inspect` takes `&self`: the call is the fn type's only where
+            };
+            // Each method takes `&self`: the call is the fn type's only where
             // `self` is one `&` over it, and `&fn` inspects through `&T`'s.
             let receiver_type = self
                 .tt
                 .referent(args[0].expr.type_id)
-                .expect("`inspect` takes `&self`");
+                .expect("each method of `Inspect` takes `&self`");
             let resolved = self.tt.get(receiver_type);
             let ResolvedType::Function {
                 params,
@@ -3784,12 +3765,15 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
                 "a monomorphized call inspects a concrete fn type"
             );
             let receiver = self.tt.fn_receiver_name(resolved);
-            let respelled =
-                (self.tt.compiler_items()).trait_method_on(CompilerItem::Inspect, receiver.clone());
+            let respelled = LocalMethodName::new(
+                receiver.clone(),
+                info.trait_name.clone(),
+                info.method_name.clone(),
+            );
             func.name = respelled.to_mangled_name();
             func.method_info = Some(respelled);
             self.called
-                .entry((func.module_source.clone(), func.name.clone()))
+                .entry((func.module_source.clone(), receiver.to_mangled()))
                 .or_insert(FnSignature {
                     repr_type_id: receiver_type,
                     arity: params.len(),
@@ -3820,24 +3804,25 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
         .collect();
 
     let mut tt = flat.type_table.borrow_mut();
-    let formatter_type = tt.make_compiler_struct(CompilerItem::Formatter);
-    let fmt_type = tt.make_mut_ref(formatter_type);
+    let fmt = FormatterParam::of(&mut tt);
     let mut generated = Vec::new();
-    for ((module_source, name), sig) in called {
-        if defined.contains(&(module_source.clone(), name)) {
-            continue;
-        }
+    for ((module_source, _), sig) in called {
         let ref_type = tt.make_ref(sig.repr_type_id);
-        let mut stub = generate_fn_inspect_fn(
+        let mut inspect = generate_fn_inspect_fn(
             &sig.receiver,
             sig.arity,
             sig.return_type,
             ref_type,
-            fmt_type,
+            fmt.mut_ref,
             &tt,
         );
-        stub.module_source = module_source;
-        generated.push(Rc::new(RefCell::new(stub)));
+        inspect.module_source = module_source;
+        let as_operand = generate_fn_inspect_as_operand_fn(&inspect, ref_type, &fmt, &tt);
+        for method in [inspect, as_operand] {
+            if !defined.contains(&(method.module_source.clone(), method.name.clone())) {
+                generated.push(Rc::new(RefCell::new(method)));
+            }
+        }
     }
     drop(tt);
     flat.functions.extend(generated);
@@ -4004,6 +3989,64 @@ fn generate_fn_inspect_fn(
     func.body = None;
     func.kind = FunctionKind::FnCanonicalDispatch { arity, return_type };
     func
+}
+
+/// `inspect_as_operand` on the `fn(..)` type whose dispatch stub is `inspect`.
+/// A closure's text always takes parentheses: `|x| x as F` casts its body.
+fn generate_fn_inspect_as_operand_fn(
+    inspect: &TirFunction,
+    ref_fn_type: TypeId,
+    fmt: &FormatterParam,
+    tt: &TypeTable,
+) -> TirFunction {
+    let span = synth_span();
+    let dispatch = TirExpr::new(
+        TirExprKind::method_call(
+            local_expr(0, "self", ref_fn_type, span),
+            FunctionRef {
+                module_source: inspect.module_source.clone(),
+                name: inspect.name.clone(),
+                template: None,
+                monomorph_info: None,
+                method_info: inspect.method_info.clone(),
+            },
+            vec![],
+            vec![CallArg::new(fmt.local(span), false)],
+        ),
+        TypeTable::UNIT,
+        span,
+    );
+    let body = common::block(vec![
+        fmt.write_literal("(", span),
+        common::expr_stmt(dispatch),
+        fmt.write_literal(")", span),
+    ]);
+    TirFunction {
+        body: Some(body),
+        kind: FunctionKind::Regular,
+        ..inspect_as_operand_like(inspect, tt)
+    }
+}
+
+/// `inspect`, a derived `Inspect::inspect`, under the name of
+/// `inspect_as_operand`: what the trait's default says of a type that writes no
+/// impl to inherit it.
+fn inspect_as_operand_like(inspect: &TirFunction, tt: &TypeTable) -> TirFunction {
+    let inspect_info = inspect
+        .method_info
+        .as_ref()
+        .expect("a derived `inspect` is a method");
+    let method_info = LocalMethodName {
+        method_name: (tt.compiler_items())
+            .method_name(CompilerItem::InspectAsOperand)
+            .to_string(),
+        ..inspect_info.clone()
+    };
+    TirFunction {
+        name: method_info.to_mangled_name(),
+        method_info: Some(method_info),
+        ..inspect.clone()
+    }
 }
 
 /// Generate `Inspect` for an opaque handle (a resource, Future, Stream), rendered as `Name#0x<hex>`,

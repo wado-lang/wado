@@ -1867,6 +1867,15 @@ impl TypeTable {
             .trait_item_of_decl(self.defs.ast_id(trait_))
     }
 
+    /// Whether `method` is `Inspect::inspect` on a bare `fn(..)` type, which
+    /// dispatches through the closure it is called on.
+    #[must_use]
+    pub fn is_fn_inspect(&self, method: &LocalMethodName) -> bool {
+        method.receiver.is_function()
+            && self.implemented_method(method)
+                == Some(self.compiler_items.trait_method_def(CompilerItem::Inspect))
+    }
+
     /// The resource `ty` itself is a handle to, generic or not.
     #[must_use]
     pub fn resource_def_of(&self, ty: TypeId) -> Option<DefId> {

@@ -92,6 +92,25 @@ test "inspect of a closure" {
     assert `${f:#?}` == "|n: i32| double(n)";
 }
 
+struct Sum { a: i32, b: i32 }
+type Total = Sum;
+
+impl Inspect for Sum {
+    fn inspect(&self, f: &mut Formatter) {
+        f.write_str(`${self.a} + ${self.b}`);
+    }
+
+    fn inspect_as_operand(&self, f: &mut Formatter) {
+        f.write_str(`(${self:?})`);
+    }
+}
+
+test "inspect as an operand" {
+    let sum = Sum { a: 1, b: 2 };
+    assert `${sum:?}` == "1 + 2";
+    assert `${sum as Total:?}` == "(1 + 2) as Total";
+}
+
 test "inspect truncation" {
     let long = "a".repeat(300);
     assert `${long}`.len() == 300;

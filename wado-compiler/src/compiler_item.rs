@@ -716,6 +716,9 @@ pub enum CompilerItem {
     FormatterWriteLiteral,
     /// `Formatter::write_str` — the text a derived `Inspect` body writes.
     FormatterWriteStr,
+    /// `Inspect::inspect_as_operand` — what a derived `Inspect` answers beside
+    /// the method its trait requires.
+    InspectAsOperand,
     /// `core:rt::panic`.
     Panic,
     /// `core:rt::unreachable`.
@@ -1098,6 +1101,7 @@ impl CompilerItem {
         Self::DeserializeVariantEnd,
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
+        Self::InspectAsOperand,
         Self::Panic,
         Self::Unreachable,
         Self::AssertFailed,
@@ -1386,6 +1390,7 @@ impl CompilerItem {
             Self::ReflectTemplateHashes => "reflect_template_hashes",
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
+            Self::InspectAsOperand => "inspect_as_operand",
             Self::Panic => "panic",
             Self::Unreachable => "unreachable",
             Self::AssertFailed => "assert_failed",
@@ -1738,6 +1743,7 @@ impl CompilerItem {
             | Self::ReflectTemplateHashes
             | Self::FormatterWriteLiteral
             | Self::FormatterWriteStr
+            | Self::InspectAsOperand
             | Self::ReflectVariantDiscriminant
             | Self::ReflectVariantMembers
             | Self::ReflectVariantWireTag
@@ -1984,7 +1990,9 @@ impl CompilerItem {
     /// `#[compiler_item("option")]` on a trait.
     pub fn expected_kind(self) -> CompilerItemKind {
         match self {
-            Self::FormatterWriteLiteral | Self::FormatterWriteStr => CompilerItemKind::Method,
+            Self::FormatterWriteLiteral | Self::FormatterWriteStr | Self::InspectAsOperand => {
+                CompilerItemKind::Method
+            }
             Self::Panic
             | Self::Unreachable
             | Self::AssertFailed
@@ -2408,10 +2416,10 @@ pub enum Resolved {
         /// Every synthesis site reads this rather than spelling the trait, so
         /// none of them can spell the wrong one.
         fq: Option<FqTraitName>,
-        /// Primary method name of a **single-method** trait, captured when the
-        /// elaborator registers its annotation; `None` for a multi-method trait
-        /// such as `Serializer`. Lets the synthesiser read the name of a format
-        /// trait's one method rather than hard-coding `"fmt"`. Read via
+        /// Name of the one method the trait requires, captured when the
+        /// elaborator registers its annotation; `None` for a trait that requires
+        /// several, such as `Serializer`, or none. Lets the synthesiser read the
+        /// name of a format trait's method rather than hard-coding `"fmt"`. Read via
         /// [`CompilerItems::trait_method_name`].
         method_name: Option<String>,
         /// That method's declaration, read via
@@ -2833,7 +2841,7 @@ impl CompilerItems {
         self.get(item)?.decl()
     }
 
-    /// The one method of the trait `item`, called on `receiver`.
+    /// The one method the trait `item` requires, called on `receiver`.
     pub fn trait_method_on(&self, item: CompilerItem, receiver: FqTypeName) -> LocalMethodName {
         LocalMethodName::new(
             receiver,
@@ -2842,12 +2850,12 @@ impl CompilerItems {
         )
     }
 
-    /// Resolved method name of a **single-method** trait — `"fmt"` for
+    /// Resolved name of the one method a trait requires — `"fmt"` for
     /// `Display`, `"inspect"` for `Inspect`. Routing the synthesiser's call
     /// construction through here is what removes its last dependency on the
-    /// source-side spelling. Panics for a multi-method trait, whose
-    /// `method_name` was never captured; those need a dedicated method
-    /// [`CompilerItem`].
+    /// source-side spelling. Panics for a trait that requires several or none,
+    /// whose `method_name` was never captured; those, and a method with a
+    /// default, need a dedicated method [`CompilerItem`].
     pub fn trait_method_name(&self, item: CompilerItem) -> &str {
         match self.require(item) {
             Resolved::Trait {
@@ -2856,14 +2864,14 @@ impl CompilerItems {
             } => name.as_str(),
             Resolved::Trait { name, .. } => panic!(
                 "compiler item `{item}` (trait `{name}`) has no captured \
-                 method name; `trait_method_name` is only valid for \
-                 single-method traits"
+                 method name; `trait_method_name` is only valid for a trait \
+                 that requires one method"
             ),
             other => kind_mismatch_ice(item, "Trait", other),
         }
     }
 
-    /// The declaration of a **single-method** trait's method, where
+    /// The declaration of the one method a trait requires, where
     /// [`Self::trait_method_name`] is its name.
     pub fn trait_method_def(&self, item: CompilerItem) -> DefId {
         match self.require(item) {
@@ -2872,7 +2880,7 @@ impl CompilerItems {
                 ..
             } => *def,
             Resolved::Trait { name, .. } => {
-                panic!("compiler item `{item}` (trait `{name}`) records no single method")
+                panic!("compiler item `{item}` (trait `{name}`) records no one required method")
             }
             other => kind_mismatch_ice(item, "Trait", other),
         }
