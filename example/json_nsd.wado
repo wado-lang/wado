@@ -191,6 +191,11 @@ impl Serializer for NsdSerializer {
         return Result::Ok(());
     }
 
+    fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
+        self.buf.push_str(v.as_str_slice());
+        return Result::Ok(());
+    }
+
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         if v {
             self.buf.push_str("true");
@@ -469,6 +474,10 @@ impl Deserializer for NsdDeserializer {
 
     fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError> {
         return self.de.deserialize_bf16();
+    }
+
+    fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
+        return self.de.deserialize_number();
     }
 
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {

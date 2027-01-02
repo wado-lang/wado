@@ -7,6 +7,10 @@ description: Applies to measuring Wado's performance or the size of the Wasm it 
 
 Run the benchmarks and update `benchmark/README.md` (and `wasm-size/README.md`).
 
+The speed of a module is what the repository's benchmark of it measures. Write
+one of your own only where none exists, and name what it measures beside each
+figure.
+
 ## Prerequisites
 
 ```sh

@@ -34,7 +34,8 @@ fn probe(sink: &mut Bag, b: &Bag, out: &mut List<i32>) {
 export fn run() with Stdout {
     let bag = Shared::new(Bag { items: [1, 2, 3] });
     let mut out: List<i32> = [];
-    probe(&mut bag.value, &bag.value, &mut out);
+    let alias = bag;
+    probe(&mut bag.value, &alias.value, &mut out);
     let mut s: String = "";
     for let x of &out {
         s.push_str(`${x} `);

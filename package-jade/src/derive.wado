@@ -275,8 +275,8 @@ impl JsonSchema for bool {
 fn integer(minimum: f64, maximum: f64) -> Schema {
     return Schema::Object(SchemaObject {
         type: JsonTypes::Integer,
-        minimum: Option::Some(Number::from(minimum)),
-        maximum: Option::Some(Number::from(maximum)),
+        minimum: Option::Some(Number::of_f64(minimum)),
+        maximum: Option::Some(Number::of_f64(maximum)),
     });
 }
 
@@ -423,6 +423,12 @@ test "one_to matches exactly the numbers up to max" {
     assert one_to("10") == "([1-9]|10)";
     assert one_to("255") == "([1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-4]|255)";
     assert one_to("3000") == "([1-9][0-9]{0,2}|[1-2][0-9]{3}|3000)";
+}
+
+impl JsonSchema for NumberLiteral {
+    fn json_schema(gen: &mut SchemaGenerator) -> Schema {
+        return of_type(JsonTypes::Number);
+    }
 }
 
 impl JsonSchema for f32 {

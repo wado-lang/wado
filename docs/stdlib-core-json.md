@@ -34,9 +34,9 @@ one document as different values. This module settles each one as follows.
 - A number that rounds to infinity in its type is an `Overflow` (`1e400` as
   `f64`, `3.5e38` as `f32`). One too small for the type reads as a zero of
   its sign. `-0` reads as `-0.0`.
-- A `Value` holds every number as `Float`, as JavaScript does, so an
-  integer past 2^53 loses precision there. Read into an integer type to
-  keep it.
+- A `NumberLiteral` and a `Value` hold every number exactly, and write it
+  back with the digits it was read with. `1E5` becomes `1e5`.
+  `to_bytes_canonical` rounds it to the nearest `f64`.
 - The writer refuses `NaN` and infinity. The serialization chapter of the
   specification says which integers it writes as strings.
 
@@ -134,7 +134,8 @@ Serializes a value to UTF-8 JSON bytes in the JSON Canonicalization Scheme
 form, strings escaped as `JSON.stringify` escapes them. Equal values produce
 byte-identical output regardless of map insertion order, and any JCS
 implementation canonicalizing that output reproduces it byte for byte. An
-f32 keeps its own shortest digits and an integer past 2^53 its string form,
+f32 keeps its own shortest digits and an integer type past 2^53 its string
+form, unlike a `NumberLiteral`, which rounds to the nearest f64,
 so a JCS implementation starting from the same values as doubles writes
 those differently. Use this for signing or content addressing; use
 `to_bytes` for the faster insertion-order form.
@@ -215,6 +216,8 @@ The text written so far.
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
@@ -306,6 +309,8 @@ what it began lowers it.
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
@@ -419,6 +424,8 @@ Skips the next JSON value without allocating.
 
 ##### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
 
+##### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
+
 ##### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 
 ##### `fn deserialize_char(&mut self) -> Result<char, DeserializeError>`
@@ -520,6 +527,11 @@ The text written so far.
 ##### `fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError>`
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
+
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
+
+RFC 8785 §3.2.2.3 writes a number as the f64 nearest it prints, as its
+example writes `333333333.33333329` as `333333333.3333333`.
 
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 

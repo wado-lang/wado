@@ -13,8 +13,12 @@
 //! (`[["accept", "text/html"], ["accept", "text/plain"]]`) or built with
 //! `push`.
 //!
-//! A status of 4xx or 5xx is a response, not an error. The client follows no
-//! redirect and retries nothing.
+//! A status of 4xx or 5xx is a response, not an error. The client retries
+//! nothing.
+//!
+//! A redirect is a response too: `redirect` answers where it leads, and
+//! `request_to` asks there. A client made with `max_redirects` follows those of
+//! a GET or HEAD within its origin itself.
 //!
 //! See `docs/wep-2026-11-24-core-http-client.md` for the design.
 
@@ -71,14 +75,18 @@ pub struct ClientInit {
     pub connect_timeout: Option<Duration> = null,
     pub first_byte_timeout: Option<Duration> = null,
     pub between_bytes_timeout: Option<Duration> = null,
+    /// How many redirects in a row a GET or HEAD follows. One past them, or to
+    /// another origin, is handed over as the response.
+    pub max_redirects: i32 = 0,
 }
 
-/// One request, relative to the client's base URL.
+/// What a request carries besides where it goes.
 pub struct RequestInit {
     pub method: Method = Method::Get,
     /// Appended after the client's headers; a name in both keeps both values.
     pub headers: List<[String, String]> = [],
-    /// Percent-encoded by the client. The path itself carries no query.
+    /// Percent-encoded by the client, after any query the URL of `request_to`
+    /// has.
     pub query: List<[String, String]> = [],
     pub body: Option<ByteSlice> = null,
     pub trailers: List<[String, String]> = [],
@@ -140,55 +148,84 @@ impl From<DeserializeError> for HttpError;
 pub struct HttpClient {
     scheme: Scheme,
     authority: String,
+    /// The scheme and the authority as a URL writes them.
+    origin: String,
     /// The base URL's path without its trailing `/`, so `/` is empty.
     base_path: String,
     headers: List<[String, String]>,
     connect_timeout: Option<Duration>,
     first_byte_timeout: Option<Duration>,
     between_bytes_timeout: Option<Duration>,
+    max_redirects: i32,
 }
 
 impl HttpClient {
     /// A client for `base_url`, an `http` or `https` URL with no user info,
     /// query or fragment.
-    pub fn new<S: AsStrSlice>(base_url: S, init: ClientInit = {}) -> Result<HttpClient, HttpError> {
+    pub fn new<S: AsStrSlice>(base_url: S, init: ClientInit = {}) -> Result<HttpClient, HttpError>
+        contract init.max_redirects >= 0
+    {
         let url = match Url::from_str(base_url) {
             Ok(url) => url,
             Err(e) => {
                 return Err(HttpError::InvalidUrl(`${e}`));
             },
         };
-        let scheme = match url.scheme {
-            "http" => Scheme::Http,
-            "https" => Scheme::Https,
-            _ => {
-                return Err(HttpError::InvalidUrl(`scheme must be http or https, not ${url.scheme}`));
-            },
-        };
-        if !url.username.is_empty() || !url.password.is_empty() {
-            return Err(HttpError::InvalidUrl("a base URL carries no user info"));
-        }
+        let scheme = request_scheme(&url)?;
         if url.query matches { Some(_) } || url.fragment matches { Some(_) } {
             return Err(HttpError::InvalidUrl("a base URL carries no query or fragment"));
         }
         return Ok(HttpClient {
             scheme,
             authority: url.authority(),
+            origin: url.origin(),
             base_path: url.path.trim_suffix("/").to_string(),
             headers: init.headers,
             connect_timeout: init.connect_timeout,
             first_byte_timeout: init.first_byte_timeout,
             between_bytes_timeout: init.between_bytes_timeout,
+            max_redirects: init.max_redirects,
         });
     }
 
     /// Send a request for `path`, which starts with `/` and holds no `?` or
     /// `#`, and answer once the response headers arrive.
     pub fn request<P: AsStrSlice>(&self, path: P, init: RequestInit = {}) -> Result<HttpResponse, HttpError> with Client {
-        let body = init.body;
-        let has_body = body matches { Some(_) };
-        let mut pending = self.start(path, &init, has_body)?;
-        if let Some(bytes) = body {
+        return self.send(self.target(path, &init.query)?, &init);
+    }
+
+    /// `request` for `url` as it is, such as a server's own link or redirect.
+    /// The base path is left out of it. The client's headers are its origin's
+    /// alone, so a URL of another origin is an `HttpError::InvalidUrl`.
+    pub fn request_to(&self, url: &Url, init: RequestInit = {}) -> Result<HttpResponse, HttpError> with Client {
+        return self.send(self.target_of(&url, &init.query)?, &init);
+    }
+
+    /// Send a request for `target`, and follow where it leads as far as the
+    /// client may.
+    fn send(&self, target: String, init: &RequestInit) -> Result<HttpResponse, HttpError> with Client {
+        let mut response = self.send_once(target, &init)?;
+        // "Automatic redirection needs to be done with care for methods not
+        // known to be safe" (RFC 9110 § 15.4).
+        if !init.method matches { _::Get | _::Head } {
+            return Ok(move response);
+        }
+        for let _ of 0..<self.max_redirects {
+            let Some(url) = response.redirect() else {
+                break;
+            };
+            let Ok(target) = self.target_of(&url, &[]) else {
+                break;
+            };
+            response = self.send_once(target, &init)?;
+        }
+        return Ok(move response);
+    }
+
+    fn send_once(&self, target: String, init: &RequestInit) -> Result<HttpResponse, HttpError> with Client {
+        let has_body = init.body matches { Some(_) };
+        let mut pending = self.start(target, &init, has_body)?;
+        if let Some(bytes) = init.body {
             pending.write_body(bytes);
         }
         return (move pending).finish(init.trailers);
@@ -196,7 +233,8 @@ impl HttpClient {
 
     /// `request` with a body `write` streams, called once the send has
     /// started. The trailers it returns follow the body, after those of
-    /// `init`, whose `body` must be `null`.
+    /// `init`, whose `body` must be `null`. It follows no redirect, since a
+    /// streamed body cannot be sent twice.
     pub fn request_streaming<P: AsStrSlice, effect E>(
         &self,
         path: P,
@@ -205,7 +243,7 @@ impl HttpClient {
     ) -> Result<HttpResponse, HttpError> with (Client, E)
         contract init.body matches { null }, "a streamed request takes its body from `write`"
     {
-        let mut pending = self.start(path, &init, true)?;
+        let mut pending = self.start(self.target(path, &init.query)?, &init, true)?;
         let mut trailers = init.trailers;
         match &pending.body_tx {
             Some(tx) => {
@@ -218,13 +256,7 @@ impl HttpClient {
         return (move pending).finish(trailers);
     }
 
-    fn start<P: AsStrSlice>(
-        &self,
-        path: P,
-        init: &RequestInit,
-        has_body: bool,
-    ) -> Result<PendingRequest, HttpError> with Client {
-        let target = self.target(path, &init.query)?;
+    fn start(&self, target: String, init: &RequestInit, has_body: bool) -> Result<PendingRequest, HttpError> with Client {
         let mut fields = self.headers;
         for let field of &init.headers {
             fields.push(field);
@@ -253,6 +285,7 @@ impl HttpClient {
         // is written between `send` and `wait`.
         let call = Client::send(move req);
         return Ok(PendingRequest {
+            url: `${self.origin}${target}`,
             call: move call,
             body_tx: move body_tx,
             trailers_tx: move trailers_tx,
@@ -281,13 +314,17 @@ impl HttpClient {
         }
         let mut target = self.base_path;
         target.push_str(path);
-        for let mut i = 0; i < query.len(); i += 1 {
-            let [name, value] = query[i];
-            target.push_str(if i == 0 { "?" } else { "&" });
-            target.push_str(percent_encode(name));
-            target.push_str("=");
-            target.push_str(percent_encode(value));
+        push_query(&mut target, '?', &query);
+        return Ok(target);
+    }
+
+    fn target_of(&self, url: &Url, query: &List<[String, String]>) -> Result<String, HttpError> {
+        if url.origin() != self.origin {
+            return Err(HttpError::InvalidUrl(`of ${url.origin()}, not of the client's origin, ${self.origin}`));
         }
+        request_scheme(&url)?;
+        let mut target = url.path_with_query();
+        push_query(&mut target, if url.query matches { Some(_) } { '&' } else { '?' }, &query);
         return Ok(target);
     }
 
@@ -311,6 +348,32 @@ impl HttpClient {
     }
 }
 
+/// The scheme to ask for `url` by, or why it cannot be asked for.
+fn request_scheme(url: &Url) -> Result<Scheme, HttpError> {
+    // "a recipient SHOULD parse for userinfo and treat its presence as an error"
+    // (RFC 9110 § 4.2.4).
+    if !url.username.is_empty() || !url.password.is_empty() {
+        return Err(HttpError::InvalidUrl("a URL to ask for carries no user info"));
+    }
+    return match url.scheme {
+        "http" => Ok(Scheme::Http),
+        "https" => Ok(Scheme::Https),
+        _ => Err(HttpError::InvalidUrl(`scheme must be http or https, not ${url.scheme}`)),
+    };
+}
+
+/// Append `query`, percent-encoded, after `separator`.
+fn push_query(target: &mut String, separator: char, query: &List<[String, String]>) {
+    let mut before = separator;
+    for let [name, value] of &query {
+        target.push(before);
+        target.push_str(percent_encode(name));
+        target.push('=');
+        target.push_str(percent_encode(value));
+        before = '&';
+    }
+}
+
 fn to_fields(list: &List<[String, String]>) -> Result<Fields, HttpError> with Client {
     let mut entries: List<[FieldName, FieldValue]> = List::with_capacity(list.len());
     for let [name, value] of &list {
@@ -321,6 +384,7 @@ fn to_fields(list: &List<[String, String]>) -> Result<Fields, HttpError> with Cl
 
 /// A request whose send has started, while its body is still being written.
 affine struct PendingRequest {
+    url: String,
     call: AsyncCall<Result<Response, ErrorCode>>,
     body_tx: Option<StreamWritable<u8>>,
     trailers_tx: FutureWritable<Result<Option<Trailers>, ErrorCode>>,
@@ -337,7 +401,7 @@ impl PendingRequest {
     }
 
     fn finish(self, trailers: List<[String, String]>) -> Result<HttpResponse, HttpError> with Client {
-        let PendingRequest { call, body_tx, trailers_tx, sent } = move self;
+        let PendingRequest { url, call, body_tx, trailers_tx, sent } = move self;
         if let Some(tx) = move body_tx {
             (move tx).drop();
         }
@@ -364,7 +428,7 @@ impl PendingRequest {
         };
         // The host resolves `sent` only once the connection is done with, which
         // takes the response body drained, so it is read after the body.
-        return Ok(HttpResponse::received(move response, move sent));
+        return Ok(HttpResponse::received(url, move response, move sent));
     }
 }
 
@@ -458,6 +522,8 @@ fn text_view(bytes: &ByteSlice) -> Result<StrSlice, Utf8Error> {
 /// trailers.
 pub affine struct HttpResponse {
     pub status: u16,
+    /// What was asked for.
+    url: String,
     headers: HttpFields,
     /// Whether a read of the body has begun.
     read: bool,
@@ -470,9 +536,10 @@ pub affine struct HttpResponse {
 }
 
 impl HttpResponse {
-    fn received(response: Response, sent: Future<Result<(), ErrorCode>>) -> HttpResponse with Client {
+    fn received(url: String, response: Response, sent: Future<Result<(), ErrorCode>>) -> HttpResponse with Client {
         return HttpResponse {
             status: response.get_status_code() as u16,
+            url,
             headers: HttpFields::of(&(response.get_headers() as Fields)),
             read: false,
             unread: Option::Some(move response),
@@ -485,6 +552,26 @@ impl HttpResponse {
     /// Whether the status is 2xx.
     pub fn ok(&self) -> bool {
         return 200 <= self.status < 300;
+    }
+
+    /// Where a 301, 302, 303, 307 or 308 leads, on this origin or another.
+    /// `None` for another status, and where no single `Location` says it.
+    pub fn redirect(&self) -> Option<Url> {
+        if !self.status matches { 301 | 302 | 303 | 307 | 308 } {
+            return null;
+        }
+        let Ok(locations) = self.headers.headers_all("location") else {
+            return null;
+        };
+        if locations.len() != 1 {
+            return null;
+        }
+        // "When it has the form of a relative reference, the final value is
+        // computed by resolving it against the target URI" (RFC 9110 § 10.2.2).
+        return match Url::from_str(self.url).unwrap().resolve(locations[0]) {
+            Ok(url) && request_scheme(&url).is_ok() => Some(url),
+            _ => null,
+        };
     }
 
     pub fn headers(&self) -> &HttpFields {

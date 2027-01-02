@@ -135,6 +135,8 @@ consumes its later occurrences.
 
 ##### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
 
+##### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
+
 ##### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 
 ##### `fn deserialize_char(&mut self) -> Result<char, DeserializeError>`

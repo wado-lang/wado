@@ -421,11 +421,17 @@ A `Shared<T>` and a `global` can be reached from anywhere, so the whole program
 is analysed. A write that certainly reaches what is lent is an error, and one
 that may do so warns.
 
+Lending a place by `&mut` counts as a write to it there and then, whether or not
+the borrower writes. So `&mut` means the same here as on a variable, and whether
+a program is refused, or traps, does not hang on what the borrower's body does.
+
 What happens where only a warning stands is unspecified. A read through the lend
 sees the value from before or after the write, a write through it may be lost or
-may win, and a projection may trap as it finishes. No value is ever malformed. A
-build that [checks contracts](./spec-assertions.md#contract-checks) traps at the
-write instead.
+may win, and a projection may trap as it finishes. A read by another route of
+what is lent by `&mut` sees the value from before or after a write through the
+lend. No value is ever malformed. A build that
+[checks contracts](./spec-assertions.md#contract-checks) traps at the write
+instead.
 
 A suspension point counts as a call that may write any cell and any `global`,
 since another task may run there. A variable lent across one is safe.
@@ -490,11 +496,19 @@ examples there quote fixtures that compile.
   reference to a reference, reborrowing, and the affinity of `&mut`.
 - [x] The specification says that `&`, `&mut` and `move` never copy, and the
   compiler holds to it at every optimization level.
-- [ ] A write that certainly reaches what is lent of a cell or a `global` is an
+- [x] A write that certainly reaches what is lent of a cell or a `global` is an
   error, one a called function makes included.
 - [ ] A build that checks contracts traps at a write to a cell or a `global`
   that is lent.
-- [ ] A write that may reach what is lent of a cell or a `global` warns.
+- [ ] A write that may reach what is lent of a cell or a `global` warns. So does
+  one that is certain but that the error does not see:
+  - into a cell that a `mut` variable or `&mut self` holds, where the lend lasts
+    past one call, and into a cell inside a cell;
+  - by a closure in a `mut` variable, or one a callee is given;
+  - by a method that an operator, a template or a trait bound calls, by a
+    trait's default body, and by a parameter's default;
+  - of a whole place on one path and of a part of it on another;
+  - through a name lent by `&mut`, while an inner `&` lends the same place.
 
 ## Known gaps
 

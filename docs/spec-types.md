@@ -82,7 +82,7 @@ assert f16::try_from(wide).unwrap() == one;   // 1.0 survives the round trip
 - `TryFrom<f32>` and `TryFrom<f64>` answer `Ok` only where the value survives the
   round trip, a NaN included. Otherwise they answer `Err(ConvertError)`.
 - `from_str` rounds the decimal text once, as a literal is rounded. Text that
-  rounds past the largest finite value parses to an infinity.
+  rounds past the largest finite value is an `Err`.
   `from_str_lenient` takes the spellings `LenientFromStr` accepts.
 - No conversion trait links `f16` and `bf16`, because each keeps something the
   other drops: `f16` has the shorter exponent range, `bf16` the shorter

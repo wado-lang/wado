@@ -35,18 +35,18 @@ opt-level = 2
 anyhow = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wado-host = { path = "../wado-host", default-features = false, features = ["cranelift"] }
-wasi-webgpu-wasmtime = "0.8.0"
+wasi-webgpu-wasmtime = "0.8.1"
 # Unused here: it holds wasmtime's `wat` to the wasm-tools generation wasmtime
 # depends on, as the repository's workspace does, so a newer one cannot bring a
 # parallel wast/wasm-encoder tree. Re-pin it with wasmtime.
 wat = "~1.264"
-wgpu-types = "30"
+wgpu-types = "31"
 
 [dev-dependencies]
 tempfile = "3"
 
 [dependencies.wgpu-core]
-version = "30"
+version = "31"
 features = ["wgsl", "vulkan"]
 
 [dependencies.wasmtime]
@@ -71,11 +71,13 @@ features = [
 version = "52.0.1"
 features = ["p3"]
 
-# No release accepts wasmtime 52 yet, lets an embedder build the `Owned`
-# adapter `request-adapter` returns, settles on-submitted-work-done and
-# map-async once the device is lost, nor writes a buffer from the guest's
-# memory without first copying it into a `Vec`: wasi-gfx/wasi-gfx-runtime main
-# with all four. Drop this once a release has them.
+# wasi-gfx/wasi-gfx-runtime main and two fixes on top. Drop this once a
+# release has both:
+# - on-submitted-work-done and map-async settle once the device is lost
+#   (wasi-gfx/wasi-gfx-runtime#214, which a wgpu with gfx-rs/wgpu#11169 is
+#   expected to fix too).
+# - write-buffer-with-copy reads the guest's memory without first copying it
+#   into a `Vec` (wasi-gfx/wasi-gfx-runtime#215).
 [patch.crates-io]
-wasi-webgpu-wasmtime = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "b9868544b3796cb6e7e2835e0673551f61716af4" }
-wasi-gfx-runtime-shared = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "b9868544b3796cb6e7e2835e0673551f61716af4" }
+wasi-webgpu-wasmtime = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "4569002c965f1a7226058809add48693093d7989" }
+wasi-gfx-runtime-shared = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "4569002c965f1a7226058809add48693093d7989" }

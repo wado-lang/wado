@@ -199,6 +199,10 @@ call. So are those of a map, a struct and a variant.
 
 #### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
 
+#### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
+
+Writes the number exactly, or is an error, unless the format says it rounds.
+
 #### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
 #### `fn serialize_char(&mut self, v: char) -> Result<(), SerializeError>`
@@ -385,6 +389,13 @@ visitor that only cares about JSON-style numbers keeps working.
 
 #### `fn visit_u128(&mut self, v: u128) -> Result<Self::Value, DeserializeError>`
 
+#### `fn visit_number(&mut self, v: NumberLiteral) -> Result<Self::Value, DeserializeError>`
+
+A number whose exact value the input spells: every JSON number, and a CBOR
+one that no other visit holds. By default, one spelled with no point and no
+exponent goes to the integer visit that holds it, and any other is rounded
+once for `visit_f64`.
+
 #### `fn visit_string<S: AsStrSlice>(&mut self, v: S) -> Result<Self::Value, DeserializeError>`
 
 #### `fn visit_bytes(&mut self, _v: ByteList) -> Result<Self::Value, DeserializeError>`
@@ -443,6 +454,10 @@ Rounds what the input spells once, to nearest, into a half. Reading an
 #### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
 
 `deserialize_f16`, into a bf16.
+
+#### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
+
+Reads a number exactly, whatever its size and precision.
 
 #### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 
@@ -680,6 +695,8 @@ Whether a NaN or an infinity is refused, for a format that writes none.
 
 ##### `fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>`
 
+##### `fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError>`
+
 ##### `fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError>`
 
 ##### `fn serialize_char(&mut self, v: char) -> Result<(), SerializeError>`
@@ -730,6 +747,8 @@ Where the key starts in the input, or -1 where it has no position.
 ##### `fn deserialize_f16(&mut self) -> Result<f16, DeserializeError>`
 
 ##### `fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError>`
+
+##### `fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError>`
 
 ##### `fn deserialize_bool(&mut self) -> Result<bool, DeserializeError>`
 

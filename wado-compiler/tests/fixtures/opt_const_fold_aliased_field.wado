@@ -34,9 +34,11 @@ fn via_call(a: &mut Node, b: &mut Node) -> i32 {
 
 export fn run() with Stdout {
     let n = Shared::new(Node { value: 0 });
-    assert direct(&mut n.value, &mut n.value) == 20;
+    let n_alias = n;
+    assert direct(&mut n.value, &mut n_alias.value) == 20;
     let m = Shared::new(Node { value: 0 });
-    assert via_call(&mut m.value, &mut m.value) == 20;
+    let m_alias = m;
+    assert via_call(&mut m.value, &mut m_alias.value) == 20;
     println("ok");
 }
 

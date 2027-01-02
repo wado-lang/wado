@@ -1,0 +1,242 @@
+// What a cell or a `global` holds is reached from anywhere, and a write that
+// certainly reaches it while it is lent is an error: one the body makes, and one
+// a function it calls makes on every path.
+
+struct Point { x: i32, y: i32 }
+struct Holder { cell: Shared<Point>, name: String }
+
+global mut ORIGIN: Point = Point { x: 1, y: 2 };
+global mut ITEMS: List<i32> = [1, 2];
+
+fn two(p: &mut Point, q: &Point) { p.x += q.x; }
+
+fn add(p: &Point, c: Shared<Point>) -> i32 {
+    c.value.x += 100;
+    return p.x;
+}
+
+fn reset(p: &mut Point) { p.x = 0; }
+
+fn reset_cell(c: Shared<Point>) { reset(&mut c.value); }
+
+fn read_and_reset(p: &Point, c: Shared<Point>) -> i32 {
+    reset_cell(c);
+    return p.x;
+}
+
+fn bump() { ORIGIN.x += 1; }
+
+fn read_and_bump(p: &Point) -> i32 {
+    bump();
+    return p.x;
+}
+
+fn grow() { ITEMS.push(3); }
+
+impl Holder {
+    fn clear(&self) { self.cell.value = Point { x: 0, y: 0 }; }
+}
+
+test "what is lent is written elsewhere" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    two(&mut c.value, &c.value);
+    add(&c.value, c);
+    read_and_reset(&c.value, c);
+    read_and_bump(&ORIGIN);
+    for let x of &ITEMS { if x > 0 { grow(); } }
+    let found = Shared::new(Option::Some(1));
+    if let Some(x) = &mut found.value { found.value = null; x = 2; }
+    let h = Holder { cell: c, name: "a" };
+    match &h.cell.value { p => { h.clear(); assert p.x == 1; } }
+    // A lend by `&mut` counts as a write, whatever its callee does.
+    look_beside(&c.value, c);
+    if let Point { x, .. } = &ORIGIN { assert look(&mut ORIGIN) == x; }
+    // A projection is lent the whole of its receiver.
+    read_and_reset(&c.value.itself(), c);
+    // So is a handler, once every one of its `with` is evaluated.
+    install(&COUNT);
+    install_then(&COUNT);
+    // A projection is lent the whole collection, so no two elements are apart.
+    let list = Shared::new([1, 2] as List<i32>);
+    swap(&mut list.value[0], &mut list.value[1]);
+    swap(&mut ITEMS[0], &mut ITEMS[0]);
+    // A path that panics is none that returns.
+    read_checked(&ORIGIN, 1);
+    // A closure is a function too.
+    let shift = |by: Shared<Point>| { ORIGIN.x += by.value.x; c.value.x = 0; by.value.y = 0; };
+    if let Point { x, .. } = &ORIGIN { shift(c); assert x == 1; }
+    let d = Shared::new(Point { x: 1, y: 2 });
+    match &c.value { p => { shift(d); assert p.x == 1; } }
+    match &d.value { p => { shift(d); assert p.y == 1; } }
+    // Every path that returns writes, each in a branch of its own.
+    either(&ORIGIN, true);
+    retry(&ORIGIN);
+}
+
+fn either(p: &Point, up: bool) -> i32 {
+    if up { ORIGIN.x += 1; } else { ORIGIN.x -= 1; }
+    return match up { true => p.x, false => p.y };
+}
+
+fn retry(p: &Point) -> i32 {
+    let mut n = 0;
+    loop {
+        ORIGIN.x = n;
+        if n > 2 { break; }
+        n += 1;
+    }
+    return p.x;
+}
+
+fn swap(a: &mut i32, b: &mut i32) { [a, b] = [b, a]; }
+
+fn read_checked(p: &Point, n: i32) -> i32 {
+    if n < 0 { panic("negative"); }
+    ORIGIN.x = n;
+    return p.x;
+}
+
+interface Ping { fn ping() -> i32; }
+
+struct Count { n: i32 }
+
+impl Ping for Count { fn ping(&mut self) -> i32 { resume self.n } }
+
+global mut COUNT: Count = Count { n: 1 };
+
+fn install(c: &Count) -> i32 {
+    with Ping => &mut COUNT do { return Ping::ping() + c.n; }
+}
+
+fn install_then(c: &Count) -> i32 {
+    with Ping => &Count { n: 0 } do { COUNT.n = Ping::ping(); }
+    return c.n;
+}
+
+impl Point {
+    fn itself(&self) -> &Point { yield &self; }
+}
+
+fn look(p: &mut Point) -> i32 { return p.x; }
+
+fn look_beside(p: &Point, c: Shared<Point>) -> bool { return look(&mut c.value) == p.x; }
+
+// Functions that call one another each write what the others certainly do,
+// whichever a caller reaches first.
+fn odd(n: i32) { ORIGIN.x = n; if n > 0 { even(n - 1); } }
+fn even(n: i32) { odd(n); }
+fn after_odd(p: &Point) -> i32 { odd(0); return p.x; }
+fn after_even(p: &Point) -> i32 { even(0); return p.x; }
+
+test "the callee reached first changes nothing" {
+    after_odd(&ORIGIN);
+    after_even(&ORIGIN);
+}
+
+// What no path reaches is judged as written.
+fn unfinished(mut xs: List<i32>) {
+    if xs.is_empty() { return; for let x of &xs { xs.push(x); } }
+    panic("todo");
+    swap(&mut ORIGIN.x, &mut ORIGIN.x);
+}
+
+// Another cell may replace one in a `mut` variable, but not within one call.
+impl Holder {
+    fn twice(&mut self) { two(&mut self.cell.value, &self.cell.value); }
+}
+
+test "a cell in a mutable variable" {
+    let mut c = Shared::new(Point { x: 1, y: 2 });
+    add(&c.value, c);
+}
+
+// A loop over an iterator in a place advances it there.
+struct Upto { n: i32 }
+
+impl Iterator for Upto {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 3 { return null; }
+        self.n += 1;
+        return Option::Some(self.n);
+    }
+}
+
+global mut UPTO: Upto = Upto { n: 0 };
+
+fn drain(it: &Upto) -> i32 {
+    for let _n of UPTO {}
+    return it.n;
+}
+
+test "an iterator walked in place" {
+    drain(&UPTO);
+    if let Upto { n } = &mut UPTO { for let _n of UPTO {} n += 10; }
+}
+
+// A path that calls the function again returns only where another does.
+fn last(n: i32) {
+    if n > 0 { last(n - 1); return; }
+    ORIGIN.x = 9;
+}
+fn after_last(p: &Point) -> i32 { last(3); return p.x; }
+
+test "a write where the recursion ends" {
+    after_last(&ORIGIN);
+    // `vouched` marks the call, and names no other place.
+    swap(&mut vouched ITEMS[0], &mut vouched ITEMS[1]);
+}
+
+// A trait declares the defaults of its methods, and a tag is called too.
+trait Put { fn put(&self, n: &mut i32, c: Shared<i32>, v: i32 = 3); }
+impl Put for Count {
+    fn put(&self, n: &mut i32, c: Shared<i32>, v: i32) { c.value = v; n += 1; }
+}
+fn tag<T>(_t: T) -> i32 { ORIGIN.x = 5; return 1; }
+fn tagged(p: &Point) -> i32 { return tag`x${1}` + p.x; }
+
+test "a default of a trait and a tag" {
+    let mut c = Shared::new(1);
+    Count { n: 0 }.put(&mut c.value, c);
+    tagged(&ORIGIN);
+}
+
+__DATA__
+{
+  "compile_error": ":42:24: analysis error: `&mut c.value` and `&c.value` are of one place, and this call holds both at once",
+  "compile_error_codes": ["LENT_PLACE_USE"],
+  "test": {},
+  "compile_errors_contains": [
+    ":43:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":44:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":45:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":46:38: analysis error: this call writes what `&ITEMS` lends, until the loop ends",
+    ":48:41: analysis error: `found.value` is written while `&mut found.value` is lent, until the arm ends",
+    ":50:34: analysis error: this call writes what `&h.cell.value` lends, until the arm ends",
+    ":52:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":53:57: analysis error: `ORIGIN` is written while `&ORIGIN` is lent, until the arm ends",
+    ":55:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":57:5: analysis error: this call is lent `&COUNT`, and writes there by another route",
+    ":58:5: analysis error: this call is lent `&COUNT`, and writes there by another route",
+    ":61:35: analysis error: `&mut list.value[0]` and `&mut list.value[1]` are of one place, and this call holds both at once",
+    ":62:30: analysis error: `&mut ITEMS[0]` and `&mut ITEMS[0]` are of one place, and this call holds both at once",
+    ":64:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":67:40: analysis error: this call writes what `&ORIGIN` lends, until the arm ends",
+    ":69:29: analysis error: this call writes what `&c.value` lends, until the arm ends",
+    ":70:29: analysis error: this call writes what `&d.value` lends, until the arm ends",
+    ":72:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":73:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":132:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":133:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":138:51: analysis error: `xs` is written while `&xs` is lent, until the loop ends",
+    ":140:30: analysis error: `&mut ORIGIN.x` and `&mut ORIGIN.x` are of one place, and this call holds both at once",
+    ":145:54: analysis error: `&mut self.cell.value` and `&self.cell.value` are of one place, and this call holds both at once",
+    ":150:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":173:5: analysis error: this call is lent `&UPTO`, and writes there by another route",
+    ":174:51: analysis error: `UPTO` is written while `&mut UPTO` is lent, until the arm ends",
+    ":185:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":187:38: analysis error: `&mut vouched ITEMS[0]` and `&mut vouched ITEMS[1]` are of one place, and this call holds both at once",
+    ":200:5: analysis error: this call is lent `&mut c.value`, and writes there by another route",
+    ":201:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route"
+  ]
+}

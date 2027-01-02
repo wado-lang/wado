@@ -844,13 +844,15 @@ Rationale: [WEP: Conversion Traits](./wep-2026-03-16-conversion-traits.md).
 
 ## String Parsing Traits
 
-Two prelude traits parse a value from text, both taking any `AsStrSlice` and returning `Result`. `FromStr` is strict; `LenientFromStr` is forgiving of human input. `char`, `bool`, the integer types (`i128`/`u128` included), and the float types implement both; `String` implements only the lenient one, since taking a string as itself cannot fail.
+Two prelude traits parse a value from text, both taking any `AsStrSlice` and returning `Result`. `FromStr` is strict; `LenientFromStr` is forgiving of human input. `char`, `bool`, the integer types (`i128`/`u128` included), the float types and `NumberLiteral` implement both; `String` implements only the lenient one, since taking a string as itself cannot fail.
 
 <!-- {"fixture":"spec_traits_parse.wado"} -->
 
 ```wado
 assert i32::from_str("42").unwrap() == 42;
 assert i32::from_str("0x2A").is_err();                  // strict rejects the prefix
+assert u8::from_str("256").is_err();                    // past the range
+assert f32::from_str("1e39").is_err();                  // past the range, never an infinity
 
 assert i32::from_str_lenient("0x2A").unwrap() == 42;    // radix prefixes 0x/0o/0b
 assert i32::from_str_lenient("1_000").unwrap() == 1000; // `_` digit separators
@@ -888,6 +890,13 @@ report its reason. The two are independent capabilities: a type implements
 either, both, or neither, and neither implies the other. A newtype inherits both
 from its base, so `type Port = u16` parses like `u16`.
 
+### Range
+
+A number the type cannot hold is `Err` under both traits. A float type rounds the
+text once, to nearest with ties to even, and text that rounds past the largest
+finite value is out of range. Only `inf` and `infinity` read as an infinity.
+Text too small for the type rounds to a zero of its sign, which is `Ok`.
+
 ### Leniency
 
 `FromStr` is strict because machine-facing input depends on it: a JSON number
@@ -910,6 +919,7 @@ The built-in impls accept:
 | `i8` … `i128`               | decimal, or `0x` / `0o` / `0b` in either case; an optional leading `+` or `-`            |
 | `u8` … `u128`               | as the signed types, but a leading `-` is `Err`                                          |
 | `f16`, `bf16`, `f32`, `f64` | decimal with an optional exponent; `nan`, `inf`, `infinity`, with a sign and in any case |
+| `NumberLiteral`             | as a float type, but no `nan`, `inf` or `infinity`                                       |
 | `bool`                      | `true` / `false` in any case, `1` / `0`                                                  |
 
 An integer or float ignores `_` anywhere in its digits (`1_000`, `0xFF_FF`), as

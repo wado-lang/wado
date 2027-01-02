@@ -24,7 +24,8 @@ fn run_loop(a: &mut Node, b: &mut Node) -> i32 {
 
 export fn run() with Stdout {
     let n = Shared::new(Node { value: 0 });
-    let result = run_loop(&mut n.value, &mut n.value);  // a and b alias the same node
+    let alias = n;
+    let result = run_loop(&mut n.value, &mut alias.value);  // a and b alias the same node
     // value: 0->1->2->3->4->5; sum = 1+2+3+4+5 = 15
     println(`${result}`);
 }

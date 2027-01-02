@@ -13,7 +13,7 @@ export fn run() with Stdout {
     // Heterogeneous elements: each leaf converts at its own static type.
     let mixed: Value = [1, "x", true, 2.5];
     assert mixed matches { List(items) && items.len() == 4 };
-    assert mixed matches { List(items) && items[0] matches { Int(1) } };
+    assert mixed matches { List(items) && items[0] == Value::Number(1) };
     assert mixed matches { List(items) && items[1] matches { String(s) && s == "x" } };
 
     let obj: Value = { name: "Alice", age: 30 };

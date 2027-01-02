@@ -87,7 +87,7 @@ still a definition, under `#/$defs/`.
 | `i8`…`i32`, `u8`…`u32`                     | `integer`, bounded by the type's range                                                        |
 | `i64`, `u64`                               | `integer` in the type's range and within ±(2^53 − 1), or a decimal string in the type's range |
 | `i128`, `u128`                             | a decimal string in the type's range                                                          |
-| the float types                            | `number`                                                                                      |
+| the float types, `NumberLiteral`           | `number`                                                                                      |
 | `char`                                     | `string` of one code point                                                                    |
 | `String`                                   | `string`                                                                                      |
 | `ByteList`, `ByteArray`, `ByteSlice`       | `string` with `contentEncoding: "base64url"`, unpadded                                        |

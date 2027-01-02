@@ -43,6 +43,7 @@ test "every keyword reads and writes back" {
 
 test "a count may be written with a zero fraction" {
     assert reread(`{"maxLength": 2.0}`) == `{"maxLength":2}`;
+    assert reread(`{"maxLength": 1e400}`) == `{"maxLength":2147483647}`;
 }
 
 test "an empty enum is kept, as it admits nothing" {

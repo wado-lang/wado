@@ -2,7 +2,7 @@
 //! it, and without `mut` no path assigns it twice.
 
 use super::flow::{Check, Fact};
-use crate::ast::{AstId, IdentExpr, LetStmt};
+use crate::ast::{AstId, ClosureExpr, IdentExpr, LetStmt};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::token::Span;
@@ -121,7 +121,7 @@ impl<'r> Initialization<'r> {
     }
 }
 
-impl Check for Initialization<'_> {
+impl Check<'_> for Initialization<'_> {
     type Fact = Assigned;
 
     fn declare(&mut self, let_stmt: &LetStmt, at: &mut Assigned) {
@@ -165,12 +165,12 @@ impl Check for Initialization<'_> {
         at.assigned.insert(id);
     }
 
-    fn enter_closure(&mut self, at: &Assigned) -> bool {
+    fn enter_closure(&mut self, _closure: &ClosureExpr, at: &Assigned) -> bool {
         self.closures.push(at.clone());
         true
     }
 
-    fn leave_closure(&mut self) {
+    fn leave_closure(&mut self, _closure: &ClosureExpr) {
         self.closures.pop();
     }
 }

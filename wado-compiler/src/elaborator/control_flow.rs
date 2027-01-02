@@ -5,26 +5,26 @@
 //! [`CtrlFlowCtx`] and dispatch to the same free functions, arm for arm. Whether
 //! control reaches past a construct is [`super::flow`]'s to answer.
 
-use std::cell::RefCell;
-
 use crate::ast::{self, AstVisitor};
+use crate::name::RefKind;
 use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::flow::{Body, ExprTypes, block_always_exits};
+use super::flow::{Body, ExprFacts, block_always_exits};
 use super::sem::types::TypeAnnotations;
 use super::types::LoopJump;
+use super::tysys::TypeSystem;
 use crate::ast::AstId;
 use crate::tir::agree_branch_types;
 
-/// Lookup context for AST control-flow walks. Holds the recorded types;
-/// `expression_types` is keyed by globally-unique `AstId`, so no module
-/// qualifier is needed.
+/// Lookup context for AST control-flow walks. Holds the recorded types, and the
+/// declarations they name; `expression_types` is keyed by globally-unique
+/// `AstId`, so no module qualifier is needed.
 #[derive(Clone, Copy)]
 pub(super) struct CtrlFlowCtx<'a> {
     pub(super) types: &'a TypeAnnotations,
-    pub(super) type_table: &'a RefCell<TypeTable>,
+    pub(super) tysys: &'a TypeSystem,
 }
 
 impl CtrlFlowCtx<'_> {
@@ -32,32 +32,41 @@ impl CtrlFlowCtx<'_> {
         self.type_of_id(expr.id())
     }
 
-    /// The type of the value `id` hands on. A literal converted through `From`
-    /// records its own type, and hands on the conversion's.
+    /// [`TypeAnnotations::handed_on_type`].
     pub(super) fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        (self.types.literal_conversions.get(&id))
-            .map(|conversion| conversion.target)
-            .or_else(|| self.types.expression_types.get(&id).copied())
+        self.types.handed_on_type(id)
     }
 }
 
-impl ExprTypes for CtrlFlowCtx<'_> {
-    /// Once a tuple `for-of` is walked, its body's types are in its elements'
-    /// overlays. The body is one text, so it diverges there only where it
-    /// does for every element.
+impl ExprFacts for CtrlFlowCtx<'_> {
     fn is_never(&self, expr: &ast::Expr) -> bool {
-        let table = self.type_table.borrow();
-        if let Some(type_id) = self.type_of(expr) {
-            return table.is_never(type_id);
-        }
-        let mut elements = (self.types)
-            .all(|facts| &facts.expression_types, expr.id())
-            .peekable();
-        elements.peek().is_some() && elements.all(|&type_id| table.is_never(type_id))
+        self.types
+            .is_never(&self.tysys.type_table.borrow(), expr.id())
     }
 
     fn loops_over_walk(&self, for_of: &ast::ForOfStmt) -> bool {
         self.types.loops_over_walk(for_of.id)
+    }
+
+    fn walks_in_place(&self, for_of: &ast::ForOfStmt) -> bool {
+        self.types.walks_in_place(for_of.id)
+    }
+
+    fn lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        self.tysys.lends(
+            expr,
+            |id| self.types.lent_names.get(&id).copied(),
+            |id| self.types.method_dispatch.get(&id)?.method_def,
+            |id| self.types.static_method_dispatch.get(&id)?.method_def,
+        )
+    }
+
+    fn receiver_lend(&self, call: &ast::MethodCallExpr) -> Option<RefKind> {
+        self.types.receiver_lend(call.id)
+    }
+
+    fn defaults_run_nothing(&self, expr: &ast::Expr) -> bool {
+        self.types.defaults_run_nothing(expr.id())
     }
 }
 
@@ -88,7 +97,7 @@ pub(super) fn block_result_type(ctx: CtrlFlowCtx<'_>, block: &ast::Block) -> Typ
                     block_result_type(ctx, &if_stmt.then_block),
                     block_result_type(ctx, else_block),
                 );
-                agree_branch_types(&ctx.type_table.borrow(), then_type, else_type)
+                agree_branch_types(&ctx.tysys.type_table.borrow(), then_type, else_type)
             }),
             _ => None,
         })
@@ -116,7 +125,7 @@ pub(super) fn collect_unresolved_null_tails(
         ast::Expr::Literal(lit) if matches!(lit.value, ast::Literal::Null) => {
             if ctx
                 .type_of_id(lit.id)
-                .is_some_and(|t| ctx.type_table.borrow().is_indefinite(t))
+                .is_some_and(|t| ctx.tysys.type_table.borrow().is_indefinite(t))
             {
                 out.push(lit.span);
             }

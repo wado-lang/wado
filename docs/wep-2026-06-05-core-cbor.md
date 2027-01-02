@@ -60,11 +60,11 @@ need: their claim and header labels are integers. The API is bytes-only.
 /// Serialize to CBOR using preferred (shortest) serialization. Not guaranteed
 /// to be deterministic across equal values whose maps were built in different
 /// orders; use `to_bytes_canonical` when byte-exact reproducibility matters.
-pub fn to_bytes<T: Serialize>(value: &T) -> Result<ByteList, SerializeError>;
+pub fn to_bytes<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError>;
 
 /// Serialize using the Core Deterministic Encoding profile (RFC 8949 §4.2.1),
 /// with the documented float caveat below.
-pub fn to_bytes_canonical<T: Serialize>(value: &T) -> Result<ByteList, SerializeError>;
+pub fn to_bytes_canonical<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError>;
 
 /// Deserialize from CBOR. `strict` (default `true`) rejects items the target
 /// cannot represent; `strict = false` is only meaningful when deserializing
@@ -76,6 +76,10 @@ pub fn from_bytes<T: Deserialize, B: AsByteSlice>(
     max_depth: i32 = DEFAULT_MAX_DEPTH,
 ) -> Result<T, DeserializeError>;
 ```
+
+`Decimals` says how a `NumberLiteral` spelled with a point or an exponent is
+written; [Exact Numbers in Serde](./wep-2027-01-02-exact-numbers-in-serde.md)
+decides it.
 
 There is no `to_bytes_pretty` (CBOR is binary). Diagnostic notation (RFC 8949
 §8) is out of scope; if needed it becomes a separate debug helper later.
@@ -309,11 +313,8 @@ opaque escape hatch, `Unknown`, carries anything the model cannot represent.
 pub variant Value {
     Null,
     Bool(bool),
-    Int(i64),
-    UInt(u64),
-    Int128(i128),
-    UInt128(u128),
-    Float(f64),                      // binary16/32/64 all widened to f64
+    Number(NumberLiteral),
+    NonFinite(NonFinite),            // a NaN or an infinity
     String(String),
     Bytes(ByteList),                 // a byte-string *value*
     List(List<Value>),
@@ -337,7 +338,7 @@ These are different and must not be conflated:
 #### Tags and simple values collapse into native arms or `Unknown`
 
 There is no `Tag` arm. Known tags are interpreted into native arms during decode
-(date/time 0/1 → number/string, bignum 2/3 → `Int128`/`UInt128`, base64 hints
+(date/time 0/1 → number/string, bignum 2/3 and decimal fraction 4 → `Number`, base64 hints
 21–23, self-described 55799), matching RFC 8949 §6.1's advice that a CBOR→JSON
 converter uses a tag's content and ignores the tag number. Genuinely unknown
 tags, unassigned simple values (0–19, 32–255 — 24–31 cannot occur), and reserved
@@ -346,17 +347,13 @@ preserved as `Unknown(raw_bytes)`. The cost is that an unknown tag's content is
 opaque in `Value` (tags that matter are handled by typed `Deserialize` impls
 instead); the benefit is that `Value` stays a clean, format-neutral model.
 
-#### Integer decode: narrowest fit
+#### Numbers
 
-A decoded integer goes into the smallest arm that holds it, so equal numbers
-have one representation and canonical re-encoding is shortest-form:
-
-- non-negative: `≤ i64::MAX` → `Int`; else `≤ u64::MAX` → `UInt`; else `≤ i128::MAX` → `Int128`; else `≤ u128::MAX` → `UInt128`.
-- negative: `≥ i64::MIN` → `Int`; else → `Int128` (covers CBOR's
-  `-2^64 .. -2^63-1`).
-- bignum (tag 2/3) within these ranges decodes to the matching arm; beyond
-  `i128`/`u128` it is `strict`-mode `Overflow` or lenient `Unknown` (Wado has no
-  arbitrary-precision integer).
+Every finite number is a `Number`, held exactly. An integer or a mantissa of more
+than 1024 bytes is an error, to read or to write. Canonical re-encoding is
+shortest-form, since an integer's width is not part of the value.
+[WEP: Exact Numbers in Serde](./wep-2027-01-02-exact-numbers-in-serde.md) has the
+reasons.
 
 #### Map keys
 
@@ -376,7 +373,7 @@ target, `undefined` is an `UnexpectedType` error.
 ### CBOR ↔ JSON via `Value` (RFC 8949 §6)
 
 Round-tripping CBOR through `Value` and serializing it with `core:json` may hit
-arms JSON cannot express: `Bytes`, `Undefined`, `Unknown`, non-finite `Float`.
+arms JSON cannot express: `Bytes`, `Undefined`, `Unknown`, `NonFinite`.
 The default is to error (`SerializeError`). A lossy conversion following RFC 8949
 §6.1 substitution (bytes → base64 string, tag content used, `undefined`/non-finite
 → `null`) is deferred; it is additive and does not affect the fixed `core:json`

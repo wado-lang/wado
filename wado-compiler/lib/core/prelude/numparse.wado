@@ -86,6 +86,8 @@ impl From<ParseFloatError> for LenientParseError {
         let reason: String = match e.kind() {
             _::Empty => "empty float string",
             _::Invalid => "invalid float string",
+            _::PosOverflow => "float string overflows the target type",
+            _::NegOverflow => "float string underflows the target type",
         };
         return LenientParseError::new(reason);
     }
@@ -171,6 +173,10 @@ pub enum FloatErrorKind {
     Empty,
     /// The input was malformed.
     Invalid,
+    /// The value rounded past the largest finite one of the target type.
+    PosOverflow,
+    /// The value rounded past the least finite one of the target type.
+    NegOverflow,
 }
 
 /// Error returned by float parsing.
@@ -193,6 +199,8 @@ impl Display for ParseFloatError {
         let message: String = match self.kind {
             _::Empty => "cannot parse float from empty string",
             _::Invalid => "invalid float literal",
+            _::PosOverflow => "number too large to fit in target type",
+            _::NegOverflow => "number too small to fit in target type",
         };
         f.write_str(message);
     }
@@ -366,13 +374,10 @@ internal fn parse_u64_radix(s: &StrSlice, radix: u32, max: u64) -> Result<u64, P
 }
 
 /// Parse a float of `format` from the view, as its bits, without allocating a
-/// substring. An empty view returns `Err(Empty)` so the public surface stays total.
+/// substring.
 internal fn parse_float_bits(s: &StrSlice, format: &BinaryFormat) -> Result<u64, ParseFloatError> {
-    if s.is_empty() {
-        return Result::Err(ParseFloatError::new(FloatErrorKind::Empty));
-    }
     return match parse_text_bits(&s, &format) {
-        Some(bits) => Result::Ok(bits),
-        null => Result::Err(ParseFloatError::new(FloatErrorKind::Invalid)),
+        Ok(bits) => Result::Ok(bits),
+        Err(kind) => Result::Err(ParseFloatError::new(kind)),
     };
 }

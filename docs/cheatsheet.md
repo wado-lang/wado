@@ -2164,6 +2164,7 @@ use { to_bytes, from_bytes, to_bytes_canonical } from "core:cbor";
 let enc = to_bytes(&Point { x: 1, y: 2 });   // preferred (shortest) encoding
 let dec = from_bytes::<Point>(enc);          // variation-tolerant decode
 let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
+let all = to_bytes(&v, _::Exact);            // a NumberLiteral keeps every digit (tag 4)
 ```
 
 ### Other Core Modules

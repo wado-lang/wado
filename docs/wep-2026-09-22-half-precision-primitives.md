@@ -211,7 +211,7 @@ an infinity, as an integer literal past its type's range is.
 `f16::from_str` and `bf16::from_str` round decimal text straight to the half,
 as a literal does, so parsing agrees with the compiler. `f32::from_str` follows
 the same rule, and every length of mantissa is read exactly. Text past the
-largest finite value parses to an infinity, as it does for `f32` and `f64`.
+largest finite value is an `Err`, as it is for `f32` and `f64`.
 `from_str_lenient` takes the same text with `LenientFromStr`'s spellings.
 
 ### What is deliberately absent

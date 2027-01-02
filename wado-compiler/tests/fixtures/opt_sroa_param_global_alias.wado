@@ -23,7 +23,7 @@ global mut COUNTER: i32 = 0;
 
 #[inline("never")]
 fn bump() {
-    G.value = G.value + 100;
+    if builtin::black_box(true) { G.value = G.value + 100; }
 }
 
 #[inline("never")]
@@ -34,7 +34,7 @@ fn f(p: &M) -> i32 {
 
 #[inline("never")]
 fn h(p: &M) -> i32 {
-    G.value = G.value + 1000;
+    if builtin::black_box(true) { G.value = G.value + 1000; }
     return p.value;
 }
 
