@@ -11,7 +11,7 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::flow::{Body, ExprTypes, block_always_exits};
+use super::flow::{Body, ExprFacts, block_always_exits};
 use super::sem::types::TypeAnnotations;
 use super::types::LoopJump;
 use super::tysys::TypeSystem;
@@ -32,23 +32,13 @@ impl CtrlFlowCtx<'_> {
         self.type_of_id(expr.id())
     }
 
-    /// How `expr`, already resolved, lends the place it names.
-    pub(super) fn lends(&self, expr: &ast::Expr) -> Option<RefKind> {
-        self.tysys.lends(
-            expr,
-            |id| self.types.lent_names.get(&id).copied(),
-            |id| self.types.method_dispatch.get(&id)?.method_def,
-            |id| self.types.static_method_dispatch.get(&id)?.method_def,
-        )
-    }
-
     /// [`TypeAnnotations::handed_on_type`].
     pub(super) fn type_of_id(&self, id: AstId) -> Option<TypeId> {
         self.types.handed_on_type(id)
     }
 }
 
-impl ExprTypes for CtrlFlowCtx<'_> {
+impl ExprFacts for CtrlFlowCtx<'_> {
     fn is_never(&self, expr: &ast::Expr) -> bool {
         self.types
             .is_never(&self.tysys.type_table.borrow(), expr.id())
@@ -62,8 +52,21 @@ impl ExprTypes for CtrlFlowCtx<'_> {
         self.types.walks_in_place(for_of.id)
     }
 
-    fn is_projection(&self, expr: &ast::Expr) -> bool {
-        !matches!(expr, ast::Expr::Ident(_)) && self.lends(expr).is_some()
+    fn lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        self.tysys.lends(
+            expr,
+            |id| self.types.lent_names.get(&id).copied(),
+            |id| self.types.method_dispatch.get(&id)?.method_def,
+            |id| self.types.static_method_dispatch.get(&id)?.method_def,
+        )
+    }
+
+    fn receiver_lend(&self, call: &ast::MethodCallExpr) -> Option<RefKind> {
+        self.types.receiver_lend(call.id)
+    }
+
+    fn defaults_run_nothing(&self, expr: &ast::Expr) -> bool {
+        self.types.defaults_run_nothing(expr.id())
     }
 }
 

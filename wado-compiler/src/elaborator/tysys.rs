@@ -939,14 +939,14 @@ impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
     }
 }
 
-/// The declaration `expr` calls, where it is a call. `methods` and `statics`
-/// answer the declaration a dispatch recorded.
-pub(super) fn called_by(
+/// The declaration `expr` calls, where it is a call, marked `vouched` or not.
+/// `methods` and `statics` answer the declaration a dispatch recorded.
+pub(crate) fn called_by(
     expr: &Expr,
     methods: impl FnOnce(AstId) -> Option<DefId>,
     statics: impl FnOnce(AstId) -> Option<DefId>,
 ) -> Option<DefId> {
-    match expr {
+    match expr.past_vouched() {
         Expr::MethodCall(call) => methods(call.id),
         Expr::StaticMethodCall(call) => statics(call.id),
         Expr::Call(call) => statics(call.id),

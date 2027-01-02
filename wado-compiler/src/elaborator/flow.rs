@@ -16,16 +16,16 @@
 //! written for starts its lends together, once it has evaluated all it is given.
 
 use crate::ast::{
-    AssignTarget, BinaryOp, Block, ClosureExpr, Condition, ConditionElement, EffectHandlerBinding,
-    Expr, ForOfStmt, ForStmt, IdentExpr, IfExpr, Item, LetStmt, LiteralMember, MatchExpr, Pattern,
+    AssignTarget, BinaryOp, Block, ClosureExpr, Condition, ConditionElement, Expr, ForOfStmt,
+    ForStmt, IdentExpr, IfExpr, Item, LetStmt, LiteralMember, MatchExpr, MethodCallExpr, Pattern,
     ReturnKeyword, Stmt, UnaryOp,
 };
 use crate::name::RefKind;
 use crate::source_place;
 use crate::token::Span;
 
-/// The recorded types a walk reads divergence from.
-pub(crate) trait ExprTypes {
+/// What the elaborator recorded of an expression that the syntax does not say.
+pub(crate) trait ExprFacts {
     /// Whether `expr` is of type `!`, or a newtype over it.
     fn is_never(&self, expr: &Expr) -> bool;
 
@@ -35,8 +35,17 @@ pub(crate) trait ExprTypes {
     /// Whether `for_of` advances an iterator in the place its operand names.
     fn walks_in_place(&self, for_of: &ForOfStmt) -> bool;
 
-    /// Whether `expr` calls a projection, which lends a place.
-    fn is_projection(&self, expr: &Expr) -> bool;
+    /// How `expr` lends the place it names, where it calls a projection or is a
+    /// name that was lent one.
+    fn lends(&self, expr: &Expr) -> Option<RefKind>;
+
+    /// How the method `call` runs is lent its receiver, or `None` where it takes
+    /// the value.
+    fn receiver_lend(&self, call: &MethodCallExpr) -> Option<RefKind>;
+
+    /// Whether the defaults that the call `expr` leaves out, which evaluate after
+    /// its arguments, certainly run nothing.
+    fn defaults_run_nothing(&self, expr: &Expr) -> bool;
 }
 
 /// What a check knows at a point some path reaches.
@@ -66,23 +75,100 @@ impl Access {
     }
 }
 
-/// A construct that holds what it is lent while something else runs.
+/// What a construct is given: an argument, a scrutinee, an iterable, a handler.
 #[derive(Clone, Copy)]
+pub(crate) struct Given<'a> {
+    /// The place lent, or the expression whose value is taken.
+    pub(crate) expr: &'a Expr,
+    /// How the place is lent, or `None` where the value is taken.
+    pub(crate) lent: Option<Access>,
+}
+
+impl<'a> Given<'a> {
+    fn written(expr: &'a Expr) -> Self {
+        match source_place::lent(expr) {
+            Some((kind, place)) => Self {
+                expr: place,
+                lent: Some(Access::of_lend(kind)),
+            },
+            None => Self { expr, lent: None },
+        }
+    }
+}
+
+/// A call, and what it evaluates before it runs, in order.
+pub(crate) struct Called<'a> {
+    /// The call, past any `vouched` that marks it.
+    pub(crate) expr: &'a Expr,
+    /// The function value or the tag, where an expression gives one.
+    pub(crate) callee: Option<&'a Expr>,
+    /// The receiver first, where there is one, and then each argument or hole.
+    pub(crate) given: Vec<Given<'a>>,
+}
+
+impl<'a> Called<'a> {
+    /// The call `expr` is, if it is one.
+    pub(crate) fn by(facts: &impl ExprFacts, expr: &'a Expr) -> Option<Self> {
+        let expr = expr.past_vouched();
+        let (callee, receiver, args): (_, _, Vec<&Expr>) = match expr {
+            Expr::Call(call) => (Some(&call.callee), None, call.args.iter().collect()),
+            Expr::MethodCall(call) => {
+                // A receiver has no marker.
+                let receiver = Given {
+                    expr: &call.receiver,
+                    lent: facts.receiver_lend(call).map(Access::of_lend),
+                };
+                (None, Some(receiver), call.args.iter().collect())
+            }
+            Expr::StaticMethodCall(call) => (None, None, call.args.iter().collect()),
+            Expr::TaggedTemplate(tagged) => {
+                let holes = tagged.template.interpolations().collect();
+                (Some(&tagged.tag), None, holes)
+            }
+            _ => return None,
+        };
+        Some(Self {
+            expr,
+            callee,
+            given: (receiver.into_iter())
+                .chain(args.into_iter().map(Given::written))
+                .collect(),
+        })
+    }
+
+    /// What the call gives the callee's parameter `index`, and whether nothing
+    /// evaluated after it, a default left out included, could write a place.
+    /// `None` where no one expression gives it: a default does, or a tagged
+    /// template gives all its holes in one value.
+    pub(crate) fn param(&self, facts: &impl ExprFacts, index: usize) -> Option<(Given<'a>, bool)> {
+        if matches!(self.expr, Expr::TaggedTemplate(_)) {
+            return None;
+        }
+        let (&given, later) = self.given.get(index..)?.split_first()?;
+        let last_to_run = later
+            .iter()
+            .all(|given| source_place::runs_nothing(given.expr))
+            && facts.defaults_run_nothing(self.expr);
+        Some((given, last_to_run))
+    }
+}
+
+/// A construct that holds what it is lent while something else runs.
 pub(crate) enum Hold<'a> {
     Arm {
-        scrutinee: &'a Expr,
+        scrutinee: Given<'a>,
         pattern: &'a Pattern,
     },
     /// The guard of an arm, which the arm holds too.
     Guard {
-        scrutinee: &'a Expr,
+        scrutinee: Given<'a>,
         pattern: &'a Pattern,
     },
-    Loop(&'a ForOfStmt),
-    Comprehension {
-        iterable: &'a Expr,
-    },
-    Handlers(&'a [EffectHandlerBinding]),
+    /// A `for-of` or a comprehension over the elements of this.
+    Loop(Given<'a>),
+    /// A `for-of` whose body runs where this walk yields.
+    Walk(Called<'a>),
+    Handlers(Vec<Given<'a>>),
 }
 
 /// What a walk asks at each point some path reaches.
@@ -111,9 +197,8 @@ pub(crate) trait Check<'a> {
     /// or moved out of, or a lend of it starts.
     fn place(&mut self, _expr: &'a Expr, _access: Access, _at: &mut Self::Fact) {}
 
-    /// The call `expr` runs, the lends written in it started. What lends its
-    /// receiver without a marker starts here.
-    fn call(&mut self, _expr: &'a Expr, _at: &mut Self::Fact) {}
+    /// `call` runs, its lends started.
+    fn call(&mut self, _call: &Called<'a>, _at: &mut Self::Fact) {}
 
     /// What `hold` is lent stays lent until the matching [`Self::release`].
     fn hold(&mut self, _hold: Hold<'a>) {}
@@ -146,7 +231,7 @@ pub(crate) enum Body<'a> {
 /// What holds past the end of `body`, entered with `entry`. `None` where no
 /// path gets there.
 pub(crate) fn past<'a, C: Check<'a>>(
-    types: &impl ExprTypes,
+    types: &impl ExprFacts,
     check: &mut C,
     entry: C::Fact,
     body: Body<'a>,
@@ -159,7 +244,7 @@ pub(crate) fn past<'a, C: Check<'a>>(
 /// return`, after which the caller may never let it go on. `None` where it
 /// never does.
 pub(crate) fn handed_back<'a, C: Check<'a>>(
-    types: &impl ExprTypes,
+    types: &impl ExprFacts,
     check: &mut C,
     entry: C::Fact,
     body: Body<'a>,
@@ -168,7 +253,7 @@ pub(crate) fn handed_back<'a, C: Check<'a>>(
     meet(flow.at, flow.handed)
 }
 
-fn walked<'a, 'c, T: ExprTypes, C: Check<'a>>(
+fn walked<'a, 'c, T: ExprFacts, C: Check<'a>>(
     types: &'c T,
     check: &'c mut C,
     entry: C::Fact,
@@ -190,7 +275,7 @@ fn walked<'a, 'c, T: ExprTypes, C: Check<'a>>(
 }
 
 /// Whether every path through `block` ends before reaching its end.
-pub(super) fn block_always_exits(types: &impl ExprTypes, block: &Block) -> bool {
+pub(super) fn block_always_exits(types: &impl ExprFacts, block: &Block) -> bool {
     past(types, &mut Reachability, (), Body::Block(block)).is_none()
 }
 
@@ -232,33 +317,6 @@ impl<'a, F> Target<'a, F> {
     }
 }
 
-/// What a call evaluates before it runs, in order.
-struct Called<'a> {
-    callee: Option<&'a Expr>,
-    receiver: Option<&'a Expr>,
-    given: Vec<&'a Expr>,
-}
-
-impl<'a> Called<'a> {
-    fn by(expr: &'a Expr) -> Self {
-        let (callee, receiver, given) = match expr {
-            Expr::Call(call) => (Some(&call.callee), None, call.args.iter().collect()),
-            Expr::MethodCall(call) => (None, Some(&call.receiver), call.args.iter().collect()),
-            Expr::StaticMethodCall(call) => (None, None, call.args.iter().collect()),
-            Expr::TaggedTemplate(tagged) => {
-                let holes = tagged.template.interpolations().collect();
-                (Some(&tagged.tag), None, holes)
-            }
-            _ => unreachable!("a projection is run by a call"),
-        };
-        Self {
-            callee,
-            receiver,
-            given,
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 enum Jump {
     Break,
@@ -277,7 +335,7 @@ struct Flow<'a, 'c, T, C: Check<'a>> {
     held: usize,
 }
 
-impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
+impl<'a, T: ExprFacts, C: Check<'a>> Flow<'a, '_, T, C> {
     fn join(&mut self, other: Option<C::Fact>) {
         self.at = meet(self.at.take(), other);
     }
@@ -322,7 +380,9 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             Stmt::Expr(e) => self.expr(&e.expr),
             Stmt::Return(ret) => match ret.keyword {
                 ReturnKeyword::Yield => {
-                    self.given(&ret.value);
+                    if let Some(value) = &ret.value {
+                        self.given(value);
+                    }
                     if let Some((check, at)) = self.here() {
                         check.yields(ret.span, at);
                     }
@@ -353,21 +413,21 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
                 // The type of a call of a walk is an element's. A walk of `!`
                 // yields none, and goes on past the loop.
                 if self.types.loops_over_walk(f) {
-                    self.parts(f.iterable.past_vouched());
-                } else if self.types.walks_in_place(f) && source_place::lent(&f.iterable).is_none()
-                {
-                    self.reach_place(&f.iterable);
-                    self.place(&f.iterable, Access::Write);
-                } else {
-                    self.given([&f.iterable]);
+                    let walk = || Called::by(self.types, &f.iterable).expect("a walk is called");
+                    let call = walk();
+                    self.operands(&call);
+                    self.run(&call);
+                    self.turns(f, || Hold::Walk(walk()));
+                    return;
                 }
-                self.repeat(None, |s| {
-                    let ended = s.at.clone();
-                    s.check.bind(&f.binding, None);
-                    s.hold(Hold::Loop(f));
-                    s.block(&f.body);
-                    ended
-                });
+                let iterable = Given::written(&f.iterable);
+                if iterable.lent.is_none() && self.types.walks_in_place(f) {
+                    self.reach_place(iterable.expr);
+                    self.place(iterable.expr, Access::Write);
+                } else {
+                    self.given(&f.iterable);
+                }
+                self.turns(f, || Hold::Loop(iterable));
             }
             Stmt::Loop(l) => self.repeat(None, |s| {
                 s.block(&l.body);
@@ -389,6 +449,17 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             Stmt::Item(item) => self.check.item(item),
             Stmt::Error(_) => {}
         }
+    }
+
+    /// The turns of `for_of`, each of which holds `hold`.
+    fn turns(&mut self, for_of: &'a ForOfStmt, hold: impl Fn() -> Hold<'a>) {
+        self.repeat(None, |s| {
+            let ended = s.at.clone();
+            s.check.bind(&for_of.binding, None);
+            s.hold(hold());
+            s.block(&for_of.body);
+            ended
+        });
     }
 
     fn let_stmt(&mut self, let_stmt: &'a LetStmt) {
@@ -422,15 +493,15 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     /// An arm is tried where every one before it failed, its guard included.
     /// With no arm the scrutinee has no value, so nothing follows.
     fn arms(&mut self, m: &'a MatchExpr) {
-        self.given([&m.expr]);
+        let scrutinee = self.given(&m.expr);
         let mut unmatched = self.at.take();
         let mut past = None;
         for arm in &m.arms {
             self.at.clone_from(&unmatched);
             let held = self.held;
-            self.enter_arm(&m.expr, &arm.pattern);
+            self.enter_arm(scrutinee, &arm.pattern);
             if let Some(guard) = &arm.guard {
-                let fails = self.guard(&m.expr, &arm.pattern, guard);
+                let fails = self.guard(scrutinee, &arm.pattern, guard);
                 unmatched = meet(unmatched, fails);
             }
             self.expr(&arm.body);
@@ -442,7 +513,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
 
     /// Enter the arm of `pattern` over `scrutinee`, already evaluated. The caller
     /// releases what the arm holds.
-    fn enter_arm(&mut self, scrutinee: &'a Expr, pattern: &'a Pattern) {
+    fn enter_arm(&mut self, scrutinee: Given<'a>, pattern: &'a Pattern) {
         self.check.bind(pattern, None);
         self.hold(Hold::Arm { scrutinee, pattern });
     }
@@ -450,7 +521,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     /// [`Self::test`], of the guard of the arm entered last.
     fn guard(
         &mut self,
-        scrutinee: &'a Expr,
+        scrutinee: Given<'a>,
         pattern: &'a Pattern,
         guard: &'a Expr,
     ) -> Option<C::Fact> {
@@ -553,8 +624,8 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
         for element in elements {
             let failed = match element {
                 ConditionElement::Let { pattern, expr, .. } => {
-                    self.given([expr]);
-                    self.enter_arm(expr, pattern);
+                    let scrutinee = self.given(expr);
+                    self.enter_arm(scrutinee, pattern);
                     self.at.clone()
                 }
                 ConditionElement::Expr(expr) => self.test(expr),
@@ -597,26 +668,31 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
         }
     }
 
-    /// Evaluate all a construct is given, and then start the lends among it.
-    fn given(&mut self, given: impl IntoIterator<Item = &'a Expr> + Clone) {
-        self.evaluate(given.clone());
-        self.lend(given);
+    /// Evaluate `written`, all a construct is given, and start the lend it is, if
+    /// any.
+    fn given(&mut self, written: &'a Expr) -> Given<'a> {
+        let given = Given::written(written);
+        self.evaluate(&[given]);
+        self.lend(&[given]);
+        given
     }
 
     /// Evaluate `given`, each lend among it as far as its place.
-    fn evaluate(&mut self, given: impl IntoIterator<Item = &'a Expr>) {
-        for expr in given {
-            match source_place::lent(expr) {
-                Some((_, place)) => self.reach_place(place),
-                None => self.expr(expr),
+    fn evaluate(&mut self, given: &[Given<'a>]) {
+        for given in given {
+            match given.lent {
+                Some(_) => self.reach_place(given.expr),
+                None => self.expr(given.expr),
             }
         }
     }
 
     /// Start the lends among `given`, all of it evaluated already.
-    fn lend(&mut self, given: impl IntoIterator<Item = &'a Expr>) {
-        for (kind, place) in given.into_iter().filter_map(source_place::lent) {
-            self.place(place, Access::of_lend(kind));
+    fn lend(&mut self, given: &[Given<'a>]) {
+        for given in given {
+            if let Some(access) = given.lent {
+                self.place(given.expr, access);
+            }
         }
     }
 
@@ -637,31 +713,28 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     /// its own operands, so it runs where the place is lent, and not where the
     /// operands are evaluated.
     fn project(&mut self, expr: &'a Expr) {
-        let call = source_place::innermost(expr);
-        if self.types.is_projection(call) {
-            self.run(call);
+        if let Some(call) = self.projection(source_place::innermost(expr)) {
+            self.run(&call);
         }
     }
 
-    /// Evaluate the operands of the call `expr`, without running it.
-    fn operands(&mut self, expr: &'a Expr) {
-        let call = Called::by(expr);
+    /// The call of a projection `expr` is, if it is one.
+    fn projection(&self, expr: &'a Expr) -> Option<Called<'a>> {
+        self.types.lends(expr)?;
+        Called::by(self.types, expr)
+    }
+
+    /// Evaluate the operands of `call`, without running it.
+    fn operands(&mut self, call: &Called<'a>) {
         self.exprs(call.callee);
-        if let Some(receiver) = call.receiver {
-            self.reach_place(receiver);
-        }
-        self.evaluate(call.given);
+        self.evaluate(&call.given);
     }
 
-    /// Run the call `expr`, whose [`Self::operands`] are evaluated.
-    fn run(&mut self, expr: &'a Expr) {
-        let call = Called::by(expr);
-        if let Some(receiver) = call.receiver {
-            self.project(receiver);
-        }
-        self.lend(call.given);
+    /// Run `call`, whose [`Self::operands`] are evaluated.
+    fn run(&mut self, call: &Called<'a>) {
+        self.lend(&call.given);
         if let Some((check, at)) = self.here() {
-            check.call(expr, at);
+            check.call(call, at);
         }
     }
 
@@ -692,9 +765,10 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
                 self.reach_place(&index.expr);
                 self.expr(&index.index);
             }
-            Expr::Unary(unary) if unary.op == UnaryOp::Vouched => self.reach_place(&unary.expr),
-            _ if self.types.is_projection(expr) => self.operands(expr),
-            _ => self.parts(expr),
+            _ => match self.projection(expr) {
+                Some(call) => self.operands(&call),
+                None => self.parts(expr),
+            },
         }
     }
 
@@ -761,8 +835,9 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             | Expr::MethodCall(_)
             | Expr::StaticMethodCall(_)
             | Expr::TaggedTemplate(_) => {
-                self.operands(expr);
-                self.run(expr);
+                let call = Called::by(self.types, expr).expect("each of these is a call");
+                self.operands(&call);
+                self.run(&call);
             }
             Expr::ComparisonChain(chain) => {
                 self.expr(&chain.first);
@@ -779,13 +854,12 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             // The body runs once per element, and a tuple may have none. It
             // catches no jump: one in it is one of the code around.
             Expr::TupleComprehension(c) => {
-                let iterable = &c.iterable;
-                self.given([iterable]);
+                let iterable = self.given(&c.iterable);
                 self.until_settled(|s| {
                     let ended = s.at.clone();
                     let held = s.held;
                     s.check.bind(&c.binding, None);
-                    s.hold(Hold::Comprehension { iterable });
+                    s.hold(Hold::Loop(iterable));
                     s.expr(&c.body);
                     s.release_to(held);
                     ended
@@ -796,21 +870,25 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             Expr::If(branch) => self.branches(branch),
             Expr::Match(m) => self.arms(m),
             Expr::Matches(m) => {
-                self.given([&m.expr]);
+                let scrutinee = self.given(&m.expr);
                 if let Some(guard) = &m.guard {
                     let unmatched = self.at.clone();
                     let held = self.held;
-                    self.enter_arm(&m.expr, &m.pattern);
-                    let fails = self.guard(&m.expr, &m.pattern, guard);
+                    self.enter_arm(scrutinee, &m.pattern);
+                    let fails = self.guard(scrutinee, &m.pattern, guard);
                     self.release_to(held);
                     self.join(fails);
                     self.join(unmatched);
                 }
             }
             Expr::WithHandler(with) => {
-                self.given(with.handlers.iter().map(|b| &b.handler));
+                let handlers: Vec<Given<'a>> = (with.handlers.iter())
+                    .map(|binding| Given::written(&binding.handler))
+                    .collect();
+                self.evaluate(&handlers);
+                self.lend(&handlers);
                 let held = self.held;
-                self.hold(Hold::Handlers(&with.handlers));
+                self.hold(Hold::Handlers(handlers));
                 self.block(&with.body);
                 self.release_to(held);
             }

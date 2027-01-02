@@ -2,7 +2,7 @@
 //! only where control flows from statement to statement, never inside an
 //! expression, whose operands already evaluated would have to outlive it.
 
-use super::flow::{Body, Check, ExprTypes, Fact, past};
+use super::flow::{Body, Check, ExprFacts, Fact, past};
 use crate::ast::{self, AstVisitor, Block, Expr, ReturnKeyword, Stmt};
 use crate::token::Span;
 
@@ -35,7 +35,7 @@ pub enum YieldFault {
 }
 
 /// What breaks the rule in `body`, a projection's.
-pub(super) fn faults(types: &impl ExprTypes, body: &Block) -> Vec<YieldFault> {
+pub(super) fn faults(types: &impl ExprFacts, body: &Block) -> Vec<YieldFault> {
     let mut found = walk_faults(body);
     let mut once = Once { faults: Vec::new() };
     let start = Reached {

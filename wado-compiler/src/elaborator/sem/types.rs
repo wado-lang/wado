@@ -13,8 +13,9 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, FqTraitName,
-    FqTypeName, LocalMethodName,
+    FqTypeName, LocalMethodName, RefKind,
 };
+use crate::source_place::runs_nothing;
 use crate::tir;
 use crate::tir::{EffectRef, FunctionRef, TirEffectOp, TirTypeParam, TypeId};
 use crate::token::Span;
@@ -646,6 +647,35 @@ impl TypeAnnotations {
     /// names, in any of the walks over it.
     pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
         (self.all(|facts| &facts.for_of_iterator, id)).any(|info| info.in_place.is_some())
+    }
+
+    /// How the method the call at `id` runs is lent its receiver: by `&mut` where
+    /// any of the walks over it dispatched to one that is.
+    pub(crate) fn receiver_lend(&self, id: AstId) -> Option<RefKind> {
+        self.all(|facts| &facts.method_dispatch, id)
+            .filter_map(|dispatch| match dispatch.self_kind {
+                ast::SelfKind::None | ast::SelfKind::Value => None,
+                ast::SelfKind::Ref => Some(RefKind::ImmutableReference),
+                ast::SelfKind::MutRef => Some(RefKind::Mut),
+            })
+            .reduce(|one, other| if one == RefKind::Mut { one } else { other })
+    }
+
+    /// Whether the defaults that the call at `id` leaves out certainly run
+    /// nothing, in every walk over it.
+    pub(crate) fn defaults_run_nothing(&self, id: AstId) -> bool {
+        let methods = self.all(|facts| &facts.method_dispatch, id);
+        let statics = self.static_dispatches(id);
+        let inert: IndexSet<AstId> = (methods.map(|dispatch| &dispatch.param_defaults))
+            .chain(statics.map(|dispatch| &dispatch.param_defaults))
+            .flatten()
+            .filter_map(|(_, default)| default.as_ref())
+            .filter(|default| runs_nothing(default))
+            .map(Expr::id)
+            .collect();
+        self.all(|facts| &facts.default_sites, id)
+            .flat_map(|site| &site.defaults)
+            .all(|(left_out, _)| inert.contains(left_out))
     }
 
     /// Every dispatch recorded for the call at `id`, one per walk that reached

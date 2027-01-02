@@ -1,14 +1,12 @@
 //! What a call certainly writes: the places its callee writes on every path that
 //! returns, through the calls that one makes too.
 
-use super::given::{Given, arguments};
 use super::place::{Named, Place, is_immutable, named};
 use super::{bindings, moved};
 use crate::ast::{AstId, ClosureExpr, Expr, Function, Pattern};
-use crate::elaborator::flow::{Access, Body, Check, Fact, handed_back};
+use crate::elaborator::flow::{Access, Body, Called, Check, Fact, Given, handed_back};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::semantics::Semantics;
-use crate::source_place::runs_nothing;
 use std::rc::Rc;
 
 pub(super) struct CertainWrites<'a> {
@@ -44,16 +42,6 @@ impl<'a> Callee<'a> {
             Callee::Function(function) => function.params.iter().position(|p| p.id == root),
             Callee::Closure(closure) => closure.params.iter().position(|p| p.id == root),
         }
-    }
-
-    /// Whether the defaults that a call of `given` arguments leaves to fill in
-    /// certainly run nothing. A trait's method has them in the trait.
-    fn defaults_run_nothing(self, given: usize) -> bool {
-        let filled = match self {
-            Callee::Function(function) => &function.params[given..],
-            Callee::Closure(_) => &[],
-        };
-        (filled.iter()).all(|param| param.default.as_ref().is_some_and(runs_nothing))
     }
 
     fn body(self) -> Option<Body<'a>> {
@@ -96,44 +84,38 @@ impl<'a> CertainWrites<'a> {
     }
 
     /// What `call` certainly runs, where the source says.
-    fn callee(&self, call: &'a Expr) -> Option<Callee<'a>> {
-        if let Some(function) = self.sem.callee_body_at(call) {
+    fn callee(&self, call: &Called<'a>) -> Option<Callee<'a>> {
+        if let Some(function) = self.sem.callee_body_at(call.expr) {
             return Some(Callee::Function(function));
         }
-        let Expr::Call(call) = call else {
-            return None;
-        };
+        let value = call.callee?;
         // A variable assigned anew may hold another closure by now.
-        if let Some(Named::Variable(holder)) = named(self.sem, &call.callee)
+        if let Some(Named::Variable(holder)) = named(self.sem, value)
             && !is_immutable(self.sem, holder.root)
         {
             return None;
         }
-        self.closure_at(&call.callee).map(Callee::Closure)
+        self.closure_at(value).map(Callee::Closure)
     }
 
     /// The places the callee of `call` writes, as the caller names them. What it
     /// writes through a lend is not among them: lending by `&mut` is itself the
     /// write. `None` where no path returns from it.
-    pub(super) fn written(&mut self, call: &'a Expr) -> Option<Vec<Place>> {
+    pub(super) fn written(&mut self, call: &Called<'a>) -> Option<Vec<Place>> {
         let Some(callee) = self.callee(call) else {
             return Some(Vec::new());
         };
-        let args = arguments(self.sem, call);
         let written = self.of(callee);
         let places = written.0.as_ref()?;
         let named_here = places
             .iter()
             .filter_map(|place| match callee.param(place.root) {
                 Some(param) => {
-                    let (arg, later) = args.get(param..)?.split_first()?;
+                    let (arg, last_to_run) = call.param(self.sem, param)?;
                     let held = in_cell_given(self.sem, arg, place)?;
                     // The callee has the cell there was before what is
                     // evaluated later replaced it.
-                    let same = held.stays()
-                        || arg.lent.is_some()
-                        || later.iter().all(|given| runs_nothing(given.expr))
-                            && callee.defaults_run_nothing(args.len());
+                    let same = held.stays() || arg.lent.is_some() || last_to_run;
                     same.then_some(held)
                 }
                 None => Some(place.clone()),
@@ -195,7 +177,7 @@ impl<'a> CertainWrites<'a> {
 }
 
 /// `place`, in the cell a parameter given `arg` leads to, as the caller names it.
-fn in_cell_given(sem: &Semantics, arg: &Given<'_>, place: &Place) -> Option<Place> {
+fn in_cell_given(sem: &Semantics, arg: Given<'_>, place: &Place) -> Option<Place> {
     let given = moved(arg.expr).unwrap_or(arg.expr);
     match named(sem, given)? {
         Named::Variable(base) => Some(base.in_cell(sem, given)?.holding(place)),
@@ -258,12 +240,7 @@ impl<'a> Check<'a> for Walk<'_, 'a> {
         }
     }
 
-    fn call(&mut self, call: &'a Expr, at: &mut Written) {
-        if let Some(receiver) = Given::receiver(self.writes.sem, call)
-            && let Some(access) = receiver.lent
-        {
-            self.place(receiver.expr, access, at);
-        }
+    fn call(&mut self, call: &Called<'a>, at: &mut Written) {
         match self.writes.written(call) {
             Some(written) => written.into_iter().for_each(|place| self.write(place, at)),
             None => at.0 = None,

@@ -1,6 +1,7 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
 use super::expr::IndexAccess;
+use super::flow::ExprFacts;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams, trait_params_from_impl};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
@@ -2393,7 +2394,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn called_walk(&self, expr: &ast::Expr) -> Option<DefId> {
         let types = &self.sem.types;
         called_by(
-            expr.past_vouched(),
+            expr,
             |id| types.method_dispatch.get(&id)?.method_def,
             |id| types.static_method_dispatch.get(&id)?.method_def,
         )

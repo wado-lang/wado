@@ -70,7 +70,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use tysys::TypeSystem;
 
-pub(crate) use tysys::ExpandingSteps;
+pub(crate) use tysys::{ExpandingSteps, called_by};
 
 pub(crate) use solver_bridge::{
     ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder, SolverBridge,

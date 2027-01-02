@@ -187,6 +187,20 @@ test "a write where the recursion ends" {
     swap(&mut vouched ITEMS[0], &mut vouched ITEMS[1]);
 }
 
+// A trait declares the defaults of its methods, and a tag is called too.
+trait Put { fn put(&self, n: &mut i32, c: Shared<i32>, v: i32 = 3); }
+impl Put for Count {
+    fn put(&self, n: &mut i32, c: Shared<i32>, v: i32) { c.value = v; n += 1; }
+}
+fn tag<T>(_t: T) -> i32 { ORIGIN.x = 5; return 1; }
+fn tagged(p: &Point) -> i32 { return tag`x${1}` + p.x; }
+
+test "a default of a trait and a tag" {
+    let mut c = Shared::new(1);
+    Count { n: 0 }.put(&mut c.value, c);
+    tagged(&ORIGIN);
+}
+
 __DATA__
 {
   "compile_error": ":42:24: analysis error: `&mut c.value` and `&c.value` are of one place, and this call holds both at once",
@@ -221,6 +235,8 @@ __DATA__
     ":173:5: analysis error: this call is lent `&UPTO`, and writes there by another route",
     ":174:51: analysis error: `UPTO` is written while `&mut UPTO` is lent, until the arm ends",
     ":185:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
-    ":187:38: analysis error: `&mut vouched ITEMS[0]` and `&mut vouched ITEMS[1]` are of one place, and this call holds both at once"
+    ":187:38: analysis error: `&mut vouched ITEMS[0]` and `&mut vouched ITEMS[1]` are of one place, and this call holds both at once",
+    ":200:5: analysis error: this call is lent `&mut c.value`, and writes there by another route",
+    ":201:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route"
   ]
 }

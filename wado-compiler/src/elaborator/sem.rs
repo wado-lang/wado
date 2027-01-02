@@ -171,6 +171,7 @@ impl ModuleSemantics {
         Fact::Body(|t| &t.method_dispatch);
     pub(crate) const STATIC_METHOD_DISPATCH: Fact<types::StaticMethodDispatch> =
         Fact::Body(|t| &t.static_method_dispatch);
+    pub(crate) const DEFAULT_SITES: Fact<types::DefaultSite> = Fact::Body(|t| &t.default_sites);
     pub(crate) const CALL_PARAM_TYPES: Fact<Vec<TypeId>> = Fact::Body(|t| &t.call_param_types);
     pub(crate) const GENERIC_INSTANTIATIONS: Fact<types::GenericInstantiation> =
         Fact::Body(|t| &t.generic_instantiations);

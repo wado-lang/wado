@@ -7,17 +7,15 @@
 //! `docs/wep-2026-12-22-second-class-references.md`.
 
 mod certain_writes;
-mod given;
 mod place;
 
 use self::certain_writes::CertainWrites;
-use self::given::{Given, arguments};
 use self::place::{Named, Place, Storage, named};
 use crate::ast::{
     AstId, AstVisitor, Block, ClosureExpr, Expr, Item, Pattern, UnaryOp, walk_pattern,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::elaborator::flow::{Access, Body, Check, Hold, past};
+use crate::elaborator::flow::{Access, Body, Called, Check, Given, Hold, past};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
@@ -205,23 +203,25 @@ impl<'a> Checker<'_, 'a> {
             return lent.into_iter().collect();
         }
         let call = source_place::innermost(expr);
-        if self.sem.lends(call).is_none() {
+        let Some(call) = self
+            .sem
+            .lends(call)
+            .and_then(|_| Called::by(self.sem, call))
+        else {
             return Vec::new();
-        }
-        self.operands(call)
+        };
+        self.operands(&call)
             .into_iter()
             .filter(|operand| operand.held == Held::Lent)
             .flat_map(|operand| operand.uses)
             .collect()
     }
 
-    /// What the call `expr` holds while it runs.
-    fn operands(&self, expr: &'a Expr) -> Vec<Operand<'a>> {
+    /// What `call` holds while it runs.
+    fn operands(&self, call: &Called<'a>) -> Vec<Operand<'a>> {
         let mut out = Vec::new();
-        if let Expr::Call(call) = expr {
-            out.push(self.closure_operand(&call.callee));
-        }
-        for given in arguments(self.sem, expr) {
+        out.extend(call.callee.map(|callee| self.closure_operand(callee)));
+        for given in &call.given {
             if let Some(access) = given.lent {
                 out.push(Operand {
                     held: Held::Lent,
@@ -316,9 +316,9 @@ impl<'a> Checker<'_, 'a> {
         }
     }
 
-    /// No two of what the call `expr` holds while it runs may conflict.
-    fn apart(&mut self, expr: &'a Expr) {
-        let operands = self.operands(expr);
+    /// No two of what `call` holds while it runs may conflict.
+    fn apart(&mut self, call: &Called<'a>) {
+        let operands = self.operands(call);
         for (i, operand) in operands.iter().enumerate() {
             let conflict = operands[..i].iter().find_map(|other| {
                 let (against, used) = operand.conflict(other)?;
@@ -333,12 +333,12 @@ impl<'a> Checker<'_, 'a> {
                 return;
             }
         }
-        self.callee(expr, &operands);
+        self.callee(call, &operands);
     }
 
-    /// What the call `expr` of `operands` certainly writes by a route of the
-    /// callee's own is lent neither to it nor by what encloses it.
-    fn callee(&mut self, expr: &'a Expr, operands: &[Operand<'a>]) {
+    /// What `call` of `operands` certainly writes by a route of the callee's own
+    /// is lent neither to it nor by what encloses it.
+    fn callee(&mut self, call: &Called<'a>, operands: &[Operand<'a>]) {
         let depth = self.closures.len();
         let to_call = (operands.iter())
             .filter(|operand| operand.held == Held::Lent)
@@ -353,7 +353,7 @@ impl<'a> Checker<'_, 'a> {
         if lends.peek().is_none() {
             return;
         }
-        let Some(written) = self.writes.written(expr) else {
+        let Some(written) = self.writes.written(call) else {
             return;
         };
         let found =
@@ -369,13 +369,12 @@ impl<'a> Checker<'_, 'a> {
                 until.described()
             ),
         };
-        self.error(message, expr.span());
+        self.error(message, call.expr.span());
     }
 
-    /// Hold what `written`, a scrutinee, an iterable or a handler, lends from
-    /// here on.
-    fn hold_lent(&mut self, written: &'a Expr, until: Until) {
-        let given = Given::of(written);
+    /// Hold what `given`, a scrutinee, an iterable or a handler, lends from here
+    /// on.
+    fn hold_lent(&mut self, given: Given<'a>, until: Until) {
         if let Some(access) = given.lent {
             let uses = self.lent(given.expr, access);
             self.hold_uses(uses, until);
@@ -390,7 +389,7 @@ impl<'a> Checker<'_, 'a> {
 
     /// Hold what `call`, of a walk, is lent, a closure's variables among it: the
     /// walk runs until the loop ends.
-    fn hold_walk(&mut self, call: &'a Expr) {
+    fn hold_walk(&mut self, call: &Called<'a>) {
         for operand in self.operands(call) {
             match operand.held {
                 Held::Lent | Held::Closure => self.hold_uses(operand.uses, Until::LoopEnds),
@@ -436,23 +435,21 @@ impl<'a> Check<'a> for Checker<'_, 'a> {
         }
     }
 
-    fn call(&mut self, call: &'a Expr, at: &mut ()) {
-        if let Some(receiver) = Given::receiver(self.sem, call) {
-            self.place(receiver.expr, receiver.lent.unwrap_or(Access::Read), at);
-        }
-        for given in arguments(self.sem, call) {
+    fn call(&mut self, call: &Called<'a>, (): &mut ()) {
+        for given in &call.given {
             if given.lent.is_some() {
                 self.use_closure(given.expr, given.expr.span());
             }
         }
-        if let Expr::Call(called) = call {
-            self.use_closure(&called.callee, called.span);
-            // These two copy as if through a buffer, so one array may be both.
-            if called.calls_builtin(Intrinsic::ArrayCopy)
-                || called.calls_builtin(Intrinsic::ArrayMove)
-            {
-                return;
-            }
+        if let Some(callee) = call.callee {
+            self.use_closure(callee, call.expr.span());
+        }
+        // These two copy as if through a buffer, so one array may be both.
+        if let Expr::Call(called) = call.expr
+            && (called.calls_builtin(Intrinsic::ArrayCopy)
+                || called.calls_builtin(Intrinsic::ArrayMove))
+        {
+            return;
         }
         self.apart(call);
     }
@@ -467,18 +464,15 @@ impl<'a> Check<'a> for Checker<'_, 'a> {
                 }
             }
             Hold::Guard { scrutinee, pattern } => {
-                if Given::of(scrutinee).lent == Some(Access::Write) {
+                if scrutinee.lent == Some(Access::Write) {
                     self.guarded.extend(bindings(pattern));
                 }
             }
-            Hold::Loop(s) if self.sem.loops_over_walk(s.id) => {
-                self.hold_walk(s.iterable.past_vouched());
-            }
-            Hold::Loop(s) => self.hold_lent(&s.iterable, Until::LoopEnds),
-            Hold::Comprehension { iterable } => self.hold_lent(iterable, Until::LoopEnds),
+            Hold::Loop(iterable) => self.hold_lent(iterable, Until::LoopEnds),
+            Hold::Walk(call) => self.hold_walk(&call),
             Hold::Handlers(handlers) => {
-                for binding in handlers {
-                    self.hold_lent(&binding.handler, Until::HandlerLeaves);
+                for handler in handlers {
+                    self.hold_lent(handler, Until::HandlerLeaves);
                 }
             }
         }

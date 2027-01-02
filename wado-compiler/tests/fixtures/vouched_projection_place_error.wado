@@ -1,0 +1,18 @@
+// A place lent by `&` refuses a write, `vouched` marking its call or not.
+struct Point { x: i32 }
+struct Row { items: List<Point> }
+
+impl Row {
+    fn at(&self, i: i32) -> &Point contract i >= 0 { yield &self.items[i]; }
+}
+
+test {
+    let mut row = Row { items: [Point { x: 1 }] };
+    (vouched row.at(0)).x = 2;
+}
+
+__DATA__
+{
+  "compile_error": ":11:5: analysis error: cannot assign through immutable reference",
+  "test": {}
+}
