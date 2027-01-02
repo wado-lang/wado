@@ -29,11 +29,7 @@ is posted.
 4. Fix. Write a test that fails against the defect, then make the change.
    Rerun step 2's search: every hit must be the deciding place or a caller of
    it. Commit.
-5. Reread `git diff origin/main...HEAD` as the person who changes this code
-   next. Name the place most likely to mislead them, and the wrong code they
-   would write there. If there is such code and the branch made or spread the
-   place, it is a finding: take it through step 2. Otherwise go on.
-6. Invoke `/distill`, run the tests.
+5. Invoke `/distill`, run the tests.
 
 A finding that comes back means step 2's search missed: redo it from there.
 
