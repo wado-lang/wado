@@ -33,6 +33,22 @@ test "a note is where it is referred to" {
     assert markdown(
         "<p>a<span class='ltx_note ltx_role_footnote'><sup class='ltx_note_mark'>1</sup><span class='ltx_note_outer'><span class='ltx_note_content'><sup class='ltx_note_mark'>1</sup><span class='ltx_tag ltx_tag_note'>1</span> See b.</span></span></span>.</p>",
     ) == "a (note: See b.).";
+    // The mark of a note that is written elsewhere.
+    assert markdown(
+        "<p>a<span class='ltx_note ltx_role_footnotemark'><sup class='ltx_note_mark'>1</sup><span class='ltx_note_outer'><span class='ltx_note_content'><span class='ltx_tag ltx_tag_note'>1</span></span></span></span>.</p>",
+    ) == "a.";
+}
+
+test "words among formulas are kept" {
+    assert markdown(
+        `<table class="ltx_eqn_table"><tr><td>${math("a=b")}</td></tr><tr><td colspan="2"><span>where ${math("a")} is the input</span></td></tr></table>`,
+    ) == "$$\na=b \\\\\n\\text{where $a$ is the input}\n$$";
+}
+
+test "a paragraph in a line of code stays on it" {
+    assert markdown(
+        `<div class="ltx_listing"><div class="ltx_listingline"><span class="ltx_lst_space">  </span>x = 1 <div><p>one</p><p>two</p></div></div><div class="ltx_listingline">y</div></div>`,
+    ) == "```\n  x = 1 one two\ny\n```";
 }
 
 test "a link within the paper is its text, and one outward is a link" {

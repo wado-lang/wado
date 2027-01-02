@@ -131,6 +131,9 @@ impl Writer {
     }
 
     pub fn write(&mut self, element: &Element) {
+        if is_left_out(&element) {
+            return;
+        }
         if element.namespace() != Namespace::Html {
             if element.name() == "math" {
                 self.formula(&element);
@@ -140,8 +143,6 @@ impl Writer {
             return;
         }
         match element.name() {
-            "script" | "style" | "button" | "nav" | "template" => {
-            },
             "section" => self.section(&element),
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => self.heading(&element),
             "ul" | "ol" => self.list(&element),
@@ -166,10 +167,6 @@ impl Writer {
     }
 
     fn division(&mut self, element: &Element) {
-        // The authors are in what the API says of the paper.
-        if element.has_class("ltx_authors") || element.has_class("ltx_listing_data") {
-            return;
-        }
         if element.has_class("ltx_listing") {
             self.code(&element);
         } else if element.has_class("ltx_tabular") {
@@ -231,11 +228,6 @@ impl Writer {
         let class = element.attribute("class").unwrap_or("");
         for let name of class.split_whitespace() {
             match name {
-                // What LaTeXML could not read, a ruler, and the marks and labels
-                // around a note.
-                "ltx_ERROR" | "ltx_rule" | "ltx_phantom" | "ltx_note_mark" | "ltx_note_type" | "ltx_tag_note" | "ltx_role_footnotemark" => {
-                    return;
-                },
                 "ltx_note" => {
                     self.text(" ");
                     self.line.push_str(`(note: ${one_line(self.part(&element))})`);
@@ -357,7 +349,8 @@ impl Writer {
         for let line of &lines {
             let mut writer = Writer { base: self.base, is_part: true, is_code: true };
             writer.children(&line);
-            text.push_str(writer.line.trim_ascii_end());
+            // The blocks in a line, if any, stay on it.
+            text.push_str(writer.finish().replace("\n\n", " ").replace("\n", " "));
             text.push_str("\n");
         }
         self.block(`\`\`\`\n${text.trim_end()}\n\`\`\``);
@@ -480,16 +473,13 @@ impl Writer {
                     }
                     continue;
                 }
-                let mut has_formula = false;
-                for let formula of cell.descendants().filter(|e| e.name() == "math") {
-                    has_formula = true;
-                    line.push_str(` ${tex_of(&formula)}`);
+                if holds_words(&cell) {
+                    // In `\text`, a formula stands between dollar signs too.
+                    line.push_str(` \\text{${self.cell(&cell)}}`);
+                    continue;
                 }
-                if !has_formula {
-                    let words = self.cell(&cell);
-                    if !words.is_empty() {
-                        line.push_str(` \\text{${words}}`);
-                    }
+                for let formula of cell.descendants().filter(|e| e.name() == "math") {
+                    line.push_str(` ${tex_of(&formula)}`);
                 }
             }
             if !line.is_empty() {
@@ -500,6 +490,45 @@ impl Writer {
             self.block(`$$\n${lines.join(" \\\\\n")}\n$$`);
         }
     }
+}
+
+/// Whether `element` is no part of the text, whatever else it is.
+fn is_left_out(element: &Element) -> bool {
+    if element.name() matches { "script" | "style" | "button" | "nav" | "template" } {
+        return true;
+    }
+    for let name of element.attribute("class").unwrap_or("").split_whitespace() {
+        match name {
+            // What LaTeXML could not read, and a ruler.
+            "ltx_ERROR" | "ltx_rule" | "ltx_phantom" => {
+                return true;
+            },
+            // The marks and labels around a note.
+            "ltx_note_mark" | "ltx_note_type" | "ltx_tag_note" | "ltx_role_footnotemark" => {
+                return true;
+            },
+            // The API names the authors, and a listing's data repeats its lines.
+            "ltx_authors" | "ltx_listing_data" => {
+                return true;
+            },
+            _ => {
+            },
+        }
+    }
+    return false;
+}
+
+/// Whether `element` holds text outside its formulas.
+fn holds_words(element: &Element) -> bool {
+    return element
+        .children()
+        .any(
+            &|node| match node {
+                Text(text) => !text.trim_ascii().is_empty(),
+                Element(held) => held.name() != "math" && !is_left_out(&held) && holds_words(&held),
+                _ => false,
+            },
+        );
 }
 
 fn is_heading(name: StrSlice) -> bool {

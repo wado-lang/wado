@@ -73,8 +73,9 @@ export class Turns {
     return this.#next - Date.now();
   }
 
-  // How long the others take. Two that want one URL take one turn. One that was
-  // stopped with its client stays among those waiting.
+  // About how long the others take. Those that want one URL count as one turn, as
+  // they are where its answer is kept. One that was stopped with its client stays
+  // among those waiting.
   #expected(url) {
     const live = [...this.#waiting].filter((other) => other.giveUp > Date.now());
     const others = new Set(live.map((other) => other.url));

@@ -27,6 +27,9 @@ global PAGE_GAP: u64 = 15 * SECOND;
 /// A long paper of many formulas runs to a few megabytes.
 global MAX_RESPONSE_BYTES: i32 = 20_000_000;
 
+/// How long arXiv may take to connect, to begin its answer or to go on with it.
+global MAX_SILENCE: Duration = 30 * SECOND as Duration;
+
 /// The sites themselves, over HTTP. Copies of one keep one pace.
 pub struct Sites {
     /// `None` where the host keeps the pace, as of `pages`.
@@ -124,6 +127,9 @@ fn fetch(
 fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[u16, String], Failure> with Client {
     let client = HttpClient::new(origin, {
         headers: { "user-agent": "kite" },
+        connect_timeout: Some(MAX_SILENCE),
+        first_byte_timeout: Some(MAX_SILENCE),
+        between_bytes_timeout: Some(MAX_SILENCE),
     }).unwrap();
     let mut response = match client.request(path, { query }) {
         Ok(response) => move response,
