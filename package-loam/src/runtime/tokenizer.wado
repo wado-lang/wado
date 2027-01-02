@@ -384,10 +384,7 @@ impl BpeTokenizer {
         if within(&self.numbers, c as u32) {
             return i32::min(run_end(&chars, at, |d| within(&self.numbers, d as u32)), at + 3);
         }
-        if let Some(end) = self.symbols_end(&chars, at) {
-            return run_end(&chars, end, |d| d == '\r' || d == '\n' || d == '/');
-        }
-        return blank_end(&chars, at);
+        return self.wordless_end(&chars, at, |d| d == '\r' || d == '\n' || d == '/');
     }
 
     /// Where the piece starting at `at` ends, as Qwen 3.5's pattern splits
@@ -410,18 +407,27 @@ impl BpeTokenizer {
         if c != '\r' && c != '\n' && let end = word_end(at + 1) && end > at + 1 {
             return end;
         }
-        if let Some(end) = self.symbols_end(&chars, at) {
-            return run_end(&chars, end, |d| d == '\r' || d == '\n');
-        }
-        return blank_end(&chars, at);
+        return self.wordless_end(&chars, at, |d| d == '\r' || d == '\n');
     }
 
-    /// One past the run at `at`, after a space or none, of characters that are
-    /// neither whitespace, letter nor number. None where no such run is there.
-    fn symbols_end(&self, chars: &List<char>, at: i32) -> Option<i32> {
+    /// Where a piece of no word and no number ends, as the last alternatives of
+    /// o200k's pattern and Qwen 3.5's have it. Symbols come first, after a space
+    /// or none, and take the run of `trails` that follows them. Then come
+    /// `\s*[\r\n]+`, `\s+(?!\S)` and `\s+`.
+    fn wordless_end(&self, chars: &List<char>, at: i32, trails: fn(char) -> bool) -> i32 {
         let start = if chars[at] == ' ' { at + 1 } else { at };
-        let end = run_end(&chars, start, |d| self.class_of(d) matches { _::Other });
-        return if end > start { Option::Some(end) } else { null };
+        let symbols = run_end(&chars, start, |d| self.class_of(d) matches { _::Other });
+        if symbols > start {
+            return run_end(&chars, symbols, trails);
+        }
+        let spaces = run_end(&chars, at, |d| d.is_whitespace());
+        for let mut q = spaces - 1; q >= at; q -= 1 {
+            if chars[q] == '\r' || chars[q] == '\n' {
+                return q + 1;
+            }
+        }
+        assert spaces > at, "every character starts some alternative of the pattern";
+        return space_run_end(&chars, at, spaces);
     }
 
     /// Where a word from `start` ends under o200k's pattern: capitals then
@@ -690,19 +696,6 @@ fn contraction_end(chars: &List<char>, at: i32, folded: bool) -> Option<i32> {
         }
     }
     return null;
-}
-
-/// Where the whitespace at `at` ends as a piece, by `\s*[\r\n]+`, `\s+(?!\S)`
-/// and `\s+` tried in turn.
-fn blank_end(chars: &List<char>, at: i32) -> i32 {
-    let spaces = run_end(&chars, at, |d| d.is_whitespace());
-    assert spaces > at, "a pattern leaves only whitespace to its last alternatives";
-    for let mut q = spaces - 1; q >= at; q -= 1 {
-        if chars[q] == '\r' || chars[q] == '\n' {
-            return q + 1;
-        }
-    }
-    return space_run_end(&chars, at, spaces);
 }
 
 /// Where a whitespace run from `at` to `end` ends as a piece: a run of two or
