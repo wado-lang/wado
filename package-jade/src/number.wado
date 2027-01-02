@@ -66,8 +66,10 @@ impl Number {
         let d = Decimal::of_token(&de.input, &token);
         let nearest = if let Ok(x) = rounded {
             x;
+        } else if d.negative {
+            f64::NEG_INFINITY;
         } else {
-            f64::from_str(d.scientific()).unwrap();
+            f64::INFINITY;
         };
         if nearest.is_finite() && Decimal::of_f64(nearest) == d {
             return Result::Ok(Number { nearest, decimal: null });

@@ -851,6 +851,8 @@ Two prelude traits parse a value from text, both taking any `AsStrSlice` and ret
 ```wado
 assert i32::from_str("42").unwrap() == 42;
 assert i32::from_str("0x2A").is_err();                  // strict rejects the prefix
+assert u8::from_str("256").is_err();                    // past the range
+assert f32::from_str("1e39").is_err();                  // past the range, never an infinity
 
 assert i32::from_str_lenient("0x2A").unwrap() == 42;    // radix prefixes 0x/0o/0b
 assert i32::from_str_lenient("1_000").unwrap() == 1000; // `_` digit separators
@@ -887,6 +889,13 @@ pub trait LenientFromStr with () {
 report its reason. The two are independent capabilities: a type implements
 either, both, or neither, and neither implies the other. A newtype inherits both
 from its base, so `type Port = u16` parses like `u16`.
+
+### Range
+
+A number the type cannot hold is `Err` under both traits. A float type rounds the
+text once, to nearest with ties to even, and text that rounds past the largest
+finite value is out of range. Only `inf` and `infinity` read as an infinity.
+Text too small for the type rounds to a zero of its sign, which is `Ok`.
 
 ### Leniency
 

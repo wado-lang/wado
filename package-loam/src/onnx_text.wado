@@ -340,10 +340,7 @@ fn read_tensor_attr(s: &onnx::CstStore, toks: &onnx::TokenStream, tensor: i32, n
 /// integer its `int32_data` holds, not as a decimal.
 fn element_bits(name: &String, text: &String, element: ElementKind) -> Result<u32, String> {
     if element matches { _::F32 } {
-        let Ok(v) = f32::from_str(text) else {
-            return Result::Err(`${name}: ${text} is not a float`);
-        };
-        return Result::Ok(v.to_bits());
+        return f32::from_str(text).map(&|v| v.to_bits()).map_err(&|e| `${name}: ${text}: ${e}`);
     }
     let Ok(v) = i32::from_str(text) else {
         return Result::Err(`${name}: ${text} is not a ${element.dtype()} bit pattern`);

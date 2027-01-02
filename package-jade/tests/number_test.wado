@@ -14,6 +14,7 @@ test "a number past f64's range is read and kept" {
     assert `${number("1e400")}` == "1e400";
     assert `${number("-1.5e-400")}` == "-1.5e-400";
     assert number("1e400").to_f64() == f64::INFINITY;
+    assert number("-1e400").to_f64() == f64::NEG_INFINITY;
     assert number("1e-400").to_f64() == 0.0;
 }
 

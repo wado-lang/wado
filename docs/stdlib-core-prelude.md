@@ -6579,6 +6579,14 @@ The input string was empty.
 
 The input was malformed.
 
+#### `PosOverflow`
+
+The value rounded past the largest finite one of the target type.
+
+#### `NegOverflow`
+
+The value rounded past the least finite one of the target type.
+
 ### `pub enum Alignment`
 
 Text alignment for padding.

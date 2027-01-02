@@ -118,12 +118,10 @@ impl NumberLiteral {
 
     /// The bits of the nearest value of `format`.
     fn float_bits(&self, format: &BinaryFormat, target: String) -> u64 {
-        let bits = parse_float_bits(&self.text.as_str_slice(), &format).unwrap();
-        // A magnitude past the largest finite one rounds to the infinity.
-        let infinity = (1 as u64 << format.exponent_bits as u64) - 1 << (format.precision - 1) as u64;
-        if bits & infinity == infinity {
+        // A literal is well formed, so what fails is its range.
+        let Ok(bits) = parse_float_bits(&self.text.as_str_slice(), &format) else {
             self.refuse(target);
-        }
+        };
         return bits;
     }
 

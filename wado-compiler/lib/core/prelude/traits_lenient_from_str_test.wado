@@ -90,6 +90,13 @@ test "float special words" {
     assert f64::from_str_lenient("infinity") matches { Ok(v) && v == f64::INFINITY };
 }
 
+test "a float past its range" {
+    assert `${f64::from_str_lenient("1_0e400").unwrap_err()}` == "float string overflows the target type";
+    assert `${f32::from_str_lenient("-1e39").unwrap_err()}` == "float string underflows the target type";
+    assert f16::from_str_lenient("65_520") matches { Err(_) };
+    assert bf16::from_str_lenient("1e39") matches { Err(_) };
+}
+
 test "float errors" {
     assert f64::from_str_lenient(" 1.0 ") matches { Err(_) };
     assert f64::from_str_lenient("hello") matches { Err(_) };

@@ -231,15 +231,15 @@ test means the same at every level. It covers:
 ### A float past its range does not parse
 
 `from_str` on a float type is an `Err` where the text rounds past the largest
-finite value, as an integer's is where the value does not fit. It answers an
-infinity today, as Rust's does. An integer's `from_str`, a literal and
-`core:json` all refuse what does not fit, so one rule now covers the four:
-out of range is a failure.
+finite value, as an integer's is where the value does not fit. An integer's
+`from_str`, a literal and `core:json` all refuse what does not fit, so one rule
+covers the four: out of range is a failure.
 
 `"inf"` still parses, so an infinity is there for whoever writes one. Text that
 rounds to zero, as `1e-999` does, is a result of rounding and stays `Ok`. The
-price is a difference from Rust, and from IEEE 754's default handling of an
-overflow. `from_str_lenient` follows the same rule.
+price is a difference from Rust, whose `from_str` answers an infinity, and from
+IEEE 754's default handling of an overflow. `from_str_lenient` follows the same
+rule.
 
 ## Consequences
 
@@ -266,7 +266,7 @@ Each step writes its rules into the specification in the same change.
   and every built-in number type implements `From` for it. The agreement test
   passes. A written `T::from(lit)` still prefers an impl for a number, which
   converts the literal at compile time.
-- [ ] `from_str` and `from_str_lenient` on a float type are an `Err` past the
+- [x] `from_str` and `from_str_lenient` on a float type are an `Err` past the
   type's range. Each caller that reads an infinity from them builds it itself,
   as Jade's `Number` does for a number past `f64`.
 - [ ] `T::from(lit)` and `let x: T = lit` take one path, and the literal's own
