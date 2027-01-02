@@ -31,6 +31,9 @@ There are no errors: the HTML Standard gives every text a tree. Tags the page
 leaves out are filled in, so there is always an `html` element, and misnested
 ones are put right.
 
+[`docs/design.md`](./docs/design.md) says why the package is built this way, and
+[`TODO.md`](./TODO.md) lists what it cannot do yet.
+
 ## The Tree
 
 `children` gives every node of an element: elements, text, comments and

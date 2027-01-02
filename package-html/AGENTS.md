@@ -5,6 +5,8 @@ text the tree a browser makes. The `wado-package-standard` skill says where each
 kind of file goes.
 
 - [`README.md`](./README.md) — the user manual.
+- [`docs/design.md`](./docs/design.md) — the design and why, the bounds on a
+  hostile page included.
 - [`TODO.md`](./TODO.md) — open work.
 
 ## Sources
