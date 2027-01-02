@@ -2065,12 +2065,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 impl TypeSystem {
     /// Whether a literal's target type carries impls under a head: a variant
     /// is a target too, which [`Self::struct_name_for_type`] omits
-    /// (`core:value::Value`).
+    /// (`core:value::Value`). A `NumberLiteral` takes a numeric literal as
+    /// itself, so its `From<i32>` is for a value alone.
     fn is_literal_target(&self, target_type: TypeId) -> bool {
-        self.has_struct_head(target_type)
-            || matches!(
-                self.type_table.borrow().get(target_type),
-                ResolvedType::Enum { .. } | ResolvedType::Variant { .. }
-            )
+        let is_number_literal = {
+            let tt = self.type_table.borrow();
+            tt.get_newtype_base(target_type).is_none() && tt.is_number_literal(target_type)
+        };
+        !is_number_literal
+            && (self.has_struct_head(target_type)
+                || matches!(
+                    self.type_table.borrow().get(target_type),
+                    ResolvedType::Enum { .. } | ResolvedType::Variant { .. }
+                ))
     }
 }
