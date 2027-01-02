@@ -1,5 +1,6 @@
 use { HashMap } from "core:collections";
 use { to_string } from "core:json";
+use { emit_tokenizer } from "../src/emit/tokenizer.wado";
 use { BpePipeline, read } from "../src/tokenizer_json.wado";
 use { byte_chars, byte_token } from "../src/runtime/tokenizer.wado";
 
@@ -72,7 +73,7 @@ fn refusal(stage: String, json: String) -> String {
 }
 
 test "GPT-2's pipeline reads as byte-level BPE" {
-    let Ok(BpePipeline { tokens, merges, specials, spelling, .. }) = read(&pipeline("", "")) else {
+    let Ok(BpePipeline { tokens, merges, specials, split, .. }) = read(&pipeline("", "")) else {
         panic("the pipeline is GPT-2's");
     };
     assert tokens.len() == 258;
@@ -83,7 +84,7 @@ test "GPT-2's pipeline reads as byte-level BPE" {
         [97, 98, 257],
     ] as List<[i32, i32, i32]>;
     assert specials == ["<|endoftext|>"] as List<String>;
-    assert spelling matches { _::ByteLevel };
+    assert split matches { _::Gpt2 };
 }
 
 test "the tiny GPT-2's tokenizer.json reads whole" {
@@ -169,6 +170,19 @@ test "Qwen 3.5's pipeline reads as byte-level BPE split by its pattern, its text
     assert read_error(normalized) == "added_tokens: <|endoftext|>: normalized true is not supported";
 }
 
+test "a generated tokenizer names the stages its file does and no other, so it carries no other's data" {
+    let generated = |json: String| emit_tokenizer(&read(&json).unwrap(), &"tokenizer.json", &"wado-lang:loam");
+    let gpt2 = generated(pipeline("", ""));
+    assert gpt2.contains("use { BpeTokenizer, Gpt2Split } from \"wado-lang:loam\";") && !gpt2.contains("core:icu");
+    let qwen = generated(
+        pipeline("pre_tokenizer", sequence([split_by(&QWEN35, "Isolated"), BYTES_ALONE])).replace(
+            "\"normalizer\": null",
+            "\"normalizer\": {\"type\": \"NFC\"}",
+        ),
+    );
+    assert qwen.contains("use { BpeTokenizer, Qwen35Split }") && qwen.contains("use { nfc } from \"core:icu\";");
+}
+
 test "a pre-tokenizer sequence Loam does not generate names itself" {
     let split = split_by(&O200K, "Isolated");
     assert refusal("pre_tokenizer", sequence([split_by(&"\\s+", "Isolated"), BYTES_ALONE])) == "pre_tokenizer: a Split by another pattern is not supported";
@@ -245,7 +259,7 @@ test "Gemma's pipeline reads as SentencePiece's spelling, with its prefix" {
     let Ok(bpe) = read(&gemma("true")) else {
         panic("the pipeline is Gemma's");
     };
-    assert bpe.spelling matches { _::Pieces };
+    assert bpe.split matches { _::Whole };
     assert bpe.tokens.len() == 262;
     assert bpe.tokens[261] == "<eot>";
     assert bpe.merges == [
