@@ -13,8 +13,9 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, FqTraitName,
-    FqTypeName, LocalMethodName,
+    FqTypeName, LocalMethodName, RefKind,
 };
+use crate::source_place::runs_nothing;
 use crate::tir;
 use crate::tir::{EffectRef, FunctionRef, TirEffectOp, TirTypeParam, TypeId};
 use crate::token::Span;
@@ -616,10 +617,65 @@ impl TypeAnnotations {
         self.walks().filter_map(move |facts| map(facts).get(&id))
     }
 
+    /// The type of the value `id` hands on. A literal converted through `From`
+    /// records its own type, and hands on the conversion's.
+    pub(crate) fn handed_on_type(&self, id: AstId) -> Option<TypeId> {
+        (self.literal_conversions.get(&id))
+            .map(|conversion| conversion.target)
+            .or_else(|| self.expression_types.get(&id).copied())
+    }
+
+    /// Whether the expression at `id` is of type `!`, or a newtype over it. Once
+    /// a tuple `for-of` is walked, its body's types are in its elements'
+    /// overlays. The body is one text, so it diverges there only where it does
+    /// for every element.
+    pub(crate) fn is_never(&self, table: &TypeTable, id: AstId) -> bool {
+        if let Some(type_id) = self.handed_on_type(id) {
+            return table.is_never(type_id);
+        }
+        let mut elements = self.all(|facts| &facts.expression_types, id).peekable();
+        elements.peek().is_some() && elements.all(|&type_id| table.is_never(type_id))
+    }
+
     /// Whether the `for` at `id` runs its body where a walk yields, in any of
     /// the walks over it.
     pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {
         (self.all(|facts| &facts.desugars, id)).any(|kind| *kind == DesugarKind::ForOfWalk)
+    }
+
+    /// Whether the `for` at `id` advances an iterator in the place its operand
+    /// names, in any of the walks over it.
+    pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
+        (self.all(|facts| &facts.for_of_iterator, id)).any(|info| info.in_place.is_some())
+    }
+
+    /// How the method the call at `id` runs is lent its receiver: by `&mut` where
+    /// any of the walks over it dispatched to one that is.
+    pub(crate) fn receiver_lend(&self, id: AstId) -> Option<RefKind> {
+        self.all(|facts| &facts.method_dispatch, id)
+            .filter_map(|dispatch| match dispatch.self_kind {
+                ast::SelfKind::None | ast::SelfKind::Value => None,
+                ast::SelfKind::Ref => Some(RefKind::ImmutableReference),
+                ast::SelfKind::MutRef => Some(RefKind::Mut),
+            })
+            .reduce(|one, other| if one == RefKind::Mut { one } else { other })
+    }
+
+    /// Whether the defaults that the call at `id` leaves out certainly run
+    /// nothing, in every walk over it.
+    pub(crate) fn defaults_run_nothing(&self, id: AstId) -> bool {
+        let methods = self.all(|facts| &facts.method_dispatch, id);
+        let statics = self.static_dispatches(id);
+        let inert: IndexSet<AstId> = (methods.map(|dispatch| &dispatch.param_defaults))
+            .chain(statics.map(|dispatch| &dispatch.param_defaults))
+            .flatten()
+            .filter_map(|(_, default)| default.as_ref())
+            .filter(|default| runs_nothing(default))
+            .map(Expr::id)
+            .collect();
+        self.all(|facts| &facts.default_sites, id)
+            .flat_map(|site| &site.defaults)
+            .all(|(left_out, _)| inert.contains(left_out))
     }
 
     /// Every dispatch recorded for the call at `id`, one per walk that reached

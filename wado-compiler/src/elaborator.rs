@@ -21,7 +21,7 @@ mod default_check;
 mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
-mod flow;
+pub(crate) mod flow;
 mod handlers;
 mod held_types;
 mod infer;
@@ -70,7 +70,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use tysys::TypeSystem;
 
-pub(crate) use tysys::ExpandingSteps;
+pub(crate) use tysys::{ExpandingSteps, called_by};
 
 pub(crate) use solver_bridge::{
     ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder, SolverBridge,
@@ -914,7 +914,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     fn ctrl_flow_ctx(&self) -> control_flow::CtrlFlowCtx<'_> {
         control_flow::CtrlFlowCtx {
             types: &self.sem.types,
-            type_table: &self.tysys.type_table,
+            tysys: &self.tysys,
         }
     }
 

@@ -131,6 +131,14 @@ operand — both spellings parse to the same tree, so no fidelity is lost.
 Each entry is the mechanism failing rule 1, or an operand position rule 3 does
 not yet reach — a defect or an open question, never a boundary.
 
+### Rule 1: operands bound too early
+
+- [ ] **Count a default the call fills in among the arguments after a
+  `&place`.** The scan runs before the callee is known, so it sees only the
+  arguments written. Given `global mut CELL: Shared<Point>` and a default that
+  replaces `CELL`, `assert f(CELL, &CELL.value)` lends the old cell's value,
+  and the same call outside an `assert` lends the new one's.
+
 ### Rule 3: operand positions that render nothing
 
 - [ ] **Render a `WithHandler` or `Resume` operand.** A closure renders its

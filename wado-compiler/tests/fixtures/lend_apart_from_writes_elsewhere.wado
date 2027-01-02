@@ -1,0 +1,314 @@
+// A write to a cell or a `global` is no error where it does not certainly reach
+// what is lent: another cell, another field, a branch, or an argument evaluated
+// before the lend starts.
+
+struct Point { x: i32, y: i32 }
+
+global mut ORIGIN: Point = Point { x: 1, y: 2 };
+global mut ITEMS: List<i32> = [1, 2];
+
+fn add(p: &i32, c: Shared<Point>) -> i32 {
+    c.value.x += 100;
+    return p;
+}
+
+fn bump() -> i32 {
+    ORIGIN.x += 1;
+    return ORIGIN.x;
+}
+
+fn sum(p: &Point, n: i32) -> i32 { return p.x + n; }
+
+fn maybe(p: &Point, write: bool) -> i32 {
+    if !write { return p.x; }
+    ORIGIN.x = 7;
+    return 0;
+}
+
+fn branch(p: &Point, write: bool) -> i32 {
+    if write { ORIGIN.x = 7; }
+    return p.x;
+}
+
+fn both(a: &mut List<i32>, b: &List<i32>) { a.push(b[0]); }
+
+test "a field apart" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    assert add(&c.value.y, c) == 2;
+    assert c.value.x == 101;
+}
+
+test "another cell" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    let d = Shared::new(Point { x: 3, y: 4 });
+    assert add(&c.value.x, d) == 1;
+}
+
+fn add_to_new(p: &i32, mut c: Shared<Point>) -> i32 {
+    c = Shared::new(Point { x: 0, y: 0 });
+    c.value.x += 100;
+    return p;
+}
+
+test "a cell replaced since" {
+    let mut c = Shared::new(Point { x: 1, y: 2 });
+    assert add_to_new(&c.value.x, c) == 1;
+    if let Point { x, .. } = &c.value {
+        c = Shared::new(Point { x: 5, y: 6 });
+        c.value.x = 7;
+        assert x == 1;
+    }
+}
+
+fn replace(c: &mut Shared<Point>) -> i32 {
+    c = Shared::new(Point { x: 5, y: 6 });
+    return 1;
+}
+
+fn add_first(c: Shared<Point>, n: i32, p: &Point) -> i32 {
+    c.value.x = 99;
+    return p.x + n;
+}
+
+global mut CELL: Shared<Point> = Shared::new(Point { x: 1, y: 2 });
+
+fn renew() -> i32 { return replace(&mut CELL); }
+
+fn add_default(c: Shared<Point>, p: &Point, n: i32 = renew()) -> i32 {
+    c.value.x = 99;
+    return p.x + n;
+}
+
+test "a cell replaced by a later argument" {
+    let mut c = Shared::new(Point { x: 1, y: 2 });
+    assert add_first(c, replace(&mut c), &c.value) == 6;
+    let sum = add_default(CELL, &CELL.value);
+    assert sum == 6;
+}
+
+impl Point {
+    fn px(&mut self) -> &mut i32 { yield &mut self.x; }
+    fn at(&mut self, i: i32) -> &mut i32 contract i == 0 { yield &mut self.x; }
+}
+
+trait Raised { fn raised(&mut self, by: i32); }
+
+impl Raised for i32 {
+    fn raised(&mut self, by: i32) { self += by; }
+}
+
+// A projection runs once what its place is used with is evaluated.
+fn projected(p: &Point, how: i32, by: Option<i32>) -> Option<i32> {
+    match how {
+        0 => { raise(&mut ORIGIN.px(), by?); },
+        1 => { ORIGIN.px() = by?; },
+        2 => { ORIGIN.px() += by?; },
+        3 => { raise(&mut vouched ORIGIN.at(0), by?); },
+        _ => { ORIGIN.px().raised(by?); },
+    }
+    return Option::Some(p.x);
+}
+
+test "a projection that does not run" {
+    for let how of 0..<5 { assert projected(&ORIGIN, how, null) matches { null }; }
+}
+
+struct Wrap<T> { value: T }
+
+trait Put { fn put(&self); }
+
+impl<T> Put for Wrap<T> { fn put(&self) { ORIGIN.x = 9; } }
+
+impl Put for Wrap<i32> { fn put(&self) {} }
+
+fn put<T>(w: &Wrap<T>, p: &Point) -> i32 {
+    w.put();
+    return p.x;
+}
+
+test "a more specific impl writes nothing" {
+    ORIGIN = Point { x: 1, y: 2 };
+    assert put(&Wrap { value: 1 }, &ORIGIN) == 1;
+}
+
+fn past_one(n: &mut i32) -> bool {
+    n += 1;
+    return n > 1;
+}
+
+test "a cell written in a guard" {
+    let mut found = Option::Some(Shared::new(1));
+    let seen = match &mut found { Some(c) && past_one(&mut c.value) => c.value, _ => 0 };
+    assert seen == 2;
+}
+
+test "an argument evaluated before the lend" {
+    ORIGIN = Point { x: 1, y: 2 };
+    assert sum(&ORIGIN, bump()) == 4;
+}
+
+fn leave_loop(p: &Point, n: i32) -> i32 {
+    for let i of 0..<n { ORIGIN.x = i; }
+    done: {
+        if n == 0 { break done; }
+        ORIGIN.x = 7;
+    }
+    return p.x;
+}
+
+fn one_arm(p: &Point, n: i32) -> i32 {
+    match n { 0 => {}, _ => { ORIGIN.x = n; } }
+    return p.x;
+}
+
+test "a write some path leaves out" {
+    ORIGIN = Point { x: 1, y: 2 };
+    assert maybe(&ORIGIN, false) == 1 && branch(&ORIGIN, false) == 1;
+    assert leave_loop(&ORIGIN, 0) == 1 && one_arm(&ORIGIN, 0) == 1;
+}
+
+test "a cell's holder is assigned" {
+    let mut c = Shared::new([1, 2] as List<i32>);
+    let mut n = 0;
+    for let x of &c.value {
+        if n == 0 { c = Shared::new([9] as List<i32>); }
+        c.value.push(x);
+        n += x;
+    }
+    assert n == 3 && c.value.len() == 3;
+}
+
+test "elements of two cells" {
+    let cells = [Shared::new([1] as List<i32>), Shared::new([2] as List<i32>)] as List<Shared<List<i32>>>;
+    both(&mut cells[0].value, &cells[1].value);
+    assert cells[0].value.len() == 2;
+}
+
+fn stop(p: &Point) -> i32 {
+    panic("no write follows");
+    ORIGIN.x = 7;
+    return p.x;
+}
+
+#[expect_trap]
+test "a write past a call that never returns" {
+    stop(&ORIGIN);
+}
+
+test "a closure's write that may not run, or reaches another cell" {
+    ORIGIN = Point { x: 1, y: 2 };
+    let c = Shared::new(Point { x: 1, y: 2 });
+    let set = |n: i32, d: Shared<Point>| {
+        if n > 0 { ORIGIN.x = n; }
+        d.value.x = 5;
+    };
+    if let Point { x, .. } = &ORIGIN { set(0, c); assert x == 1; }
+    if let Point { x, .. } = &c.value { set(0, Shared::new(Point { x: 0, y: 0 })); assert x == 5; }
+}
+
+test "a read while lent by `&mut`" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    if let Point { x, .. } = &mut c.value {
+        let before = c.value;
+        assert before.x == 1 && sum(&c.value, 1) == 2;
+        x = 5;
+    }
+    assert c.value.x == 5;
+}
+
+fn raise(n: &mut i32, by: i32) { n += by; }
+
+fn raise_by(p: &Point, by: Option<i32>) -> Option<i32> {
+    raise(&mut ORIGIN.x, by?);
+    return Option::Some(p.x);
+}
+
+interface Ping { fn ping() -> i32; }
+interface Pong { fn pong() -> i32; }
+
+struct Count { n: i32 }
+
+impl Ping for Count { fn ping(&mut self) -> i32 { self.n += 1; resume self.n } }
+impl Pong for Count { fn pong(&mut self) -> i32 { resume self.n } }
+
+global mut COUNT: Count = Count { n: 1 };
+
+fn install(c: &Count, n: Option<i32>) -> Option<i32> {
+    with Ping => &mut COUNT, Pong => &mut count(n?) do { Ping::ping(); Pong::pong(); }
+    return Option::Some(c.n);
+}
+
+fn count(n: i32) -> Count { return Count { n }; }
+
+fn assign(p: &Point, at: Option<i32>) -> Option<i32> {
+    let mut xs: List<i32> = [0, 0];
+    xs[at?] = bump();
+    return Option::Some(p.x);
+}
+
+fn assign_global(p: &Point, by: Option<i32>) -> Option<i32> {
+    ORIGIN.x = by?;
+    return Option::Some(p.x);
+}
+
+fn add_global(p: &Point, by: Option<i32>) -> Option<i32> {
+    ORIGIN.x += by?;
+    return Option::Some(p.x);
+}
+
+fn destructure(p: &Point, at: Option<i32>) -> Option<i32> {
+    let mut xs: List<i32> = [0, 0];
+    [xs[at?], ORIGIN.x] = [1, 2];
+    return Option::Some(p.x);
+}
+
+fn fill(p: &Point, base: Option<Point>) -> Option<i32> {
+    let q = Point { ..base?, x: bump() };
+    return Option::Some(p.x + q.x);
+}
+
+fn matched(p: &Point, by: Option<i32>) -> Option<i32> {
+    match &mut pair(&mut ORIGIN, by?) { q => { q.x = 0; } }
+    return Option::Some(p.x);
+}
+
+fn pair(p: &mut Point, by: i32) -> Point { return Point { x: p.x, y: by }; }
+
+test "a lend or a write that an operand leaves before" {
+    ORIGIN = Point { x: 1, y: 2 };
+    assert raise_by(&ORIGIN, null) == null;
+    assert install(&COUNT, null) == null;
+    assert assign(&ORIGIN, null) == null;
+    assert assign_global(&ORIGIN, null) == null;
+    assert add_global(&ORIGIN, null) == null;
+    assert destructure(&ORIGIN, null) == null;
+    assert fill(&ORIGIN, null) == null;
+    assert matched(&ORIGIN, null) == null;
+    assert ORIGIN.x == 1 && COUNT.n == 1;
+}
+
+fn described() -> String {
+    ORIGIN.x = 0;
+    return "unreachable";
+}
+
+fn check(n: &i32) { assert n > 0, described(); }
+
+test "a write in the message of an `assert` that holds" {
+    ORIGIN = Point { x: 1, y: 2 };
+    check(&ORIGIN.x);
+    assert ORIGIN.x == 1;
+}
+
+test "a closure that is called later" {
+    let c = Shared::new([1, 2] as List<i32>);
+    let mut later: List<fn()> = [];
+    for let x of &c.value {
+        later.push(|| c.value.push(x));
+    }
+    for let x of &ITEMS {
+        later.push(|| ITEMS.push(x));
+    }
+    for let f of later { f(); }
+    assert c.value.len() == 4 && ITEMS.len() == 4;
+}

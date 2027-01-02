@@ -1267,12 +1267,14 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
             for ty in &s.type_args {
                 v.visit_type(ty);
             }
-            for field in &s.fields {
-                v.visit_id(field.name_id, field.name_span);
-                v.visit_field_value(field);
-            }
-            for spread in &s.spreads {
-                v.visit_expr(&spread.expr);
+            for member in s.members() {
+                match member {
+                    LiteralMember::Field(_, field) => {
+                        v.visit_id(field.name_id, field.name_span);
+                        v.visit_field_value(field);
+                    }
+                    LiteralMember::Spread(_, spread) => v.visit_expr(&spread.expr),
+                }
             }
         }
         Expr::TupleLiteral(t) => {

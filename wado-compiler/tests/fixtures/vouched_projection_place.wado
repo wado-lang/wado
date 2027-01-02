@@ -1,0 +1,18 @@
+// `vouched` marks the call of a projection, and the place lent is the same.
+struct Point { x: i32 }
+struct Row { items: List<Point> }
+
+impl Row {
+    fn at(&self, i: i32) -> &Point contract i >= 0 { yield &self.items[i]; }
+    fn at_mut(&mut self, i: i32) -> &mut Point contract i >= 0 { yield &mut self.items[i]; }
+}
+
+fn bump(n: &mut i32) { n += 1; }
+
+test {
+    let mut row = Row { items: [Point { x: 1 }] };
+    (vouched row.at_mut(0)).x = 2;
+    bump(&mut (vouched row.at_mut(0)).x);
+    (vouched row.at_mut(0)).x += 1;
+    assert (vouched row.at(0)).x == 4;
+}
