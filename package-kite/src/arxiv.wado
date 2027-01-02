@@ -124,7 +124,7 @@ fn fetch(
         first_byte_timeout: Some(MAX_SILENCE),
         between_bytes_timeout: Some(MAX_SILENCE),
     }).unwrap();
-    let wanted = if pace matches { Some(_) } { MonotonicClock::now() as u64 } else { 0 };
+    let wanted = MonotonicClock::now() as u64;
     let mut answer = in_turn(pace, wanted, &|| read(client.request(path, { query }), origin))?;
     for let _ of 0..<MAX_REDIRECTS {
         let Moved(url) = answer else {

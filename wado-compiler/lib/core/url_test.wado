@@ -1054,7 +1054,9 @@ test "a path, query and fragment are stored percent-encoded, each by its own set
 test "from_parts stores what it is given percent-encoded" {
     let url = Url::from_parts("http", "h", Some("/a b#é?'"), Some("é"));
     assert url.to_string() == "http://h/a%20b%23%C3%A9?%27#%C3%A9";
-    assert Url::from_parts("x", "h", Some("/?'"), null).query == Some("'");
+    let other = Url::from_parts("x", "h", Some("/a\\[b]?'"), null);
+    assert other.path == "/a\\[b]";
+    assert other.query == Some("'");
 }
 
 test "from_parts keeps a malformed authority as the host" {
