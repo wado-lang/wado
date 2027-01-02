@@ -1,0 +1,645 @@
+//! An authorization server in front of the MCP endpoint, for a server whose
+//! users have their accounts at another service. It sends a user there to sign
+//! in, and keeps nothing: what it must remember, the browser or the client
+//! holds for it, sealed.
+//!
+//! https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization,
+//! and OAuth 2.1 as draft-ietf-oauth-v2-1-13 has it, cited as OAuth.
+
+use { encode_url } from "core:base64";
+use { HashMap } from "core:collections";
+use { sha256 } from "core:digest";
+use { to_string } from "core:json";
+use { token_base64url } from "core:secure_random";
+use { Deserialize, Serialize } from "core:serde";
+use { format_query, parse_query, Url } from "core:url";
+use { identify, is_loopback } from "./client.wado";
+use { ConsentPage, stopped } from "./page.wado";
+use { Server } from "./protocol.wado";
+use { Purpose, Seals } from "./seal.wado";
+use { Web } from "./web.wado";
+use { Random } from "wasi:random";
+
+/// How long a person may take over one step, in seconds.
+global STEP_SECONDS: i64 = 600;
+
+/// How long a client has to redeem a code, in seconds.
+global CODE_SECONDS: i64 = 60;
+
+/// A service people have accounts at, which signs them in for this server.
+pub trait SignIn with _ {
+    /// What has to be remembered while the user is at the service.
+    type Started: Serialize + Deserialize;
+    /// What an access token holds: all it takes to act for the user.
+    type Session: Serialize + Deserialize;
+    /// What a refresh token holds: all it takes to begin the next session.
+    type Renewal: Serialize + Deserialize;
+    type Server: Server;
+
+    fn about(&self) -> Service with ();
+
+    /// Begin to sign `account` in, or say what is wrong with it. The service is
+    /// to send the browser back to `/callback` at `origin`, this server's own.
+    fn start(&mut self, origin: String, account: String) -> Result<Departure<Self::Started>, String>;
+
+    /// Turn the `code` the service gave into a session.
+    fn finish(&mut self, started: Self::Started, code: String) -> Result<Grant<Self::Session, Self::Renewal>, Refusal>;
+
+    fn renew(&mut self, renewal: Self::Renewal) -> Result<Grant<Self::Session, Self::Renewal>, Refusal>;
+
+    /// The server that answers the holder of `session`.
+    fn server(&self, session: Self::Session) -> Self::Server;
+
+    /// The JSON this service reads at `path` of `origin`, such as what it is to know of its
+    /// own client.
+    fn document(&self, origin: String, path: String) -> Option<String> with () {
+        return null;
+    }
+}
+
+/// What the page that asks for consent says.
+pub struct Service {
+    /// The name of this server.
+    pub server: String,
+    /// The name of the service.
+    pub name: String,
+    pub account_label: String,
+    pub account_example: String,
+    /// A sentence on what a client can do once signed in.
+    pub access: String,
+}
+
+/// Where the service signs the user in.
+pub struct Departure<Begun> {
+    pub url: String,
+    /// What the service will send back in `state` and `iss`.
+    pub state: String,
+    pub issuer: String,
+    pub started: Begun,
+}
+
+pub struct Grant<Session, Renewal> {
+    pub session: Session,
+    /// How long the session lasts, in seconds.
+    pub expires_in: i64,
+    pub renewal: Option<Renewal>,
+}
+
+pub variant Refusal {
+    /// The user has to sign in again.
+    Ended(String),
+    /// The same request may succeed later.
+    Unavailable(String),
+}
+
+/// The server's own addresses.
+internal struct Addresses {
+    /// Its origin, which is also its name as an authorization server.
+    internal issuer: String,
+    /// The path of the MCP endpoint.
+    internal path: String,
+}
+
+impl Addresses {
+    internal fn resource(&self) -> String {
+        return `${self.issuer}${self.path}`;
+    }
+
+    /// RFC 9728 §3.1.
+    fn metadata_path(&self) -> String {
+        return `/.well-known/oauth-protected-resource${self.path}`;
+    }
+}
+
+/// An HTTP request, to any path but the MCP endpoint's.
+internal struct Visit {
+    internal is_post: bool,
+    internal path: String,
+    internal query: String = "",
+    /// The page that sent it, where that is a browser's business.
+    internal origin: Option<String> = null,
+    internal cookie: String = "",
+    internal body: String = "",
+}
+
+internal struct Page {
+    internal status: u16,
+    internal headers: List<[String, String]>,
+    internal body: String = "",
+}
+
+internal struct Gate {
+    internal addresses: Addresses,
+    internal seals: Seals,
+    /// In seconds since the Unix epoch.
+    internal now: i64,
+}
+
+/// What an MCP client asked for, sealed in the form until the user agrees.
+struct Asked {
+    client_id: String,
+    client_name: String,
+    redirect_uri: String,
+    state: Option<String>,
+    code_challenge: String,
+    /// The browser the form was made for.
+    browser: String,
+    until: i64,
+}
+
+/// A sign-in under way at the service, sealed in a cookie.
+struct UnderWay<Begun> {
+    client_id: String,
+    redirect_uri: String,
+    state: Option<String>,
+    code_challenge: String,
+    service_state: String,
+    service_issuer: String,
+    started: Begun,
+    until: i64,
+}
+
+/// An authorization code. The service redeems the code inside once alone, which
+/// is what makes this one good for one use.
+struct Code<Begun> {
+    client_id: String,
+    redirect_uri: String,
+    code_challenge: String,
+    started: Begun,
+    service_code: String,
+    until: i64,
+}
+
+struct AccessToken<Session> {
+    session: Session,
+    until: i64,
+}
+
+struct RefreshToken<Renewal> {
+    client_id: String,
+    renewal: Renewal,
+}
+
+/// An error of the token endpoint (OAuth §3.2.4).
+struct TokenError {
+    status: u16 = 400,
+    error: String,
+    description: String,
+}
+
+/// Binds the form to the browser it was made for. Without it, a page could send
+/// a form of its own making and skip the question.
+global BROWSER_COOKIE: String = "mcp-browser";
+global SIGN_IN_COOKIE: String = "mcp-sign-in";
+
+impl Gate {
+    /// The session `authorization`, the header, gives access to, or the page that
+    /// starts signing in.
+    internal fn admit<S: Deserialize>(&self, authorization: &Option<String>) -> Result<S, Page> {
+        let Some(given) = authorization else {
+            return Result::Err(self.challenge(""));
+        };
+        if let Some([scheme, token]) = given.split_once(" ")
+            && scheme.eq_ignore_ascii_case("bearer")
+            && let Some(opened) = self.seals.open::<AccessToken<S>>(Purpose::AccessToken, &token.trim().to_string())
+            && self.now < opened.until {
+            return Result::Ok(opened.session);
+        }
+        return Result::Err(self.challenge(
+            `error="invalid_token", error_description="The access token is invalid or has expired", `,
+        ));
+    }
+
+    fn challenge(&self, error: String) -> Page {
+        let metadata = `${self.addresses.issuer}${self.addresses.metadata_path()}`;
+        return Page {
+            status: 401,
+            headers: [
+                ["www-authenticate", `Bearer ${error}resource_metadata="${metadata}"`],
+            ],
+        };
+    }
+
+    /// Answer a request to any path but the MCP endpoint's.
+    internal fn visit<S: SignIn>(&self, service: &mut S, visit: &Visit) -> Page with (Random, Web, _) {
+        // A browser names the origin of a form's page, and the one form here is
+        // this server's own.
+        if let Some(origin) = &visit.origin && origin != self.addresses.issuer {
+            return Page { status: 403, headers: [] };
+        }
+        let document = self.document(&service, &visit.path);
+        let allowed = match visit.path {
+            "/authorize" => "GET, POST",
+            "/token" => "POST",
+            "/callback" => "GET",
+            _ => {
+                if document matches { null } {
+                    return Page { status: 404, headers: [] };
+                }
+                "GET";
+            },
+        };
+        if !allowed.contains(if visit.is_post { "POST" } else { "GET" }) {
+            return Page {
+                status: 405,
+                headers: [
+                    ["allow", allowed],
+                ],
+            };
+        }
+        return match visit.path {
+            "/authorize" && visit.is_post => self.agreed(&mut service, &visit),
+            "/authorize" => self.ask(&service.about(), &visit),
+            "/token" => self.token(&mut service, &visit.body),
+            "/callback" => self.returned::<S>(&service.about(), &visit),
+            _ => json(200, document.unwrap()),
+        };
+    }
+
+    fn document<S: SignIn>(&self, service: &S, path: &String) -> Option<String> with _ {
+        let { issuer, .. } = self.addresses;
+        if path == self.addresses.metadata_path() {
+            struct ProtectedResource {
+                resource: String,
+                authorization_servers: List<String>,
+                bearer_methods_supported: List<String>,
+            }
+
+            return Option::Some(to_string(&ProtectedResource {
+                resource: self.addresses.resource(),
+                authorization_servers: [issuer],
+                bearer_methods_supported: ["header"],
+            }).unwrap());
+        }
+        if path == "/.well-known/oauth-authorization-server" {
+            // RFC 8414 §2, RFC 9207 §3 and CIMD §5.
+
+            struct AuthorizationServer {
+                issuer: String,
+                authorization_endpoint: String,
+                token_endpoint: String,
+                response_types_supported: List<String>,
+                grant_types_supported: List<String>,
+                token_endpoint_auth_methods_supported: List<String>,
+                code_challenge_methods_supported: List<String>,
+                authorization_response_iss_parameter_supported: bool,
+                client_id_metadata_document_supported: bool,
+            }
+
+            return Option::Some(to_string(&AuthorizationServer {
+                issuer,
+                authorization_endpoint: `${issuer}/authorize`,
+                token_endpoint: `${issuer}/token`,
+                response_types_supported: ["code"],
+                grant_types_supported: ["authorization_code", "refresh_token"],
+                token_endpoint_auth_methods_supported: ["none"],
+                code_challenge_methods_supported: ["S256"],
+                authorization_response_iss_parameter_supported: true,
+                client_id_metadata_document_supported: true,
+            }).unwrap());
+        }
+        return service.document(issuer, path);
+    }
+
+    /// The authorization endpoint: ask the user whether the client may go on.
+    fn ask(&self, service: &Service, visit: &Visit) -> Page with (Random, Web) {
+        let asked = match self.asked(&visit) {
+            Ok(asked) => asked,
+            // The browser is sent nowhere: whoever wrote a wrong request may have
+            // written it to have this server redirect to a page of theirs.
+            Err(reason) => {
+                return html(400, stopped(service.server, reason), []);
+            },
+        };
+        return html(200, self.consent(&service, &asked, "", null), [
+            self.cookie(BROWSER_COOKIE, asked.browser, "Strict", STEP_SECONDS),
+        ]);
+    }
+
+    /// The valid request `visit` makes (OAuth §4.1.1).
+    fn asked(&self, visit: &Visit) -> Result<Asked, String> with (Random, Web) {
+        let query = parameters(&visit.query)?;
+        let document = identify(required(&query, "client_id")?)?;
+        let redirect_uri = required(&query, "redirect_uri")?;
+        if !document.admits(&redirect_uri) {
+            return Result::Err(`${document.client_id} does not list this redirect_uri`);
+        }
+        if required(&query, "response_type")? != "code" {
+            return Result::Err("response_type must be code");
+        }
+        let code_challenge = required(&query, "code_challenge")?;
+        if query.get("code_challenge_method") != Option::Some("S256") {
+            return Result::Err("code_challenge_method must be S256");
+        }
+        // The specification has a client send it. One that does not gets a token for
+        // this server all the same, since there is no other.
+        if let Some(target) = query.get("resource") && target != self.addresses.resource() {
+            return Result::Err(`resource must be ${self.addresses.resource()}`);
+        }
+        return Result::Ok(Asked {
+            client_id: document.client_id,
+            client_name: document.client_name,
+            redirect_uri,
+            state: query.get("state"),
+            code_challenge,
+            // Another tab may have a form of its own open.
+            browser: self.held_cookie(&visit, BROWSER_COOKIE).unwrap_or(token_base64url(16)),
+            until: self.now + STEP_SECONDS,
+        });
+    }
+
+    fn consent(&self, service: &Service, asked: &Asked, account: String, problem: Option<String>) -> String with Random {
+        let back = Url::from_str(asked.redirect_uri).unwrap();
+        return ConsentPage {
+            server: service.server,
+            service: service.name,
+            account_label: service.account_label,
+            account_example: service.account_example,
+            access: service.access,
+            client_name: asked.client_name,
+            client_host: Url::from_str(asked.client_id).unwrap().host,
+            redirect_host: back.host,
+            redirects_to_this_computer: is_loopback(&back),
+            request: self.seals.seal(Purpose::Consent, &asked),
+            account,
+            problem,
+        }.to_html();
+    }
+
+    /// The user agreed: send the browser to the service.
+    fn agreed<S: SignIn>(&self, service: &mut S, visit: &Visit) -> Page with (Random, _) {
+        let about = service.about();
+        let expired = "This page is no longer valid.";
+        let Ok(form) = parameters(&visit.body) else {
+            return html(400, stopped(about.server, expired), []);
+        };
+        let Some(asked) = self.seals.open::<Asked>(Purpose::Consent, &form.get("request").unwrap_or("")) else {
+            return html(400, stopped(about.server, expired), []);
+        };
+        let browser = self.held_cookie(&visit, BROWSER_COOKIE).unwrap_or("");
+        if self.now >= asked.until || !eq_constant_time(&browser, &asked.browser) {
+            return html(400, stopped(about.server, expired), []);
+        }
+        let account = form.get("account").unwrap_or("").trim().to_string();
+        let departure = match service.start(self.addresses.issuer, account) {
+            Ok(departure) => departure,
+            Err(problem) => {
+                return html(200, self.consent(&about, &asked, account, Option::Some(problem)), []);
+            },
+        };
+        let under_way = self.seals.seal(Purpose::SignIn, &UnderWay::<S::Started> {
+            client_id: asked.client_id,
+            redirect_uri: asked.redirect_uri,
+            state: asked.state,
+            code_challenge: asked.code_challenge,
+            service_state: departure.state,
+            service_issuer: departure.issuer,
+            started: departure.started,
+            until: self.now + STEP_SECONDS,
+        });
+        // `Lax`, since the service's page is what sends the browser back.
+        return redirect(departure.url, [self.cookie(SIGN_IN_COOKIE, under_way, "Lax", STEP_SECONDS)]);
+    }
+
+    /// The service sent the browser back: give the client its code.
+    fn returned<S: SignIn>(&self, about: &Service, visit: &Visit) -> Page with Random {
+        let lost = html(400, stopped(about.server, "This sign-in has expired, or began in another browser."), []);
+        let Ok(query) = parameters(&visit.query) else {
+            return lost;
+        };
+        let sealed = self.held_cookie(&visit, SIGN_IN_COOKIE).unwrap_or("");
+        let Some(under_way) = self.seals.open::<UnderWay<S::Started>>(Purpose::SignIn, &sealed) else {
+            return lost;
+        };
+        if self.now >= under_way.until
+            || query.get("state") != Option::Some(under_way.service_state)
+            || query.get("iss") != Option::Some(under_way.service_issuer) {
+            return lost;
+        }
+        let mut answer: HashMap<String, String> = {};
+        if let Some(service_code) = query.get("code") {
+            answer["code"] = self.seals.seal(Purpose::Code, &Code::<S::Started> {
+                client_id: under_way.client_id,
+                redirect_uri: under_way.redirect_uri,
+                code_challenge: under_way.code_challenge,
+                started: under_way.started,
+                service_code,
+                until: self.now + CODE_SECONDS,
+            });
+        } else {
+            let denied = query.get("error") == Option::Some("access_denied");
+            answer["error"] = if denied { "access_denied" } else { "server_error" };
+        }
+        if let Some(state) = under_way.state {
+            answer["state"] = state;
+        }
+        answer["iss"] = self.addresses.issuer;
+        let separator = if under_way.redirect_uri.contains("?") { "&" } else { "?" };
+        return redirect(`${under_way.redirect_uri}${separator}${format_query(answer)}`, [
+            self.cookie(SIGN_IN_COOKIE, "", "Lax", 0),
+        ]);
+    }
+
+    /// The token endpoint (OAuth §3.2).
+    fn token<S: SignIn>(&self, service: &mut S, body: &String) -> Page with (Random, _) {
+        struct Issued {
+            access_token: String,
+            token_type: String,
+            expires_in: i64,
+            refresh_token: String,
+        }
+
+        struct IssuedOnce {
+            access_token: String,
+            token_type: String,
+            expires_in: i64,
+        }
+
+        struct Failed {
+            error: String,
+            error_description: String,
+        }
+
+        let [client_id, grant] = match self.granted(&mut service, &body) {
+            Ok(granted) => granted,
+            Err({ status, error, description }) => {
+                return json(status, to_string(&Failed { error, error_description: printable(description) }).unwrap());
+            },
+        };
+        let access_token = self.seals.seal(Purpose::AccessToken, &AccessToken::<S::Session> {
+            session: grant.session,
+            until: self.now + grant.expires_in,
+        });
+        let token_type = "Bearer";
+        let expires_in = grant.expires_in;
+        let Some(renewal) = grant.renewal else {
+            return json(200, to_string(&IssuedOnce { access_token, token_type, expires_in }).unwrap());
+        };
+        let refresh_token = self.seals.seal(Purpose::RefreshToken, &RefreshToken::<S::Renewal> { client_id, renewal });
+        return json(200, to_string(&Issued { access_token, token_type, expires_in, refresh_token }).unwrap());
+    }
+
+    fn granted<S: SignIn>(
+        &self,
+        service: &mut S,
+        body: &String,
+    ) -> Result<[String, Grant<S::Session, S::Renewal>], TokenError> with _ {
+        let form = parameters(&body).map_err(&|e| invalid_request(e))?;
+        let need = |name: String| required(&form, name).map_err(&|e| invalid_request(e));
+        let client_id = need("client_id")?;
+        if let Some(target) = form.get("resource") && target != self.addresses.resource() {
+            // RFC 8707 §2.
+            return Result::Err(TokenError {
+                error: "invalid_target",
+                description: `resource must be ${self.addresses.resource()}`,
+            });
+        }
+        let granted = match need("grant_type")? {
+            "authorization_code" => {
+                let given = need("code")?;
+                let verifier = need("code_verifier")?;
+                let Some(code) = self.seals.open::<Code<S::Started>>(Purpose::Code, &given) else {
+                    return Result::Err(invalid_grant("code is not one this server issued"));
+                };
+                if self.now >= code.until {
+                    return Result::Err(invalid_grant("code has expired"));
+                }
+                if client_id != code.client_id
+                    || form.get("redirect_uri").unwrap_or(code.redirect_uri) != code.redirect_uri {
+                    return Result::Err(invalid_grant("code was issued to another client or redirect_uri"));
+                }
+                // RFC 7636 §4.6. Checked before the service sees its code, so that a
+                // thief without the verifier does not use it up.
+                if encode_url(&sha256(&verifier)) != code.code_challenge {
+                    return Result::Err(invalid_grant("code_verifier does not match code_challenge"));
+                }
+                service.finish(code.started, code.service_code);
+            },
+            "refresh_token" => {
+                let given = need("refresh_token")?;
+                let Some(token) = self.seals.open::<RefreshToken<S::Renewal>>(Purpose::RefreshToken, &given) else {
+                    return Result::Err(invalid_grant("refresh_token is not one this server issued"));
+                };
+                if client_id != token.client_id {
+                    return Result::Err(invalid_grant("refresh_token was issued to another client"));
+                }
+                service.renew(token.renewal);
+            },
+            _ => {
+                return Result::Err(TokenError {
+                    error: "unsupported_grant_type",
+                    description: "grant_type must be authorization_code or refresh_token",
+                });
+            },
+        };
+        return match granted {
+            Ok(grant) => Result::Ok([client_id, grant]),
+            Err(Ended(reason)) => Result::Err(invalid_grant(reason)),
+            Err(Unavailable(reason)) => Result::Err(TokenError {
+                status: 503,
+                error: "temporarily_unavailable",
+                description: reason,
+            }),
+        };
+    }
+
+    /// A header that sets a cookie, for as many seconds as `lifetime`.
+    fn cookie(&self, name: String, value: String, same_site: String, lifetime: i64) -> [String, String] {
+        let secure = if self.is_https() { "; Secure" } else { "" };
+        return [
+            "set-cookie",
+            `${self.cookie_name(name)}=${value}; Path=/; HttpOnly; SameSite=${same_site}; Max-Age=${lifetime}${secure}`,
+        ];
+    }
+
+    fn held_cookie(&self, visit: &Visit, name: String) -> Option<String> {
+        let prefix = `${self.cookie_name(name)}=`;
+        for let pair of visit.cookie.split(";") {
+            if let Some(value) = pair.trim().strip_prefix(prefix) && !value.is_empty() {
+                return Option::Some(value.to_string());
+            }
+        }
+        return null;
+    }
+
+    /// With the prefix, no other host under the same domain can set the cookie. It
+    /// needs HTTPS, which a server on the user's own machine does without.
+    fn cookie_name(&self, name: String) -> String {
+        return if self.is_https() { `__Host-${name}` } else { name };
+    }
+
+    fn is_https(&self) -> bool {
+        return self.addresses.issuer.starts_with("https:");
+    }
+}
+
+/// The form-encoded parameters in `text`. "Request and response parameters
+/// defined by this specification MUST NOT be included more than once."
+fn parameters(text: &String) -> Result<HashMap<String, String>, String> {
+    let read = parse_query(text);
+    if text.split("&").filter(|part| !part.is_empty()).count() != read.len() {
+        return Result::Err("a parameter is repeated");
+    }
+    return Result::Ok(read);
+}
+
+fn required(given: &HashMap<String, String>, name: String) -> Result<String, String> {
+    return given.get(name).ok_or(`${name} is missing`);
+}
+
+fn invalid_request(description: String) -> TokenError {
+    return TokenError { error: "invalid_request", description };
+}
+
+fn invalid_grant(description: String) -> TokenError {
+    return TokenError { error: "invalid_grant", description };
+}
+
+/// `text` as an `error_description`, which "MUST NOT include characters outside
+/// the set %x20-21 / %x23-5B / %x5D-7E".
+fn printable(text: String) -> String {
+    let mut out = "";
+    for let c of text.chars() {
+        out.push(if ' ' <= c <= '~' && c != '"' && c != '\\' { c } else { '\'' });
+    }
+    return out;
+}
+
+fn json(status: u16, body: String) -> Page {
+    return Page {
+        status,
+        headers: [
+            ["content-type", "application/json"],
+            ["cache-control", "no-store"],
+        ],
+        body,
+    };
+}
+
+fn html(status: u16, body: String, cookies: List<[String, String]>) -> Page {
+    let mut headers: List<[String, String]> = [
+        ["content-type", "text/html; charset=utf-8"],
+        ["cache-control", "no-store"],
+        // No `form-action`: a browser holds the redirect that answers a form to
+        // it, and that goes to the service.
+        [
+            "content-security-policy",
+            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+        ],
+        // Under `no-referrer` a browser says that a form comes from no origin.
+        ["referrer-policy", "same-origin"],
+    ];
+    headers.extend(&cookies);
+    return Page { status, headers, body };
+}
+
+/// 303, so that a browser does not send a form on to the next server.
+fn redirect(url: String, cookies: List<[String, String]>) -> Page {
+    let mut headers: List<[String, String]> = [
+        ["location", url],
+        ["cache-control", "no-store"],
+        ["referrer-policy", "no-referrer"],
+    ];
+    headers.extend(&cookies);
+    return Page { status: 303, headers };
+}

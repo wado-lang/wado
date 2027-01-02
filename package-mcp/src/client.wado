@@ -1,0 +1,83 @@
+//! Who an MCP client is: a URL, whose document says where the client may be
+//! sent an authorization code. Read from
+//! draft-ietf-oauth-client-id-metadata-document-00, cited as CIMD.
+
+use { from_string } from "core:json";
+use { Url } from "core:url";
+use { is_public, Web } from "./web.wado";
+
+/// "The recommended maximum response size for client metadata documents is 5
+/// kilobytes." (CIMD §6.6)
+global MAX_DOCUMENT_BYTES: i32 = 5_120;
+
+pub struct ClientDocument {
+    pub client_id: String,
+    pub client_name: String,
+    pub redirect_uris: List<String>,
+    pub token_endpoint_auth_method: String = "none",
+}
+
+/// The document at the URL `client_id`, or why it does not identify a client.
+internal fn identify(client_id: String) -> Result<ClientDocument, String> with Web {
+    let Ok(url) = Url::from_str(client_id) else {
+        return Result::Err("client_id is not a URL");
+    };
+    // "Client identifier URLs MUST have an "https" scheme, MUST contain a path
+    // component, MUST NOT contain single-dot or double-dot path segments, MUST
+    // NOT contain a fragment component and MUST NOT contain a username or
+    // password" (CIMD §3). A URL that parsing changes may hold dot segments.
+    if !is_public(&url) || url.path == "/" || url.fragment matches { Some(_) } || url.to_string() != client_id {
+        return Result::Err("client_id is not the HTTPS URL of a client's metadata document");
+    }
+    let response = Web::send({
+        url: client_id,
+        headers: { accept: "application/json" },
+        max_bytes: MAX_DOCUMENT_BYTES,
+    })?;
+    if response.status != 200 {
+        return Result::Err(`${client_id} answered ${response.status}`);
+    }
+    let document = from_string::<ClientDocument>(response.body).map_err(
+        &|e| `${client_id} is not a client's metadata document: ${e}`,
+    )?;
+    if document.client_id != client_id {
+        return Result::Err(`${client_id} describes another client`);
+    }
+    if document.token_endpoint_auth_method != "none" {
+        return Result::Err("only a public client can sign in here");
+    }
+    return Result::Ok(document);
+}
+
+impl ClientDocument {
+    /// Whether an authorization code may be sent to `redirect_uri`.
+    internal fn admits(&self, redirect_uri: &String) -> bool {
+        let Ok(wanted) = Url::from_str(redirect_uri) else {
+            return false;
+        };
+        // "All redirect URIs MUST be either `localhost` or use HTTPS."
+        if wanted.fragment matches { Some(_) } || wanted.scheme != "https" && !is_loopback(&wanted) {
+            return false;
+        }
+        // "The authorization server MUST ensure that the two URIs are equal … The
+        // only exception is native apps using a localhost URI: In this case, the
+        // authorization server MUST allow variable port numbers."
+        // (draft-ietf-oauth-v2-1-13 §4.1.1)
+        return self.redirect_uris.contains(&redirect_uri)
+            || is_loopback(&wanted)
+                && self.redirect_uris
+                    .into_iter()
+                    .any(
+                        &|registered| Url::from_str(registered) matches { Ok(url) && Url { ..url, port: null } == Url {
+                            ..wanted,
+                            port: null,
+                        } },
+                    );
+    }
+}
+
+/// Whether `url` is a server on the user's own machine.
+internal fn is_loopback(url: &Url) -> bool {
+    let names: List<String> = ["localhost", "127.0.0.1", "::1"];
+    return url.scheme == "http" && names.contains(&url.host);
+}
