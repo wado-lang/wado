@@ -1,9 +1,10 @@
 # Skein
 
 Skein is an MCP server that reads Bluesky: over stdio what is public, and on a
-Cloudflare Worker what the account that signed in can see. The `wado-package-standard` skill says where each kind
-of file goes.
+Cloudflare Worker what the account that signed in can see. The
+`wado-package-standard` skill says where each kind of file goes.
 
+- [`TODO.md`](./TODO.md) — open work.
 - [`package-mcp`](../package-mcp/README.md) speaks the protocol. What any MCP
   server would need goes there.
 - A tool returns the fewest fields a model can act on. A new field is not a
