@@ -214,11 +214,16 @@ fn labeled_block_stmt(body: &Body, stmt: StmtId) -> Option<(&str, BlockId)> {
     }
 }
 
-/// The block of `stmt`, a labeled block whose only `break` to its label is its
-/// last statement and carries no value.
-fn tail_break_only_block(body: &Body, stmt: StmtId) -> Option<BlockId> {
+/// The statements `stmt` comes to, and the block holding them, where `stmt` is a
+/// labeled block nothing leaves early: no `break` names it, or only one that is
+/// its last statement and carries no value.
+fn flattened_block(body: &Body, stmt: StmtId) -> Option<(BlockId, &[StmtId])> {
     let (label, inner) = labeled_block_stmt(body, stmt)?;
-    let (&last, before) = body.blocks[inner].stmts.split_last()?;
+    let stmts = &body.blocks[inner].stmts;
+    if !block_has_break_to(body, inner, label) {
+        return Some((inner, stmts));
+    }
+    let (&last, before) = stmts.split_last()?;
     let StmtKind::Break {
         label: Some(brk_label),
         value: None,
@@ -227,19 +232,15 @@ fn tail_break_only_block(body: &Body, stmt: StmtId) -> Option<BlockId> {
         return None;
     };
     (brk_label == label && !before.iter().any(|&s| stmt_has_break_to(body, s, label)))
-        .then_some(inner)
+        .then_some((inner, before))
 }
 
 fn ends_with_terminator_stmt(body: &Body, stmts: &[StmtId]) -> bool {
     stmts.last().is_some_and(|&s| body.stmts[s].kind.is_jump())
 }
 
-fn unused_label_flattenable(body: &Body, label: &str, inner: BlockId) -> bool {
-    body.blocks[inner].stmts.is_empty() || !block_has_break_to(body, inner, label)
-}
-
 fn stmt_dominated(body: &Body, stmt: StmtId) -> bool {
-    let base = match &body.stmts[stmt].kind {
+    match &body.stmts[stmt].kind {
         StmtKind::If { .. } => is_empty_if(body, stmt),
         StmtKind::Expr(e)
             if e.as_value()
@@ -247,10 +248,8 @@ fn stmt_dominated(body: &Body, stmt: StmtId) -> bool {
         {
             true
         }
-        _ => labeled_block_stmt(body, stmt)
-            .is_some_and(|(label, block)| unused_label_flattenable(body, label, block)),
-    };
-    base || tail_break_only_block(body, stmt).is_some()
+        _ => flattened_block(body, stmt).is_some(),
+    }
 }
 
 enum ConstIf {
@@ -318,25 +317,8 @@ fn eliminate_dead_stmts(engine: &mut Engine, block: BlockId, markers: MarkerBuil
         if terminated {
             continue;
         }
-        // Labeled block with unused label → flatten its stmts in.
-        if let Some((label, inner)) = labeled_block_stmt(engine.body, stmt)
-            && unused_label_flattenable(engine.body, label, inner)
-        {
-            let inner_stmts = engine.body.blocks[inner].stmts.clone();
-            if ends_with_terminator_stmt(engine.body, &inner_stmts) {
-                terminated = true;
-            }
-            new_stmts.extend(inner_stmts);
-            consumed_inner.push(inner);
-            continue;
-        }
-        // (C2) Labeled block whose only `break LABEL` is a value-less tail.
-        if let Some(inner) = tail_break_only_block(engine.body, stmt) {
-            let mut inner_stmts = engine.body.blocks[inner].stmts.clone();
-            inner_stmts.pop();
-            if ends_with_terminator_stmt(engine.body, &inner_stmts) {
-                terminated = true;
-            }
+        if let Some((inner, inner_stmts)) = flattened_block(engine.body, stmt) {
+            terminated = ends_with_terminator_stmt(engine.body, inner_stmts);
             new_stmts.extend(inner_stmts);
             consumed_inner.push(inner);
             continue;
