@@ -9,11 +9,13 @@ of the build.
 | ---------- | ----------------------- | ----------------------------------------- |
 | `http-bin` | `example/http_bin.wado` | <https://http-bin.wado-lang.workers.dev>  |
 | `skein`    | `package-skein`         | <https://skein.wado-lang.workers.dev/mcp> |
+| `kite`     | `package-kite`          | <https://kite.wado-lang.workers.dev/mcp>  |
 
-Both are public. `http-bin` answers a request with that request's own headers
+All are public. `http-bin` answers a request with that request's own headers
 and body.
 
-Deploying replaces one at once. Neither keeps state, so a deploy loses nothing
+Deploying replaces one at once. None holds data of its own (`kite`
+keeps only copies of arXiv's pages), so a deploy loses nothing
 and needs no approval. Run `npx cf dev` and `npx cf deploy --dry-run` first.
 
 ## Signing In

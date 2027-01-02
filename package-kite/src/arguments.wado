@@ -1,0 +1,132 @@
+//! The kinds of argument that only arXiv has. Each is read into what arXiv's
+//! API takes.
+
+use { PlainDate } from "core:temporal";
+use { Form } from "wado-lang:mcp";
+
+/// The id of a paper, with or without a version, or a link to the paper.
+pub struct PaperId {
+}
+
+impl Form for PaperId {
+    fn expected() -> String {
+        return "an arXiv id such as 1706.03762, 1706.03762v7 or hep-th/9901001, or a link to the paper on arxiv.org";
+    }
+
+    fn read(text: &String) -> Option<String> {
+        let id = bare_id(text.trim_ascii());
+        // No id has a `v` of its own after a digit.
+        let paper = match id.rfind("v") {
+            Some(at) && at > 0 && id.byte_at(at - 1).is_ascii_digit() && is_digits(id.slice(at + 1, id.len())) => id.slice(
+                0,
+                at,
+            ),
+            _ => id,
+        };
+        if is_new_style(paper) {
+            return Some(id.to_string());
+        }
+        if !is_old_style(paper) {
+            return null;
+        }
+        // The API knows `math.GT/0309136` only without its subject class.
+        let slash = id.find("/").unwrap();
+        let archive = id.slice(0, id.find(".").unwrap_or(slash));
+        return Some(`${archive}${id.slice(slash, id.len())}`);
+    }
+}
+
+/// `text` without what a citation or a link puts around an id.
+fn bare_id(text: StrSlice) -> StrSlice {
+    if let Some(at) = text.find("arxiv.org/") {
+        let path = text.slice(at, text.len()).trim_prefix("arxiv.org/");
+        let path = path.split("?").next().unwrap().split("#").next().unwrap().as_str_slice();
+        for let place of ["abs/", "pdf/", "html/"] as List<String> {
+            if let Some(id) = path.strip_prefix(place) {
+                return id.trim_suffix("/").trim_suffix(".pdf");
+            }
+        }
+        return path;
+    }
+    return text.trim_prefix("arXiv:").trim_prefix("arxiv:");
+}
+
+/// `1706.03762`, as since April 2007.
+fn is_new_style(id: StrSlice) -> bool {
+    let Some(dot) = id.find(".") else {
+        return false;
+    };
+    let number = id.slice(dot + 1, id.len());
+    return dot == 4 && is_digits(id.slice(0, dot)) && 4 <= number.len() <= 5 && is_digits(number);
+}
+
+/// `hep-th/9901001` or `math.GT/0309136`, as before.
+fn is_old_style(id: StrSlice) -> bool {
+    let Some(slash) = id.find("/") else {
+        return false;
+    };
+    let number = id.slice(slash + 1, id.len());
+    return is_category(id.slice(0, slash)) && number.len() == 7 && is_digits(number);
+}
+
+fn is_digits(text: StrSlice) -> bool {
+    return !text.is_empty() && text.bytes().all(&|b| b.is_ascii_digit());
+}
+
+/// Letters and hyphens, and after a dot the same again.
+fn is_category(text: StrSlice) -> bool {
+    let parts = text.split(".").collect();
+    return parts.len() <= 2
+        && parts
+            .into_iter()
+            .all(
+                &|part| !part.is_empty() && part.bytes().all(&|b| b.is_ascii_alphabetic() || b == b'-'),
+            );
+}
+
+/// A category such as `cs.PL`, or an archive such as `cs`.
+pub struct Category {
+}
+
+impl Form for Category {
+    fn expected() -> String {
+        return "an arXiv category such as cs.PL or hep-th, or an archive such as cs for all of its categories";
+    }
+
+    fn read(text: &String) -> Option<String> {
+        return if is_category(text.as_str_slice()) { Some(text) } else { null };
+    }
+}
+
+/// A word, a phrase or a name, as the API takes it between quotes.
+pub struct Phrase {
+}
+
+impl Form for Phrase {
+    fn expected() -> String {
+        return "a word or a phrase, with a letter or a digit in it";
+    }
+
+    fn read(text: &String) -> Option<String> {
+        let phrase = text.replace("\"", "").replace("\\", "").trim_ascii().to_string();
+        // The API takes one without either for no condition, and finds every paper.
+        return if phrase.bytes().any(&|b| b >= 0x80 || b.is_ascii_alphanumeric()) { Some(phrase) } else { null };
+    }
+}
+
+/// A day, as `YYYYMMDD`.
+pub struct Date {
+}
+
+impl Form for Date {
+    fn expected() -> String {
+        return "a date such as 2026-07-28";
+    }
+
+    fn read(text: &String) -> Option<String> {
+        if let Ok(date) = PlainDate::from_str(text) && `${date}` == text && text.len() == 10 {
+            return Some(text.replace("-", ""));
+        }
+        return null;
+    }
+}
