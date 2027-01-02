@@ -1,0 +1,21 @@
+// A tag that is a projection evaluates its holes, also where only a part of the
+// place it lends is read.
+
+struct Point { x: i32, y: i32 }
+
+global ORIGIN: Point = Point { x: 1, y: 2 };
+
+fn at<T>(_t: T) -> &Point { yield &ORIGIN; }
+
+fn part() -> i32 {
+    let i: i32;
+    return at`a ${i} b`.x;
+}
+
+test { assert part() == 1; }
+
+__DATA__
+{
+  "compile_error": ":12:19: analysis error: 'i' is used before initialization",
+  "test": {}
+}

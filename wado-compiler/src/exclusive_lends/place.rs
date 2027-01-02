@@ -113,7 +113,7 @@ pub(super) enum Named {
 
 /// What `expr`, a variable or a part of one, names.
 pub(super) fn named(sem: &Semantics, expr: &Expr) -> Option<Named> {
-    let (base, field) = match expr {
+    let (base, field) = match expr.past_vouched() {
         Expr::Ident(ident) => {
             let root = sem.referenced_symbol(ident.name_id())?;
             return Some(Named::Variable(Place::variable(root)));

@@ -88,6 +88,7 @@ test "a cell replaced by a later argument" {
 
 impl Point {
     fn px(&mut self) -> &mut i32 { yield &mut self.x; }
+    fn at(&mut self, i: i32) -> &mut i32 contract i == 0 { yield &mut self.x; }
 }
 
 trait Raised { fn raised(&mut self, by: i32); }
@@ -102,13 +103,14 @@ fn projected(p: &Point, how: i32, by: Option<i32>) -> Option<i32> {
         0 => { raise(&mut ORIGIN.px(), by?); },
         1 => { ORIGIN.px() = by?; },
         2 => { ORIGIN.px() += by?; },
+        3 => { raise(&mut vouched ORIGIN.at(0), by?); },
         _ => { ORIGIN.px().raised(by?); },
     }
     return Option::Some(p.x);
 }
 
 test "a projection that does not run" {
-    for let how of 0..<4 { assert projected(&ORIGIN, how, null) matches { null }; }
+    for let how of 0..<5 { assert projected(&ORIGIN, how, null) matches { null }; }
 }
 
 struct Wrap<T> { value: T }

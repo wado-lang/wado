@@ -25,9 +25,13 @@ pub fn step(expr: &Expr) -> Option<(Step, &Expr)> {
     }
 }
 
-/// What `expr` stands on past every step.
+/// What `expr` stands on past every step, and past each `vouched`.
 pub fn innermost(expr: &Expr) -> &Expr {
-    place_bases(expr).last().unwrap_or(expr)
+    let mut at = expr.past_vouched();
+    while let Some((_, base)) = step(at) {
+        at = base.past_vouched();
+    }
+    at
 }
 
 /// The expression the storage `expr` reaches is reached through: its base

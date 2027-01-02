@@ -11,18 +11,14 @@ use crate::semantics::Semantics;
 use crate::source_place::runs_nothing;
 use std::rc::Rc;
 
-/// The fields a place a callee writes may lie under. Where a type holds itself,
-/// a recursive call names a deeper one each time round, down each such field.
-const DEEPEST: usize = 6;
-
 pub(super) struct CertainWrites<'a> {
     sem: &'a Semantics,
     /// By callee, the places it writes, each in a `global` or in the cell that a
     /// parameter, or a variable a closure copied, leads to.
-    of: IndexMap<AstId, Rc<IndexSet<Place>>>,
-    /// The callees reached from the one asked about, and what each is known to
-    /// write so far, until all is known.
-    solving: IndexMap<AstId, (Callee<'a>, Rc<IndexSet<Place>>)>,
+    of: IndexMap<AstId, Rc<Written>>,
+    /// The callees reached from the one asked about, and what is known of each
+    /// so far, until all is known.
+    solving: IndexMap<AstId, (Callee<'a>, Rc<Written>)>,
     /// The literal each variable holding a closure was bound to.
     closures: IndexMap<AstId, &'a ClosureExpr>,
 }
@@ -118,14 +114,15 @@ impl<'a> CertainWrites<'a> {
 
     /// The places the callee of `call` writes, as the caller names them. What it
     /// writes through a lend is not among them: lending by `&mut` is itself the
-    /// write.
-    pub(super) fn written(&mut self, call: &'a Expr) -> Vec<Place> {
+    /// write. `None` where no path returns from it.
+    pub(super) fn written(&mut self, call: &'a Expr) -> Option<Vec<Place>> {
         let Some(callee) = self.callee(call) else {
-            return Vec::new();
+            return Some(Vec::new());
         };
         let args = arguments(self.sem, call);
-        let places = self.of(callee);
-        places
+        let written = self.of(callee);
+        let places = written.0.as_ref()?;
+        let named_here = places
             .iter()
             .filter_map(|place| match callee.param(place.root) {
                 Some(param) => {
@@ -141,23 +138,23 @@ impl<'a> CertainWrites<'a> {
                 }
                 None => Some(place.clone()),
             })
-            .collect()
+            .collect();
+        Some(named_here)
     }
 
-    fn of(&mut self, callee: Callee<'a>) -> Rc<IndexSet<Place>> {
+    /// What `callee` writes. While the callees it reaches are being solved,
+    /// what is known so far: that none returns, until a path that does is found,
+    /// and then no less than what it writes.
+    fn of(&mut self, callee: Callee<'a>) -> Rc<Written> {
         if let Some(places) = self.of.get(&callee.id()) {
             return Rc::clone(places);
         }
         let outermost = self.solving.is_empty();
-        let places = Rc::clone(
-            &self
-                .solving
-                .entry(callee.id())
-                .or_insert((callee, Rc::default()))
-                .1,
-        );
+        let (_, known) = (self.solving)
+            .entry(callee.id())
+            .or_insert_with(|| (callee, Rc::new(Written(None))));
         if !outermost {
-            return places;
+            return Rc::clone(known);
         }
         let mut found = 0;
         while found < self.solving.len() {
@@ -167,30 +164,33 @@ impl<'a> CertainWrites<'a> {
         // A callee is mostly found after its callers, so the last go first.
         while (0..found)
             .rev()
-            .fold(false, |more, at| self.walk(at) | more)
+            .fold(false, |changed, at| self.walk(at) | changed)
         {}
         let solved = std::mem::take(&mut self.solving);
-        (self.of).extend(solved.into_iter().map(|(id, (_, places))| (id, places)));
+        (self.of).extend(solved.into_iter().map(|(id, (_, written))| (id, written)));
         Rc::clone(&self.of[&callee.id()])
     }
 
-    /// Read the body of the callee at `at` in `solving`, and answer whether it
-    /// writes more than was known. Each it calls is added there.
+    /// Read the body of the callee at `at` in `solving`, and answer whether that
+    /// changes what is known of it. Each it calls is added there.
     fn walk(&mut self, at: usize) -> bool {
         let sem = self.sem;
         let callee = self.solving[at].0;
-        let written = callee.body().and_then(|body| {
-            let mut walk = Walk {
-                own: IndexSet::default(),
-                writes: self,
-            };
-            handed_back(sem, &mut walk, Written::default(), body)
-        });
-        let places = Rc::new(written.unwrap_or_default().0);
+        let none = Written(Some(IndexSet::default()));
+        let written = match callee.body() {
+            Some(body) => {
+                let mut walk = Walk {
+                    own: IndexSet::default(),
+                    writes: self,
+                };
+                handed_back(sem, &mut walk, none, body).unwrap_or(Written(None))
+            }
+            None => none,
+        };
         let known = &mut self.solving[at].1;
-        let more = *known != places;
-        *known = places;
-        more
+        let changed = **known != written;
+        *known = Rc::new(written);
+        changed
     }
 }
 
@@ -204,14 +204,20 @@ fn in_cell_given(sem: &Semantics, arg: &Given<'_>, place: &Place) -> Option<Plac
     }
 }
 
-/// The places every path reaching a point has written.
-#[derive(Clone, Default, PartialEq)]
-struct Written(IndexSet<Place>);
+/// The places every path reaching a point has written. `None` where none does,
+/// as past a call that is not known to return.
+#[derive(Clone, PartialEq)]
+struct Written(Option<IndexSet<Place>>);
 
 impl Fact for Written {
-    fn join(mut self, other: Self) -> Self {
-        self.0.retain(|place| other.0.contains(place));
-        self
+    fn join(self, other: Self) -> Self {
+        Self(match (self.0, other.0) {
+            (Some(mut places), Some(others)) => {
+                places.retain(|place| others.contains(place));
+                Some(places)
+            }
+            (places, others) => places.or(others),
+        })
     }
 }
 
@@ -226,10 +232,10 @@ impl Walk<'_, '_> {
     fn write(&self, place: Place, at: &mut Written) {
         if place.is_reached_anywhere(self.writes.sem)
             && place.stays()
-            && place.fields.len() <= DEEPEST
             && !self.own.contains(&place.root)
+            && let Some(places) = &mut at.0
         {
-            at.0.insert(place);
+            places.insert(place);
         }
     }
 }
@@ -258,8 +264,9 @@ impl<'a> Check<'a> for Walk<'_, 'a> {
         {
             self.place(receiver.expr, access, at);
         }
-        for place in self.writes.written(call) {
-            self.write(place, at);
+        match self.writes.written(call) {
+            Some(written) => written.into_iter().for_each(|place| self.write(place, at)),
+            None => at.0 = None,
         }
     }
 

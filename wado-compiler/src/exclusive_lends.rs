@@ -353,7 +353,9 @@ impl<'a> Checker<'_, 'a> {
         if lends.peek().is_none() {
             return;
         }
-        let written = self.writes.written(expr);
+        let Some(written) = self.writes.written(expr) else {
+            return;
+        };
         let found =
             lends.find(|(lent, _)| (written.iter()).any(|written| written.overlaps(&lent.place)));
         let Some((lent, until)) = found else {

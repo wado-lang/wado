@@ -232,6 +232,33 @@ impl<'a, F> Target<'a, F> {
     }
 }
 
+/// What a call evaluates before it runs, in order.
+struct Called<'a> {
+    callee: Option<&'a Expr>,
+    receiver: Option<&'a Expr>,
+    given: Vec<&'a Expr>,
+}
+
+impl<'a> Called<'a> {
+    fn by(expr: &'a Expr) -> Self {
+        let (callee, receiver, given) = match expr {
+            Expr::Call(call) => (Some(&call.callee), None, call.args.iter().collect()),
+            Expr::MethodCall(call) => (None, Some(&call.receiver), call.args.iter().collect()),
+            Expr::StaticMethodCall(call) => (None, None, call.args.iter().collect()),
+            Expr::TaggedTemplate(tagged) => {
+                let holes = tagged.template.interpolations().collect();
+                (Some(&tagged.tag), None, holes)
+            }
+            _ => unreachable!("a projection is run by a call"),
+        };
+        Self {
+            callee,
+            receiver,
+            given,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Jump {
     Break,
@@ -616,33 +643,23 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
         }
     }
 
-    /// Evaluate the operands of `expr`, where it is a call.
+    /// Evaluate the operands of the call `expr`, without running it.
     fn operands(&mut self, expr: &'a Expr) {
-        match expr {
-            Expr::Call(call) => {
-                self.expr(&call.callee);
-                self.evaluate(&call.args);
-            }
-            Expr::MethodCall(call) => {
-                self.reach_place(&call.receiver);
-                self.evaluate(&call.args);
-            }
-            Expr::StaticMethodCall(call) => self.evaluate(&call.args),
-            _ => {}
+        let call = Called::by(expr);
+        self.exprs(call.callee);
+        if let Some(receiver) = call.receiver {
+            self.reach_place(receiver);
         }
+        self.evaluate(call.given);
     }
 
     /// Run the call `expr`, whose [`Self::operands`] are evaluated.
     fn run(&mut self, expr: &'a Expr) {
-        match expr {
-            Expr::Call(call) => self.lend(&call.args),
-            Expr::MethodCall(call) => {
-                self.project(&call.receiver);
-                self.lend(&call.args);
-            }
-            Expr::StaticMethodCall(call) => self.lend(&call.args),
-            _ => {}
+        let call = Called::by(expr);
+        if let Some(receiver) = call.receiver {
+            self.project(receiver);
         }
+        self.lend(call.given);
         if let Some((check, at)) = self.here() {
             check.call(expr, at);
         }
@@ -675,6 +692,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
                 self.reach_place(&index.expr);
                 self.expr(&index.index);
             }
+            Expr::Unary(unary) if unary.op == UnaryOp::Vouched => self.reach_place(&unary.expr),
             _ if self.types.is_projection(expr) => self.operands(expr),
             _ => self.parts(expr),
         }
@@ -739,7 +757,10 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             }
             Expr::Spread(inner, _) => self.expr(inner),
             Expr::Range(range) => self.exprs([&range.start, &range.end]),
-            Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
+            Expr::Call(_)
+            | Expr::MethodCall(_)
+            | Expr::StaticMethodCall(_)
+            | Expr::TaggedTemplate(_) => {
                 self.operands(expr);
                 self.run(expr);
             }
@@ -755,10 +776,6 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             }
             Expr::TupleLiteral(tuple) => self.exprs(&tuple.elements),
             Expr::TemplateString(template) => self.exprs(template.interpolations()),
-            Expr::TaggedTemplate(tagged) => {
-                self.expr(&tagged.tag);
-                self.exprs(tagged.template.interpolations());
-            }
             // The body runs once per element, and a tuple may have none. It
             // catches no jump: one in it is one of the code around.
             Expr::TupleComprehension(c) => {
