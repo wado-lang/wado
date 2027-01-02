@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798848321837,
+  "lastUpdate": 1798849422445,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110013,6 +110013,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5f8bfa004ccccdbac08394a4c1bf9a1c5727fef0"
         },
         "date": 1798848320907,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e82c82390ab91e3757bdbc01eba84c2cd3f0aac5",
+          "message": "Merge pull request #3487 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove core:deflate streaming holds for empty update calls",
+          "timestamp": "2027-01-01T23:04:29Z",
+          "tree_id": "399b320657c35c8ff443feb1d9b018675939bbe8",
+          "url": "https://github.com/wado-lang/wado/commit/e82c82390ab91e3757bdbc01eba84c2cd3f0aac5"
+        },
+        "date": 1798849421621,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
