@@ -62,6 +62,7 @@ fn main() {
             each.push(started.elapsed().as_secs_f64() * 1000.0);
         }
         let mut after = each.split_off(1);
+        #[allow(clippy::cast_precision_loss)]
         let mean = after.iter().sum::<f64>() / after.len() as f64;
         after.sort_by(f64::total_cmp);
         let at = |of: usize| after[after.len() * of / 100];

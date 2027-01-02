@@ -6,6 +6,7 @@
 use loam_oracle::greedy::example;
 use loam_oracle::tokenized;
 
+#[allow(clippy::too_many_lines, reason = "a table of texts")]
 fn main() {
     let name = std::env::args().nth(1).expect("usage: tokenize <example>");
     let dir = example(&name);

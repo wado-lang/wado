@@ -259,7 +259,10 @@ fn pasts(decoder: &Session) -> impl Iterator<Item = &Outlet> {
 /// `past_key_values.0.key`, and `present_conv.0` for `past_conv.0`.
 fn present(past: &str) -> String {
     let rest = past.strip_prefix(PAST).expect("a cache input is a past");
-    format!("present{}", rest.strip_prefix("_key_values").unwrap_or(rest))
+    format!(
+        "present{}",
+        rest.strip_prefix("_key_values").unwrap_or(rest)
+    )
 }
 
 /// `values` as an int64 `[1, n]`.
@@ -420,15 +423,9 @@ pub fn continued(
     let mut first = Vec::new();
     let mut started = Instant::now();
     while generated.len() < STEPS && !generated.last().is_some_and(|t| ends.contains(t)) {
-        let [logits] = <[DynValue; 1]>::try_from(step(
-            sessions,
-            provider,
-            &fresh,
-            seen,
-            &mut caches,
-            &[],
-        ))
-        .unwrap_or_else(|_| unreachable!("a step without extras returns the logits alone"));
+        let [logits] =
+            <[DynValue; 1]>::try_from(step(sessions, provider, &fresh, seen, &mut caches, &[]))
+                .unwrap_or_else(|_| unreachable!("a step without extras returns the logits alone"));
         let last = last_row(&logits);
         let (best, margin) = pick(&last);
         if generated.is_empty() {
