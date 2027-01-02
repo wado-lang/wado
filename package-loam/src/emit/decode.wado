@@ -134,12 +134,16 @@ internal fn decoding_axes(
         if checked.elements[positions] != ElementKind::I64 {
             return refused(`${positions} must be an i64 tensor`);
         }
-        for let axis of checked.shapes[positions].axes {
-            for let symbol of axis.extent.poly().symbols() {
-                if moves_a_step(&symbol, &total, &grown)? {
-                    return refused(`${positions} must number the token alone, and ${symbol} grows as the text does`);
-                }
+        let lengths = |tensor: &String| -> List<String> {
+            let mut read: List<String> = [];
+            for let axis of checked.shapes[tensor].axes {
+                read.extend(&axis.extent.poly().symbols());
             }
+            return read;
+        };
+        let own = lengths(&decode.ids);
+        if let Some(other) = lengths(&positions).into_iter().find(&|s| !own.contains(&s)) {
+            return refused(`${positions} must number the token alone, and ${other} is no length of ${decode.ids}`);
         }
     }
     // The program holds the branches the first step takes.

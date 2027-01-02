@@ -357,7 +357,9 @@ fn numbered(declared: String, positions: Option<String>) -> Result<String, EmitE
 test "decode takes the positions of its token, and no other input a step would change" {
     assert numbered("int64[3, 1, S]", Option::Some("position_ids")) matches { Ok(_) };
     assert refused_for(numbered("int64[3, 1, S]", null), "position_ids is an input no step");
-    assert refused_for(numbered("int64[1, T]", Option::Some("position_ids")), "must number the token alone");
+    for let longer of ["int64[1, T]", "int64[1, P]"] as List<String> {
+        assert refused_for(numbered(longer, Option::Some("position_ids")), "must number the token alone");
+    }
     assert refused_for(numbered("float[1, S]", Option::Some("position_ids")), "must be an i64 tensor");
     for let named of ["past_key", "input_ids", "attention_mask"] as List<String> {
         let logits = Option::Some("logits") as Option<String>;
