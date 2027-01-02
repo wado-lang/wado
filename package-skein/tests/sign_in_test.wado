@@ -1,0 +1,385 @@
+//! Signing in, against an account's servers made up here. They hold Skein to
+//! what the specifications have a server check.
+
+use { decode_url_strict, encode_url } from "core:base64";
+use { HashMap, HashSet } from "core:collections";
+use { sha256 } from "core:digest";
+use { from_bytes, to_string } from "core:json";
+use { parse_query } from "core:url";
+use { SystemClock } from "wasi:clocks";
+use { Random } from "wasi:random";
+use { P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
+use { Jwk, PrivateJwk, verify } from "wado-lang:jwt";
+use { answer, Grant, Refusal, SignIn, test_call, Web, WebRequest, WebResponse } from "wado-lang:mcp";
+use { ClientKey } from "../src/oauth.wado";
+use { BlueskySignIn, Renewal, Session } from "../src/sign_in.wado";
+
+global SKEIN: String = "https://skein.example";
+global CLIENT_ID: String = "https://skein.example/oauth-client-metadata.json";
+
+/// Alice's identity, her server `pds.example`, and `auth.example`, which signs
+/// her in.
+struct Network {
+    /// What replaces an answer, by the start of its URL.
+    replaced: HashMap<String, String> = {},
+    /// The public half of the client's key, by its `kid`.
+    client_keys: HashMap<String, Jwk> = {},
+    nonce: i32 = 1,
+    /// Whether each request finds a new nonce.
+    is_restless: bool = false,
+    /// Each `jti` seen: a proof or an assertion is good for one request.
+    seen: HashSet<String> = HashSet::<String>::new(),
+    /// The key the sign-in is bound to.
+    bound_to: String = "",
+    kid: Option<String> = null,
+    challenge: String = "",
+    refresh_token: String = "r1",
+    subject: String = "did:plc:alice",
+    granted: String = "atproto",
+    /// The status of every answer of the token endpoint, once it is set.
+    token_status: Option<u16> = null,
+    queried: List<String> = [],
+}
+
+impl Web for Network {
+    fn send(&mut self, request: WebRequest) -> Result<WebResponse, String> with SystemClock {
+        resume self.answer(&request);
+    }
+}
+
+fn ok(body: String, status: u16 = 200) -> Result<WebResponse, String> {
+    return Result::Ok({ status, body, dpop_nonce: null });
+}
+
+impl Network {
+    fn answer(&mut self, request: &WebRequest) -> Result<WebResponse, String> with SystemClock {
+        for let [start, body] of self.replaced.entries() {
+            if request.url.starts_with(start) {
+                return ok(body);
+            }
+        }
+        return match request.url {
+            "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.example" => ok(
+                `{"did":"did:plc:alice"}`,
+            ),
+            "https://plc.directory/did:plc:alice" => ok(ALICE),
+            "https://pds.example/.well-known/oauth-protected-resource" => ok(
+                `{"resource":"https://pds.example","authorization_servers":["https://auth.example"]}`,
+            ),
+            "https://auth.example/.well-known/oauth-authorization-server" => ok(AUTH),
+            "https://auth.example/par" => self.proven(&request, null, &mut |s| s.pushed(&request)),
+            "https://auth.example/token" => self.proven(&request, null, &mut |s| s.token(&request)),
+            _ => {
+                assert request.url.starts_with("https://pds.example/xrpc/"), request.url;
+                self.proven(&request, Option::Some("a1"), &mut |s| s.query(&request));
+            },
+        };
+    }
+
+    /// What `answered` gives a request with a valid proof and the current nonce.
+    fn proven(
+        &mut self,
+        request: &WebRequest,
+        token: Option<String>,
+        answered: &mut fn(&mut Network) -> [u16, String] with SystemClock,
+    ) -> Result<WebResponse, String> with SystemClock {
+        struct Proof {
+            jti: String,
+            htm: String,
+            htu: String,
+            iat: i64,
+            nonce: Option<String> = null,
+            ath: Option<String> = null,
+        }
+
+        struct ProofHeader {
+            typ: String,
+            alg: String,
+            jwk: Jwk,
+        }
+
+        let proof = header(&request, "dpop");
+        let head = from_bytes::<ProofHeader>(decode_url_strict(&proof.split_once(".").unwrap().0.to_string()).unwrap()).unwrap();
+        let now = SystemClock::now().seconds as i64;
+        let claims = verify::<Proof>(proof, &P384PublicKey::try_from(head.jwk).unwrap(), now, { typ: "dpop+jwt" }).unwrap();
+        assert claims.htm == if request.body matches { Some(_) } { "POST" } else { "GET" };
+        assert claims.htu == request.url.split("?").next().unwrap();
+        assert now - 5 <= claims.iat <= now;
+        assert self.seen.insert(claims.jti);
+        assert claims.ath == token.map(&|t| encode_url(&sha256(&t)));
+        if self.bound_to.is_empty() {
+            self.bound_to = head.jwk.x.unwrap();
+        }
+        assert self.bound_to == head.jwk.x.unwrap(), "one key from the first request on";
+        if let Some(token) = token {
+            assert header(&request, "authorization") == `DPoP ${token}`;
+        }
+
+        if self.is_restless {
+            self.nonce += 1;
+        }
+        let nonce = `n${self.nonce}`;
+        if claims.nonce != Option::Some(nonce) {
+            return Result::Ok({
+                status: if token matches { Some(_) } { 401 } else { 400 },
+                body: `{"error":"use_dpop_nonce"}`,
+                dpop_nonce: Some(nonce),
+                challenge: token.map(&|_t| `DPoP error="use_dpop_nonce"`),
+            });
+        }
+        let [status, body] = answered(&mut self);
+        return Result::Ok({ status, body, dpop_nonce: Some(nonce) });
+    }
+
+    /// The form of a request by Skein, once its assertion holds.
+    fn form(&mut self, request: &WebRequest) -> HashMap<String, String> with SystemClock {
+        struct Assertion {
+            iss: String,
+            sub: String,
+            jti: String,
+            iat: i64,
+            exp: i64,
+        }
+
+        struct AssertionHeader {
+            kid: String,
+        }
+
+        let form = parse_query(request.body.unwrap());
+        let Some(assertion) = form.get("client_assertion") else {
+            assert form["client_id"].starts_with("http://localhost/?");
+            return form;
+        };
+        assert form["client_id"] == CLIENT_ID;
+        assert form["client_assertion_type"] == "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+        let { kid } = from_bytes::<AssertionHeader>(
+            decode_url_strict(&assertion.split_once(".").unwrap().0.to_string()).unwrap(),
+        ).unwrap();
+        let key = P384PublicKey::try_from(self.client_keys[kid]).unwrap();
+        let claims = verify::<Assertion>(assertion, &key, SystemClock::now().seconds as i64, { aud: Some(
+            "https://auth.example",
+        ) }).unwrap();
+        assert claims.iss == CLIENT_ID && claims.sub == CLIENT_ID;
+        assert self.seen.insert(claims.jti);
+        if self.kid matches { null } {
+            self.kid = Some(kid);
+        }
+        assert self.kid == Option::Some(kid), "a session stays with its client key";
+        return form;
+    }
+
+    fn pushed(&mut self, request: &WebRequest) -> [u16, String] with SystemClock {
+        let form = self.form(&request);
+        assert form["response_type"] == "code" && form["code_challenge_method"] == "S256";
+        assert form["login_hint"] == "alice.example";
+        assert form["scope"].starts_with(
+            "atproto rpc:app.bsky.feed.searchPostsV2?aud=did:web:api.bsky.app%23bsky_appview ",
+        );
+        assert !form["scope"].contains("transition:");
+        self.challenge = form["code_challenge"];
+        return [201, `{"request_uri":"urn:x:1","expires_in":60}`];
+    }
+
+    fn token(&mut self, request: &WebRequest) -> [u16, String] with SystemClock {
+        let form = self.form(&request);
+        if let Some(status) = self.token_status {
+            return [status, `{"error":"invalid_grant","error_description":"Session ended"}`];
+        }
+        if form["grant_type"] == "authorization_code" {
+            assert form["code"] == "c1" && form["redirect_uri"].ends_with("/callback");
+            assert encode_url(&sha256(&form["code_verifier"])) == self.challenge;
+        } else {
+            assert form["refresh_token"] == self.refresh_token;
+            self.refresh_token = "r2";
+        }
+        return [
+            200,
+            `{"access_token":"a1","token_type":"DPoP","refresh_token":"${self.refresh_token}","expires_in":900,"scope":"${self.granted}","sub":"${self.subject}"}`,
+        ];
+    }
+
+    fn query(&mut self, request: &WebRequest) -> [u16, String] {
+        assert header(&request, "atproto-proxy") == "did:web:api.bsky.app#bsky_appview";
+        self.queried.push(request.url);
+        return [200, `{"did":"did:plc:bob","handle":"bob.example"}`];
+    }
+}
+
+fn header(request: &WebRequest, name: String) -> String {
+    for let [given, value] of request.headers {
+        if given == name {
+            return value;
+        }
+    }
+    panic(`no header ${name}`);
+}
+
+global ALICE: String = `{"id":"did:plc:alice","alsoKnownAs":["at://alice.example"],"service":[{"id":"#other","type":"Other","serviceEndpoint":{"uri":"x"}},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}`;
+
+global AUTH: String = `{"issuer":"https://auth.example","authorization_endpoint":"https://auth.example/authorize","token_endpoint":"https://auth.example/token","pushed_authorization_request_endpoint":"https://auth.example/par","dpop_signing_alg_values_supported":["ES256","ES384"],"token_endpoint_auth_signing_alg_values_supported":["ES256","ES384"]}`;
+
+/// A client key, with its public half registered at `network`.
+fn client_key(network: &mut Network, kid: String) -> ClientKey with Random {
+    let key = P384PrivateKey::generate();
+    let mut jwk = PrivateJwk::from(key);
+    jwk.kid = Some(kid);
+    network.client_keys[kid] = Jwk::from(key.public_key());
+    return ClientKey::parse(to_string(&jwk).unwrap());
+}
+
+/// The session a whole sign-in of Alice ends with.
+fn signed_in(
+    skein: &mut BlueskySignIn,
+    network: &mut Network,
+    origin: String = SKEIN,
+) -> Result<Grant<Session, Renewal>, Refusal> with (Random, SystemClock) {
+    return with Web => &mut network do {
+        let departure = skein.start(origin, "@Alice.example").unwrap();
+        assert departure.issuer == "https://auth.example";
+        assert departure.url.starts_with("https://auth.example/authorize?");
+        assert parse_query(departure.url.split_once("?").unwrap().1)["request_uri"] == "urn:x:1";
+        skein.finish(departure.started, "c1");
+    };
+}
+
+test "an account signs in, is read for, and is signed in again" {
+    let mut network = Network {};
+    let mut skein = BlueskySignIn {
+        keys: [client_key(&mut network, "k1")],
+    };
+    let Ok(grant) = signed_in(&mut skein, &mut network) else {
+        panic("Alice may sign in");
+    };
+    assert 0 < grant.expires_in < 900;
+
+    // The server has a new nonce by now.
+    network.nonce = 2;
+    let mut server = skein.server(grant.session);
+    let call = test_call("actor.getProfile", `{"actor":"bob.example"}`);
+    let reply = with Web => &mut network do {
+        answer(&mut server, &null, &call.bytes().collect());
+    };
+    assert reply.body.contains("bob.example");
+    assert network.queried == ["https://pds.example/xrpc/app.bsky.actor.getProfile?actor=bob.example"];
+
+    // A new key signs for new sessions. This one goes on with its own.
+    skein.keys = [client_key(&mut network, "k2"), skein.keys[0]];
+    let Ok(next) = with Web => &mut network do {
+        skein.renew(grant.renewal.unwrap());
+    } else {
+        panic("the session goes on");
+    };
+    assert next.renewal.unwrap().refresh_token == "r2";
+
+    skein.keys = [skein.keys[0]];
+    let over = with Web => &mut network do {
+        skein.renew(next.renewal.unwrap());
+    };
+    assert over matches { Err(Ended(_)) }, "its key is gone";
+}
+
+test "a developer's own machine needs no key" {
+    let mut network = Network {};
+    let mut skein = BlueskySignIn { keys: [] };
+    assert signed_in(&mut skein, &mut network, "http://127.0.0.1:8080") matches { Ok(_) };
+    assert skein.document("http://127.0.0.1:8080", "/oauth-client-metadata.json") matches { null };
+}
+
+test "the client metadata offers the public keys alone" {
+    let mut network = Network {};
+    let skein = BlueskySignIn {
+        keys: [
+            client_key(&mut network, "k1"),
+            client_key(&mut network, "k0"),
+        ],
+    };
+    let text = skein.document(SKEIN, "/oauth-client-metadata.json").unwrap();
+    assert text.contains(`"client_id":"${CLIENT_ID}"`);
+    assert text.contains(`"redirect_uris":["https://skein.example/callback"]`);
+    assert text.contains(`"token_endpoint_auth_method":"private_key_jwt"`);
+    assert text.contains(`"dpop_bound_access_tokens":true`);
+    assert text.contains(`"kid":"k1"`) && text.contains(`"kid":"k0"`);
+    assert !text.contains(`"d":`);
+    assert skein.document(SKEIN, "/other") matches { null };
+}
+
+test "what a server grants must be this account's atproto session" {
+    for let [subject, granted] of [
+        ["did:plc:mallory", "atproto"],
+        ["did:plc:alice", "transition:generic"],
+    ] as List<[String, String]> {
+        let mut network = Network { subject, granted };
+        let mut skein = BlueskySignIn {
+            keys: [client_key(&mut network, "k1")],
+        };
+        assert signed_in(&mut skein, &mut network) matches { Err(Ended(_)) }, subject;
+    }
+}
+
+test "a session that ended is told from a server that is down" {
+    let mut network = Network { token_status: Some(400) };
+    let mut skein = BlueskySignIn {
+        keys: [client_key(&mut network, "k1")],
+    };
+    assert signed_in(&mut skein, &mut network) matches { Err(Ended(reason)) && reason.contains("Session ended") };
+    for let status of [429, 503] as List<u16> {
+        network.token_status = Some(status);
+        assert signed_in(&mut skein, &mut Network { client_keys: network.client_keys, token_status: Some(status) }) matches { Err(Unavailable(_)) };
+    }
+}
+
+test "a nonce that keeps changing ends no session" {
+    let mut network = Network {};
+    let mut skein = BlueskySignIn {
+        keys: [client_key(&mut network, "k1")],
+    };
+    let Ok(grant) = signed_in(&mut skein, &mut network) else {
+        panic("Alice may sign in");
+    };
+    network.is_restless = true;
+    let renewed = with Web => &mut network do {
+        skein.renew(grant.renewal.unwrap());
+    };
+    assert renewed matches { Err(Unavailable(reason)) && reason.contains("nonce") };
+}
+
+/// Why Skein will not sign `account` in where `url` answers `body`.
+fn refused(url: String, body: String, account: String = "alice.example") -> String with (Random, SystemClock) {
+    let mut network = Network {};
+    network.replaced[url] = body;
+    let mut skein = BlueskySignIn {
+        keys: [client_key(&mut network, "k1")],
+    };
+    let started = with Web => &mut network do {
+        skein.start(SKEIN, account);
+    };
+    let Err(reason) = started else {
+        panic(`${url} ${body} was accepted`);
+    };
+    return reason;
+}
+
+test "an identity is checked from both ends" {
+    let plc = "https://plc.directory/";
+    assert refused(plc, ALICE.replace("at://alice.example", "at://other.example")).contains("another handle");
+    refused(plc, ALICE.replace("did:plc:alice", "did:plc:mallory"));
+    refused(plc, ALICE.replace("#atproto_pds", "#atproto_labeler"));
+    refused(plc, "<html>");
+    for let server of ["http://pds.example", "https://127.0.0.1", "https://localhost", "https://pds.example/path"] as List<String> {
+        refused(plc, ALICE.replace("https://pds.example", server));
+    }
+    for let typed of ["", "alice", "alice example.com", "a/../b.example", "did:plc:alice", "alice..example"] as List<String> {
+        assert refused("x", "", typed).contains("not a handle"), typed;
+    }
+}
+
+test "an authorization server speaks for itself, and takes ES384" {
+    let metadata = "https://auth.example/.well-known/oauth-authorization-server";
+    refused(metadata, AUTH.replace(`"issuer":"https://auth.example"`, `"issuer":"https://other.example"`));
+    refused(metadata, AUTH.replace("https://auth.example/token", "http://auth.example/token"));
+    refused(metadata, AUTH.replace("https://auth.example/par", "https://10.0.0.1/par"));
+    assert refused(metadata, AUTH.replace(`,"ES384"`, "")).contains("ES384");
+    let pds = "https://pds.example/.well-known/oauth-protected-resource";
+    refused(pds, `{"authorization_servers":["https://a.example","https://b.example"]}`);
+    refused(pds, `{"authorization_servers":["http://auth.example"]}`);
+}

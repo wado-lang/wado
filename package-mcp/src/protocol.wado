@@ -26,7 +26,10 @@ global UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
 
 /// What a server says of itself.
 pub struct About {
+    /// What a program calls the server.
     pub name: String,
+    /// What a person reads in its place.
+    pub title: Option<String> = null,
     pub version: String,
     /// What a model should know before it calls any tool.
     pub instructions: Option<String> = null,
@@ -342,7 +345,11 @@ fn call_tool<S: Server>(server: &mut S, params: &Params, body: &ByteList) -> Res
 /// A result of `members`, the text of an object's members, with those every
 /// result carries.
 fn complete(members: String, about: &About) -> String {
-    let server = `{"name":${to_string(&about.name).unwrap()},"version":${to_string(&about.version).unwrap()}}`;
+    let title = match about.title {
+        Some(text) => `,"title":${to_string(&text).unwrap()}`,
+        null => "",
+    };
+    let server = `{"name":${to_string(&about.name).unwrap()}${title},"version":${to_string(&about.version).unwrap()}}`;
     return `{${members},"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":${server}}}`;
 }
 

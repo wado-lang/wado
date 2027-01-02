@@ -7,6 +7,11 @@ import { giveUpTime, Turns } from "./turns.js";
 
 export { types };
 
+// The shim leaves `redirect` unset, which has `fetch` follow a redirect. To
+// `wasi:http` a redirect is a response like another.
+const fetchFollowing = globalThis.fetch;
+globalThis.fetch = (url, init) => fetchFollowing(url, { ...init, redirect: "manual" });
+
 const OK = { tag: "ok", val: undefined };
 
 // What a guest needs to read a body.

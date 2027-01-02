@@ -32,6 +32,15 @@ its own: `skein` is [Skein](../package-skein/README.md), and `kite` is
 npx cf dev --mode skein
 ```
 
+It needs keys in `.env`, as [its README](../package-skein/README.md#keys) says.
+For a deployed Worker, upload them as secrets, without printing them:
+
+```sh
+npx wrangler secret bulk .env --name skein
+```
+
+Kite leaves arXiv's pace to the Worker:
+
 ```sh
 ./build.sh ../package-kite/src/service.wado -D HOST_KEEPS_PACE=true
 npx cf dev --mode kite
@@ -65,7 +74,10 @@ and a deploy.
 - **One request at a time per instance.** An instance two requests share loses
   some of what the guest writes after `task return`, such as access-log lines.
   `worker.mjs` keeps a pool of instances and takes one back once it is idle, so
-  a guest's globals outlive a request. One that trapped is dropped.
+  a guest's globals outlive a request. One that trapped is dropped, and so is
+  one that started with another environment.
+- **An environment named in the config.** The guest reads the variables and
+  secrets that the `GUEST_ENV` binding lists, and no other binding.
 - **`ctx.waitUntil`.** A guest goes on writing after `task return` — `http_bin`
   logs its access line there — and returning ends that work unpumped.
 - **`-f no-wide-arithmetic`.** No V8 implements the proposal that Wado's float

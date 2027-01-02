@@ -1,0 +1,27 @@
+//! What a request to another server carries.
+
+use { Url } from "core:url";
+use { is_public } from "../src/lib.wado";
+use { query_of } from "../src/web.wado";
+
+test "a parameter given more than once is sent as often" {
+    let url = Url::from_str("https://a.example/x?authors=b%26c&authors=d+e&q=").unwrap();
+    assert query_of(&url) == [
+        ["authors", "b&c"],
+        ["authors", "d e"],
+        ["q", ""],
+    ] as List<[String, String]>;
+    assert query_of(&Url::from_str("https://a.example/x").unwrap()).is_empty();
+}
+
+test "an address is not public, however it is spelled" {
+    for let host of [
+        "127.0.0.1", "127.0.0.1.", "127.1", "2130706433", "127.0.0.0x1", "0x7f.1", "0X7F000001", "10.0.0.0x",
+        "127.0.0.%31", "[::1]", "localhost", "a.localhost", "printer.local", "metadata.internal",
+    ] as List<String> {
+        assert !Url::from_str(`https://${host}/`) matches { Ok(url) && is_public(&url) }, host;
+    }
+    for let host of ["a.example", "0x.example", "x.0xyz", "3.example"] as List<String> {
+        assert is_public(&Url::from_str(`https://${host}/`).unwrap()), host;
+    }
+}
