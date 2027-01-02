@@ -69,11 +69,13 @@ test "an exponent past 18 digits is an error" {
     assert Document::parse("1e-0000000000000000000001") matches { Ok(_) };
 }
 
-test "a number no f64 holds is not written" {
+test "a number is written back exactly" {
     assert to_string(&Document::parse("[0.1, -0]").unwrap()).unwrap() == "[0.1,-0]";
     let sum = Document::of(&(0.1 + 0.2)).unwrap();
     assert to_string(&sum).unwrap() == "0.30000000000000004";
-    assert to_string(&Document::parse("1e400").unwrap()) matches { Err(_) };
+    let text = `{"const":0.10000000000000000001,"maximum":1e400}`;
+    assert to_string(&Document::parse(text).unwrap()).unwrap() == text;
+    assert to_string(&Schema::parse(text).unwrap()).unwrap() == text;
 }
 
 test "multipleOf divides exactly, at any size" {

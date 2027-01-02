@@ -2,20 +2,10 @@
 //! precision (Validation §4.2), and two are equal when their mathematical values
 //! are (Core §4.2.2).
 
-use { DeserializeError, Serialize, SerializeError, Serializer } from "core:serde";
+use { DeserializeError, Deserializer, Serialize, SerializeError, Serializer } from "core:serde";
 use { JsonDeserializer } from "core:json";
 
-/// An exponent of more digits than this is an error. Nobody writes one, and the
-/// bound keeps every exponent Jade computes within an i64.
-global MAX_EXPONENT_DIGITS: i32 = 18;
-
-/// f64 tells apart every decimal of at most 15 significant digits whose leading
-/// digit's exponent is within ±307, and orders them as they are ordered.
-global F64_DIGITS: i32 = 15;
-global F64_EXPONENT: i64 = 307;
-
-/// A JSON number. `Number::from(1e400)` takes a numeric literal exactly, and traps
-/// where its exponent has more than 18 digits.
+/// A JSON number. `Number::from(1e400)` takes a numeric literal exactly.
 pub struct Number {
     value: Value,
 }
@@ -25,7 +15,7 @@ variant Value {
     /// The number whose shortest decimal is this f64's.
     F64(f64),
     /// A number no f64 holds that way.
-    Decimal(Decimal),
+    Literal(NumberLiteral),
 }
 
 impl Number {
@@ -34,14 +24,14 @@ impl Number {
     pub fn to_f64(&self) -> Result<f64, ParseFloatError> {
         return match &self.value {
             F64(x) => Result::Ok(x),
-            Decimal(d) => f64::from_str(d.scientific()),
+            Literal(n) => f64::from_str(n.as_str_slice()),
         };
     }
 
     pub fn is_integer(&self) -> bool {
         return match &self.value {
             F64(x) => x == f64::trunc(x),
-            Decimal(d) => d.exp >= 0,
+            Literal(n) => Decimal::of(&n).exp >= 0,
         };
     }
 
@@ -56,42 +46,20 @@ impl Number {
     internal fn as_f64(&self) -> Option<f64> {
         return match &self.value {
             F64(x) => Option::Some(x),
-            Decimal(_) => null,
+            Literal(_) => null,
         };
     }
 
-    fn to_decimal(&self) -> Decimal {
+    fn literal(&self) -> NumberLiteral {
         return match &self.value {
-            F64(x) => Decimal::of_f64(x),
-            Decimal(d) => d,
+            F64(x) => NumberLiteral::try_from(x).unwrap(),
+            Literal(n) => n,
         };
     }
 
     /// Reads the number at the cursor of `de`.
     internal fn read(de: &mut JsonDeserializer) -> Result<Number, DeserializeError> {
-        let start = de.pos;
-        let rounded = de.parse_f64_direct();
-        if let Err(e) = &rounded && !e.kind matches { _::Overflow } {
-            return Result::Err(e);
-        }
-        // On overflow too, `core:json` leaves the cursor past the token it
-        // checked, so the token ends where `core:json`'s grammar ends it.
-        let token = Token::scan(&de.input, start, de.pos)?;
-        let rounded = if let Ok(x) = rounded { Option::Some(x) } else { null };
-        return Result::Ok(Number::of_token(&de.input, &token, rounded));
-    }
-
-    /// The number `t` locates in `text`, which rounds to `rounded`, or to none
-    /// past f64's range.
-    fn of_token(text: &ByteSlice, t: &Token, rounded: Option<f64>) -> Number {
-        if let Some(x) = rounded && t.fits_f64() {
-            return Number::of_f64(x);
-        }
-        let d = Decimal::of_token(&text, &t);
-        if let Some(x) = rounded && Decimal::of_f64(x) == d {
-            return Number::of_f64(x);
-        }
-        return Number { value: Value::Decimal(d) };
+        return Result::Ok(Number::from(de.deserialize_number()?));
     }
 }
 
@@ -110,10 +78,10 @@ impl TryFrom<f64> for Number {
 
 impl From<NumberLiteral> for Number {
     fn from(literal: NumberLiteral) -> Number {
-        let text = literal.as_str_slice();
-        let bytes = text.as_bytes();
-        let rounded = if let Ok(x) = f64::from_str(text) { Option::Some(x) } else { null };
-        return Number::of_token(&bytes, &Token::scan(&bytes, 0, bytes.len()).unwrap(), rounded);
+        return match literal.to_exact_f64() {
+            Some(x) => Number::of_f64(x),
+            null => Number { value: Value::Literal(literal) },
+        };
     }
 }
 
@@ -129,7 +97,7 @@ impl Ord for Number {
         if let Some(a) = self.as_f64() && let Some(b) = other.as_f64() {
             return a.cmp(&b);
         }
-        return self.to_decimal().cmp(&other.to_decimal());
+        return self.literal().cmp_value(&other.literal());
     }
 }
 
@@ -138,17 +106,16 @@ impl Ord for Number {
 /// notation past either.
 impl Display for Number {
     fn fmt(&self, f: &mut Formatter) {
-        f.pad(self.to_decimal().plain_or_scientific());
+        f.pad(Decimal::of(&self.literal()).plain_or_scientific());
     }
 }
 
-/// Only a number an f64 holds is written: `core:serde` writes no other.
 impl Serialize for Number {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        let Some(x) = self.as_f64() else {
-            return Result::Err(SerializeError::unsupported_value(`${self}: no f64 holds this number`));
+        return match &self.value {
+            F64(x) => s.serialize_f64(x),
+            Literal(n) => s.serialize_number(&n),
         };
-        return s.serialize_f64(x);
     }
 }
 
@@ -167,7 +134,7 @@ impl Divisor {
     internal fn of(m: &Number) -> Divisor
         contract m > Number::from(0.0)
     {
-        let whole = m.to_decimal();
+        let whole = Decimal::of(&m.literal());
         let mut odd = whole.digits;
         let mut twos: i64 = 0;
         while let Some(q) = divide_small(&odd, 2) {
@@ -192,7 +159,7 @@ impl Divisor {
     /// `self.shift`, the power of 10 holds every 2 and 5 of `b`, and `a` must
     /// hold the rest.
     internal fn divides(&self, x: &Number) -> bool {
-        let a = x.to_decimal();
+        let a = Decimal::of(&x.literal());
         if a.digits.is_empty() {
             return true;
         }
@@ -279,23 +246,40 @@ struct Decimal {
 }
 
 impl Decimal {
-    /// The shortest decimal that reads back as `x`.
-    fn of_f64(x: f64) -> Decimal {
-        let text = `${x:e}`;
-        let bytes = text.as_byte_slice();
-        return Decimal::of_token(&bytes, &Token::scan(&bytes, 0, bytes.len()).unwrap());
-    }
-
-    fn of_token(text: &ByteSlice, t: &Token) -> Decimal {
+    fn of(number: &NumberLiteral) -> Decimal {
+        let text = number.as_str_slice();
+        let negative = text.byte_at(0) == b'-';
         let mut digits = "";
-        if t.first >= 0 {
-            for let i of t.first..=t.last {
-                if text[i] != b'.' {
-                    digits.push(text[i] as char);
-                }
+        // Zeros not written yet, since the last ones belong to the exponent.
+        let mut zeros = 0;
+        let mut exp: i64 = 0;
+        let mut in_fraction = false;
+        for let mut i = if negative { 1 } else { 0 }; i < text.len(); i += 1 {
+            let b = text.byte_at(i);
+            if b == b'.' {
+                in_fraction = true;
+                continue;
             }
+            if b == b'e' {
+                // At most 18 digits, which `NumberLiteral` bounds.
+                exp += i64::from_str(text.slice(i + 1, text.len())).unwrap();
+                break;
+            }
+            if in_fraction {
+                exp -= 1;
+            }
+            if b == b'0' {
+                zeros += if digits.is_empty() { 0 } else { 1 };
+                continue;
+            }
+            digits.push_str("0".repeat(zeros));
+            digits.push(b as char);
+            zeros = 0;
         }
-        return Decimal { negative: t.negative && !digits.is_empty(), digits, exp: t.exp };
+        if digits.is_empty() {
+            return Decimal { negative: false, digits, exp: 0 };
+        }
+        return Decimal { negative, digits, exp: exp + zeros as i64 };
     }
 
     /// The position of the point, counted in digits from the first.
@@ -328,127 +312,4 @@ impl Decimal {
         }
         return `${sign}0.${"0".repeat(-p as i32)}${self.digits}`;
     }
-
-    /// -1, 0 or 1 as the number is negative, zero or positive.
-    fn signum(&self) -> i32 {
-        return if self.digits.is_empty() {
-            0;
-        } else if self.negative {
-            -1;
-        } else {
-            1;
-        };
-    }
-}
-
-impl Ord for Decimal {
-    fn cmp(&self, other: &Decimal) -> Ordering {
-        let sign = self.signum();
-        if sign != other.signum() {
-            return sign.cmp(&other.signum());
-        }
-        let mut magnitude = self.point().cmp(&other.point());
-        if magnitude matches { _::Equal } {
-            magnitude = self.digits.cmp(&other.digits);
-        }
-        return if sign < 0 { other_way(magnitude) } else { magnitude };
-    }
-}
-
-fn other_way(o: Ordering) -> Ordering {
-    return match o {
-        _::Less => Ordering::Greater,
-        _::Equal => Ordering::Equal,
-        _::Greater => Ordering::Less,
-    };
-}
-
-/// A number token `core:json` has read, located in its text: the number is
-/// `±` the digits from `first` to `last`, a `.` among them skipped, `× 10^exp`.
-/// `first` is -1 for zero.
-struct Token {
-    negative: bool,
-    first: i32,
-    last: i32,
-    /// How many digits run from `first` to `last`.
-    count: i32,
-    exp: i64,
-}
-
-impl Token {
-    /// The token `text[start..end]`, which JSON's number grammar holds.
-    fn scan(text: &ByteSlice, start: i32, end: i32) -> Result<Token, DeserializeError> {
-        let mut i = start;
-        let negative = text[i] == b'-';
-        if negative {
-            i += 1;
-        }
-        let mut first = -1;
-        let mut last = -1;
-        let mut point = -1;
-        while i < end && (is_digit(text[i]) || text[i] == b'.') {
-            if text[i] == b'.' {
-                point = i;
-            } else if text[i] != b'0' {
-                if first < 0 {
-                    first = i;
-                }
-                last = i;
-            }
-            i += 1;
-        }
-        if point < 0 {
-            point = i;
-        }
-        let mut written: i64 = 0;
-        // The grammar leaves only an exponent past the digits.
-        if i < end {
-            i += 1;
-            let negative_exp = text[i] == b'-';
-            if text[i] == b'+' || text[i] == b'-' {
-                i += 1;
-            }
-            while i < end && text[i] == b'0' {
-                i += 1;
-            }
-            let digits = i;
-            while i < end {
-                if i - digits == MAX_EXPONENT_DIGITS {
-                    return Result::Err(DeserializeError::overflow(
-                        `exponent has more than ${MAX_EXPONENT_DIGITS} digits`,
-                        start as i64,
-                    ));
-                }
-                written = written * 10 + (text[i] - b'0') as i64;
-                i += 1;
-            }
-            if negative_exp {
-                written = -written;
-            }
-        }
-        if first < 0 {
-            return Result::Ok(Token { negative, first, last, count: 0, exp: 0 });
-        }
-        let crosses = if first < point && point < last { 1 } else { 0 };
-        let place = if last < point { point - 1 - last } else { point - last };
-        return Result::Ok(Token {
-            negative,
-            first,
-            last,
-            count: last - first + 1 - crosses,
-            exp: written + place as i64,
-        });
-    }
-
-    /// Whether the f64 the token rounds to has it as its shortest decimal, as
-    /// every token this short has. A longer one may too, which only formatting
-    /// that f64 tells.
-    fn fits_f64(&self) -> bool {
-        let lead = self.exp + (self.count - 1) as i64;
-        return self.count == 0 || self.count <= F64_DIGITS && -F64_EXPONENT <= lead && lead <= F64_EXPONENT;
-    }
-}
-
-fn is_digit(b: u8) -> bool {
-    return b'0' <= b && b <= b'9';
 }

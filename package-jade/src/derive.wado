@@ -425,6 +425,12 @@ test "one_to matches exactly the numbers up to max" {
     assert one_to("3000") == "([1-9][0-9]{0,2}|[1-2][0-9]{3}|3000)";
 }
 
+impl JsonSchema for NumberLiteral {
+    fn json_schema(gen: &mut SchemaGenerator) -> Schema {
+        return of_type(JsonTypes::Number);
+    }
+}
+
 impl JsonSchema for f32 {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
         return of_type(JsonTypes::Number);

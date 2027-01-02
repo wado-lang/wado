@@ -202,4 +202,4 @@ written back with every number exact.
 - [x] `Value::Number` and `Value::NonFinite`, with the cost measured on JSON and
   on CBOR.
 - [x] CBOR's decimal fractions, and bignums past 128 bits.
-- [ ] Jade's `Number` on `NumberLiteral`.
+- [x] Jade's `Number` on `NumberLiteral`.
