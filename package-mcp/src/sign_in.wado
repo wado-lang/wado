@@ -26,6 +26,10 @@ global STEP_SECONDS: i64 = 600;
 /// How long a client has to redeem a code, in seconds.
 global CODE_SECONDS: i64 = 60;
 
+/// The longest authorization request. What is kept of it goes in a cookie with
+/// what the service needs, and a browser drops one over 4096 bytes.
+global MAX_REQUEST_BYTES: i32 = 2_000;
+
 /// A service people have accounts at, which signs them in for this server.
 pub trait SignIn with _ {
     /// What has to be remembered while the user is at the service.
@@ -190,7 +194,12 @@ struct TokenError {
 /// Binds the form to the browser it was made for. Without it, a page could send
 /// a form of its own making and skip the question.
 global BROWSER_COOKIE: String = "mcp-browser";
-global SIGN_IN_COOKIE: String = "mcp-sign-in";
+
+/// The cookie of the sign-in the service knows by `state`. Each has its own,
+/// since a browser may have several under way.
+fn sign_in_cookie(state: String) -> String {
+    return `mcp-sign-in-${encode_url(&sha256(&state))}`;
+}
 
 impl Gate {
     /// The session `authorization`, the header, gives access to, or the page that
@@ -312,12 +321,15 @@ impl Gate {
             },
         };
         return html(200, self.consent(&service, &asked, "", null), [
-            self.cookie(BROWSER_COOKIE, asked.browser, "Strict", STEP_SECONDS),
+            self.cookie(BROWSER_COOKIE, asked.browser, STEP_SECONDS),
         ]);
     }
 
     /// The valid request `visit` makes (OAuth §4.1.1).
     fn asked(&self, visit: &Visit) -> Result<Asked, String> with (Random, Web) {
+        if visit.query.len() > MAX_REQUEST_BYTES {
+            return Result::Err("the request is too long");
+        }
         let query = parameters(&visit.query)?;
         let document = identify(required(&query, "client_id")?)?;
         let redirect_uri = required(&query, "redirect_uri")?;
@@ -397,8 +409,7 @@ impl Gate {
             started: departure.started,
             until: self.now + STEP_SECONDS,
         });
-        // `Lax`, since the service's page is what sends the browser back.
-        return redirect(departure.url, [self.cookie(SIGN_IN_COOKIE, under_way, "Lax", STEP_SECONDS)]);
+        return redirect(departure.url, [self.cookie(sign_in_cookie(departure.state), under_way, STEP_SECONDS)]);
     }
 
     /// The service sent the browser back: give the client its code.
@@ -407,7 +418,8 @@ impl Gate {
         let Ok(query) = parameters(&visit.query) else {
             return lost;
         };
-        let sealed = self.held_cookie(&visit, SIGN_IN_COOKIE).unwrap_or("");
+        let name = sign_in_cookie(query.get("state").unwrap_or(""));
+        let sealed = self.held_cookie(&visit, name).unwrap_or("");
         let Some(under_way) = self.seals.open::<UnderWay<S::Started>>(Purpose::SignIn, &sealed) else {
             return lost;
         };
@@ -435,9 +447,7 @@ impl Gate {
         }
         answer["iss"] = self.addresses.issuer;
         let separator = if under_way.redirect_uri.contains("?") { "&" } else { "?" };
-        return redirect(`${under_way.redirect_uri}${separator}${format_query(answer)}`, [
-            self.cookie(SIGN_IN_COOKIE, "", "Lax", 0),
-        ]);
+        return redirect(`${under_way.redirect_uri}${separator}${format_query(answer)}`, [self.cookie(name, "", 0)]);
     }
 
     /// The token endpoint (OAuth §3.2).
@@ -543,12 +553,13 @@ impl Gate {
         };
     }
 
-    /// A header that sets a cookie, for as many seconds as `lifetime`.
-    fn cookie(&self, name: String, value: String, same_site: String, lifetime: i64) -> [String, String] {
+    /// A header that sets a cookie, for as many seconds as `lifetime`. It is `Lax`,
+    /// since a page elsewhere sends the browser here, to begin as to end.
+    fn cookie(&self, name: String, value: String, lifetime: i64) -> [String, String] {
         let secure = if self.is_https() { "; Secure" } else { "" };
         return [
             "set-cookie",
-            `${self.cookie_name(name)}=${value}; Path=/; HttpOnly; SameSite=${same_site}; Max-Age=${lifetime}${secure}`,
+            `${self.cookie_name(name)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${lifetime}${secure}`,
         ];
     }
 

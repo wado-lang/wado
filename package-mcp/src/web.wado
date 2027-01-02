@@ -2,7 +2,8 @@
 //! place.
 
 use { HttpClient } from "core:http_client";
-use { Url } from "core:url";
+use { parse_query, Url } from "core:url";
+use { Duration } from "wasi:clocks";
 use { Client, Method } from "wasi:http";
 
 /// A request body is sent by POST, and a request without one by GET.
@@ -28,6 +29,9 @@ pub interface Web {
     fn send(request: WebRequest) -> Result<WebResponse, String>;
 }
 
+/// How long another server may stay silent, in nanoseconds. A person is waiting.
+global TIMEOUT: Option<Duration> = Some(10_000_000_000);
+
 /// The network itself.
 pub struct Internet {
 }
@@ -41,14 +45,18 @@ impl Web for Internet {
 fn fetch(request: WebRequest) -> Result<WebResponse, String> with Client {
     let url = Url::from_str(request.url).map_err(&|e| `${request.url}: ${e}`)?;
     let origin = url.origin();
-    let client = HttpClient::new(origin, { headers: request.headers }).map_err(&|e| `${origin}: ${e}`)?;
-    let query: List<[String, String]> = url.query_params().entries().collect();
+    let client = HttpClient::new(origin, {
+        headers: request.headers,
+        connect_timeout: TIMEOUT,
+        first_byte_timeout: TIMEOUT,
+        between_bytes_timeout: TIMEOUT,
+    }).map_err(&|e| `${origin}: ${e}`)?;
     let body: ByteList = request.body.unwrap_or("").bytes().collect();
     let has_body = request.body matches { Some(_) };
     let mut response = client
         .request(url.path, {
             method: if has_body { Method::Post } else { Method::Get },
-            query,
+            query: query_of(&url),
             body: if has_body { Option::Some(body.as_byte_slice()) } else { null },
         })
         .map_err(&|e| `${origin}: ${e}`)?;
@@ -59,6 +67,17 @@ fn fetch(request: WebRequest) -> Result<WebResponse, String> with Client {
     return Result::Ok(WebResponse { status, body: text, dpop_nonce: nonce, challenge });
 }
 
+/// The query of `url`, in which a name may come more than once.
+internal fn query_of(url: &Url) -> List<[String, String]> {
+    let mut pairs: List<[String, String]> = [];
+    for let part of url.query.unwrap_or("").split("&") {
+        for let pair of parse_query(part).entries() {
+            pairs.push(pair);
+        }
+    }
+    return pairs;
+}
+
 /// Whether `url`, which a stranger wrote, may be asked for: HTTPS, and a host
 /// with a public name, so that no address of this server's own network is asked
 /// (draft-ietf-oauth-client-id-metadata-document-00 §6.5).
@@ -66,8 +85,12 @@ pub fn is_public(url: &Url) -> bool {
     let Some([_, last]) = url.host.rsplit_once(".") else {
         return false;
     };
-    // No top-level domain is a number, so a host that ends in one is an address.
-    let is_address = last.chars().all(&|c| c.is_ascii_digit());
+    // A host whose last label is a number is an IPv4 address, and `0x` begins a
+    // number in hexadecimal: https://url.spec.whatwg.org/#ends-in-a-number-checker.
+    // A `%` may spell any of it.
+    let is_address = last.chars().all(&|c| c.is_ascii_digit())
+        || last.starts_with("0x") && last.chars().skip(2).all(&|c| c.is_hexdigit())
+        || url.host.contains("%");
     let private: List<String> = ["localhost", "local", "internal"];
     return url.scheme == "https"
         && url.username.is_empty()

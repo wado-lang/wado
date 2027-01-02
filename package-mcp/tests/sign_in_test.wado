@@ -33,6 +33,7 @@ impl Web for Documents {
 /// Signs in any account but `nobody`, and redeems each code once.
 struct Library {
     redeemed: List<String> = [],
+    state: String = "s1",
 }
 
 impl SignIn for Library {
@@ -57,7 +58,7 @@ impl SignIn for Library {
         }
         return Result::Ok({
             url: "https://library.example/enter",
-            state: "s1",
+            state: self.state,
             issuer: "https://library.example",
             started: account,
         });
@@ -267,6 +268,9 @@ test "a request that is not right sends the browser nowhere" {
         { client_id: "https://app.example/" },
         { client_id: "https://app.example/a/../client.json" },
         { client_id: "https://127.0.0.1/client.json" },
+        { client_id: "https://127.0.0.0x1/client.json" },
+        { client_id: "https://10.0.0.0x/client.json" },
+        { client_id: "https://127.0.0.%31/client.json" },
         { client_id: "https://app.example/other.json" },
         { redirect_uri: "" },
         { redirect_uri: "https://app.example/back" },
@@ -330,6 +334,38 @@ test "only the form this browser was shown counts as consent" {
 
     assert visited(gate(1600), filled(&form, "42"), &mut library).status == 400, "the form has expired";
     assert header(&form, "content-security-policy").contains("frame-ancestors 'none'");
+}
+
+test "two sign-ins under way in one browser each end" {
+    let mut library = Library {};
+    let first = visited(gate(), request(), &mut library);
+    let departed = visited(gate(), filled(&first, "42"), &mut library);
+    library.state = "s2";
+    let other = visited(gate(), filled(&first, "43"), &mut library);
+
+    let mut back = return_from(&departed);
+    back.cookie = `${cookie(&departed)}; ${cookie(&other)}`;
+    assert sent_back(&visited(gate(), back, &mut library)).get("code") matches { Some(_) };
+    back.query = back.query.replace("s1", "s2");
+    assert sent_back(&visited(gate(), back, &mut library)).get("code") matches { Some(_) };
+}
+
+test "a request too long for a cookie is refused at once" {
+    let mut library = Library {};
+    let long = visited(gate(), request({ state: "s".repeat(2000) }), &mut library);
+    assert long.status == 400 && long.body.contains("too long");
+
+    // The longest one that is taken, with nothing of the service's own.
+    let form = visited(gate(), request({ state: "s".repeat(1600) }), &mut library);
+    assert cookie(&visited(gate(), filled(&form, "42"), &mut library)).len() < 3000;
+}
+
+test "a client's name cannot turn the text around it" {
+    let mut library = Library {};
+    let client = Documents {}.client.replace("<App>", "App\u{202E}\u{2066}");
+    assert visited(gate(), request(), &mut library, Documents { client }).body.contains(
+        "<b>App</b>, from <b>app.example</b>",
+    );
 }
 
 test "a second tab does not spoil the first" {
@@ -424,7 +460,7 @@ test "a cookie needs HTTPS, but for a server on the user's own machine" {
     let mut library = Library {};
     let form = visited(gate(), request(), &mut library);
     assert header(&form, "set-cookie").starts_with("__Host-mcp-browser=");
-    assert header(&form, "set-cookie").ends_with("; Path=/; HttpOnly; SameSite=Strict; Max-Age=600; Secure");
+    assert header(&form, "set-cookie").ends_with("; Path=/; HttpOnly; SameSite=Lax; Max-Age=600; Secure");
 
     let local = visited(gate(1000, "http://127.0.0.1:8080"), request({ resource: "" }), &mut library);
     assert header(&local, "set-cookie").starts_with("mcp-browser=");

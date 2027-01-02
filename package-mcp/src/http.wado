@@ -274,8 +274,13 @@ fn read_within(stream: Stream<u8>, max: i32) -> Option<ByteList> with (Stream, W
 
 fn header(headers: &Headers, name: FieldName) -> Option<String> with Fields {
     let values = headers.get(name);
+    // HTTP/2 may split this one field, and only its own delimiter joins it again
+    // (RFC 9113 §8.2.3).
+    let separator = if name as String == "cookie" { "; " } else { ", " };
     if values.is_empty() {
         return null;
     }
-    return Option::Some(values.iter_value().map(|v| String::from_utf8_lossy(v)).collect::<List<String>>().join(", "));
+    return Option::Some(
+        values.iter_value().map(|v| String::from_utf8_lossy(v)).collect::<List<String>>().join(separator),
+    );
 }

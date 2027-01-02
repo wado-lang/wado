@@ -91,6 +91,9 @@ fn escaped(text: String) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
+            // These reorder what follows them, such as the host beside a name.
+            '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => {
+            },
             _ => out.push(c),
         }
     }
