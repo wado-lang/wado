@@ -711,8 +711,8 @@ pub enum CompilerItem {
     // ── Named by synthesis ───────────────────────────────────────────
     // Reached by a call the compiler mints, which no source-level
     // analysis can see, so each is a root of the liveness graph.
-    /// `Formatter::internal_write_literal` — the only call a synthesized
-    /// closure-functor `Inspect` body makes.
+    /// `Formatter::internal_write_literal` — the text an `Inspect` body minted
+    /// after monomorphization writes.
     FormatterWriteLiteral,
     /// `Formatter::write_str` — the text a derived `Inspect` body writes.
     FormatterWriteStr,

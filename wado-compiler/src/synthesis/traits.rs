@@ -3673,7 +3673,7 @@ fn generate_inspect_impls(
         }
         let ref_type = tt.make_ref(type_id);
         let type_name = tt.name(type_id);
-        let inspect = generate_opaque_inspect_fn(
+        generated.extend(generate_opaque_inspect_fns(
             &tt.fq_base_type_name(type_id),
             type_arg_names,
             &type_name,
@@ -3686,9 +3686,7 @@ fn generate_inspect_impls(
             &mut tt,
             span,
             &write_str,
-        );
-        let as_operand = inspect_as_operand_like(&inspect, &tt);
-        generated.extend([inspect, as_operand].map(|f| Rc::new(RefCell::new(f))));
+        ));
     }
 
     for (name, rspan, def) in &resource_infos {
@@ -3698,7 +3696,7 @@ fn generate_inspect_impls(
         }
         let resource_type = tt.make_resource(*def);
         let ref_type = tt.make_ref(resource_type);
-        let inspect = generate_opaque_inspect_fn(
+        generated.extend(generate_opaque_inspect_fns(
             receiver,
             &[],
             name,
@@ -3711,13 +3709,12 @@ fn generate_inspect_impls(
             &mut tt,
             *rspan,
             &write_str,
-        );
-        let as_operand = inspect_as_operand_like(&inspect, &tt);
-        generated.extend([inspect, as_operand].map(|f| Rc::new(RefCell::new(f))));
+        ));
         ctx.record_impl(receiver, &inspect_key);
     }
 
     drop(tt);
+    let generated = generated.into_iter().map(|f| Rc::new(RefCell::new(f)));
     module.functions.extend(generated);
 }
 
@@ -4049,9 +4046,10 @@ fn inspect_as_operand_like(inspect: &TirFunction, tt: &TypeTable) -> TirFunction
     }
 }
 
-/// Generate `Inspect` for an opaque handle (a resource, Future, Stream), rendered as `Name#0x<hex>`,
-/// or as the name of the resource its class names for an extern handle.
-fn generate_opaque_inspect_fn(
+/// Generate both methods of `Inspect` for an opaque handle (a resource, Future,
+/// Stream), rendered as `Name#0x<hex>`, or as the name of the resource its class
+/// names for an extern handle. Either text is one operand.
+fn generate_opaque_inspect_fns(
     receiver: &FqTypeName,
     type_arg_names: &[FqTypeName],
     type_name: &str,
@@ -4064,7 +4062,7 @@ fn generate_opaque_inspect_fn(
     tt: &mut TypeTable,
     span: Span,
     write_str: &FormatterWriteStr,
-) -> TirFunction {
+) -> [TirFunction; 2] {
     let method_info = (tt.compiler_items())
         .trait_method_on(CompilerItem::Inspect, receiver.clone())
         .with_struct_type_args(type_arg_names);
@@ -4111,14 +4109,16 @@ fn generate_opaque_inspect_fn(
         )
     };
 
-    make_synthetic_method(
+    let inspect = make_synthetic_method(
         qualified_name,
         method_info,
         inspect_params(ref_type, fmt_type, span),
         TypeTable::UNIT,
         body,
         locals,
-    )
+    );
+    let as_operand = inspect_as_operand_like(&inspect, tt);
+    [inspect, as_operand]
 }
 
 /// `inspect_handle(f, name)`, where `name` is the resource the handle's class
