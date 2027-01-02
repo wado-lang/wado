@@ -3048,7 +3048,8 @@ impl TypeTable {
     /// Whether a value of `ty` is, or holds at any depth, an affine resource:
     /// what makes each place holding one a nullable reference to its object
     /// (WEP: Affine Types). A reference, a function and an unrestricted
-    /// handle hold none.
+    /// handle hold none. It reads the fields `register_type_templates`
+    /// registers, so nothing up to monomorphization may ask it.
     #[must_use]
     pub fn holds_affine_resource(&self, ty: TypeId) -> bool {
         self.holds_affine_in(ty, &[], &mut Vec::new(), &mut CutMemo::new(false))
