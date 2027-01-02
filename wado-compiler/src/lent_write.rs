@@ -3,8 +3,8 @@
 //!
 //! A cell is told from another by the type of what it holds, and two places in
 //! one storage by their fields. A call writes what any function it may run
-//! does, and lending by `&mut` counts as a write there and then, so a write
-//! through a lent name needs no tracking: it was counted where the lend began.
+//! does, and lending by `&mut` counts as a write there and then, so what a
+//! borrower writes through its parameter was counted where the lend began.
 //! It runs on the monomorphized functions, where every call names its callee.
 //! What is certain is an error before this runs (`exclusive_lends`). See
 //! `docs/wep-2026-12-22-second-class-references.md`.

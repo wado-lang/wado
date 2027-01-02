@@ -99,8 +99,8 @@ dangling reference.
 The checks read the AST because reify marks moves from the modes, so the modes
 must exist before reify runs.
 
-Two neighbours are not of this kind. `stale_reference` already reads TIR, after
-monomorphization, since it judges each instance. `unused_variables` reads
+Three neighbours are not of this kind. `stale_reference` and `lent_write` read
+TIR after monomorphization, since they judge each instance. `unused_variables` reads
 binders and the resolution record, which are the source's own.
 
 ## Decision
@@ -623,15 +623,15 @@ and every check sees it.
 What each check sees follows from what reify emits:
 
 - A generic function is checked once, as its template, the level the AST
-  checks read. `stale_reference` stays on the monomorphized instances, since
-  what it judges depends on the type argument.
+  checks read. `stale_reference` and `lent_write` stay on the monomorphized
+  instances, since what they judge depends on the type argument.
 - A tuple `for-of` is unrolled per element, so a check sees each element's
   types and dispatch rather than the first walk's.
 - A trait's default body is reified once more in the trait's own frame, with
   `Self` the trait's, and checked there, so a trait no impl implements is
   checked too. An `affine trait`'s default body treats `Self` as affine there
   (`spec-affine.md`). The per-impl replays are checked only by
-  `stale_reference`, which judges each instance. Nothing calls the trait's
+  `stale_reference` and `lent_write`, which judge each instance. Nothing calls the trait's
   copy, and the prune after the checks drops it, a snapshot's too, as it drops
   a defaults holder.
 - A position reify emits more than once, such as a tuple `for-of`'s

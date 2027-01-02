@@ -291,10 +291,10 @@ test {
 
 A write that may reach what is lent, but not certainly,
 [warns](./spec-diagnostics.md#the-lent_write-lint). What it does is unspecified:
-a read through the lend sees the value from before or after the write, a write through it may be
-lost or may win, and a projection may trap as it finishes. A read by another
-route of what is lent by `&mut` sees the value from before or after a write
-through the lend. No value is ever malformed.
+a read through the lend sees the value from before or after the write, a write
+through it may be lost or may win, and a projection may trap as it finishes. A
+read by another route of what is lent by `&mut` sees the value from before or
+after a write through the lend. No value is ever malformed.
 
 Rationale: [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
 
