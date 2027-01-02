@@ -3539,13 +3539,12 @@ impl AstVisitor<'_> for SpelledIdents {
     }
 }
 
-/// A default's place: the declaration, and the parameter's or field's position
-/// in it.
+/// A default's place: the declaration, and the parameter or field it is
+/// written on, by position and by name.
 #[derive(Clone)]
 struct DefaultOf {
     decl: DefId,
     index: usize,
-    /// The parameter or field the default is written on.
     member: String,
 }
 

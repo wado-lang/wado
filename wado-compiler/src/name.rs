@@ -243,7 +243,8 @@ pub fn display_function_name(name: &str, module: &ModuleSource) -> String {
     if let Some(rest) = name.strip_prefix(DEFAULT_HOLDER_PREFIX) {
         let (owner, member) = (rest.split_once('$'))
             .expect("a default holder's name ends in the member it is the default of");
-        let declared = owner.rsplit("::").next().unwrap_or(owner);
+        let last = owner.rsplit("::").next().unwrap_or(owner);
+        let declared = last.split(LOCAL_ITEM_ID_SEP).next().unwrap_or(last);
         let closures = member.find("::").map_or("", |from| &member[from..]);
         return format!("{declared}{closures}");
     }
