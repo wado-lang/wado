@@ -12,6 +12,10 @@ global LEASE: u64 = 60_000_000_000;
 /// How often to ask whether a request has ended.
 global POLL: u64 = 250_000_000;
 
+/// The longest a site is left alone unless it asks for more. Each refusal in a row
+/// doubles the time, up to this.
+global MAX_REST: u64 = 60_000_000_000;
+
 /// Nothing is reserved for a request that waits, so one that gives up leaves no
 /// turn empty.
 pub struct Pace {
@@ -20,6 +24,8 @@ pub struct Pace {
     next: u64 = 0,
     /// When the request under way started.
     started: Option<u64> = null,
+    /// How long the site was left alone after its last answer, if a refusal.
+    rest: u64 = 0,
 }
 
 impl Pace {
@@ -37,13 +43,21 @@ impl Pace {
         return true;
     }
 
-    /// The request that started at `started` has ended, its answer read whole. The
-    /// site asked for none within `rest` of now.
-    pub fn end(&mut self, started: u64, now: u64, rest: u64) {
+    /// The request that started at `started` has ended, its answer read whole. If
+    /// the site `refused` it, it asked for none within that long, or 0 if it did
+    /// not say.
+    pub fn end(&mut self, started: u64, now: u64, refused: Option<u64>) {
         // Past its lease another may be under way.
-        if self.started == Some(started) {
-            self.started = null;
-            self.next = u64::max(started + self.gap, now + rest);
+        if self.started != Some(started) {
+            return;
+        }
+        self.started = null;
+        if let Some(asked) = refused {
+            self.rest = u64::min(u64::max(self.rest, self.gap) * 2, MAX_REST);
+            self.next = now + u64::max(self.rest, asked);
+        } else {
+            self.rest = 0;
+            self.next = u64::max(started + self.gap, now);
         }
     }
 

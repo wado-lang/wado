@@ -66,7 +66,7 @@ impl ArXiv for Sites {
 
 /// Why a request got no answer.
 variant Failure {
-    /// arXiv takes no more for so many nanoseconds.
+    /// arXiv takes no more for so many nanoseconds, or 0 where it does not say.
     Busy(u64),
     Broken(String),
 }
@@ -93,24 +93,29 @@ fn fetch(
         return send(origin, path, query);
     };
     let wanted = MonotonicClock::now() as u64;
-    let mut now = wanted;
-    while !pace.value.start(now) {
+    loop {
+        let now = MonotonicClock::now() as u64;
+        if pace.value.start(now) {
+            let answer = send(origin, path, query);
+            let refused: Option<u64> = if let Err(Busy(rest)) = answer {
+                Some(rest);
+            } else {
+                null;
+            };
+            pace.value.end(now, MonotonicClock::now() as u64, refused);
+            // One refused takes another turn, if that comes soon enough.
+            if refused matches { null } {
+                return answer;
+            }
+            continue;
+        }
         match pace.value.wait(wanted, now) {
             Ok(wait) => MonotonicClock::wait_for(wait as Duration).wait(),
             Err(rest) => {
                 return Result::Err(Failure::Busy(rest));
             },
         }
-        now = MonotonicClock::now() as u64;
     }
-    let answer = send(origin, path, query);
-    let rest = if let Err(Busy(rest)) = answer {
-        rest;
-    } else {
-        0;
-    };
-    pace.value.end(now, MonotonicClock::now() as u64, rest);
-    return answer;
 }
 
 fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[u16, String], Failure> with Client {
@@ -127,9 +132,9 @@ fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[
     // A host that keeps the pace itself answers so too.
     if status == 429 || status == 503 {
         let seconds = if let Ok(Some(text)) = response.headers().header("retry-after") {
-            u32::from_str(text).unwrap_or(60);
+            u32::from_str(text).unwrap_or(0);
         } else {
-            60;
+            0;
         };
         return Result::Err(Failure::Busy(seconds as u64 * SECOND));
     }

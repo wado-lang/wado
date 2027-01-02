@@ -3,7 +3,7 @@
 import { client as shim, types } from "@bytecodealliance/preview3-shim/http";
 import { collect } from "./bytes.js";
 import { unzipped } from "./kept.js";
-import { Turns } from "./turns.js";
+import { giveUpTime, Turns } from "./turns.js";
 
 export { types };
 
@@ -12,14 +12,11 @@ const OK = { tag: "ok", val: undefined };
 // What a guest needs to read a body.
 const BODY_HEADERS = new Set(["content-type", "content-encoding"]);
 
-// How long a host that takes no more requests is left alone, in seconds, where
-// it does not say.
-const REST = 60;
-
 /// A client that sends one request at a time to a host in `gaps`, and the next
 /// one that many milliseconds after the whole answer came, or later where the
-/// host asks for that. A request that cannot have its turn soon is answered by a
-/// 429 whose `Retry-After` says when to come back. The guest's instances cannot
+/// host asks for that. A GET the host refuses takes another turn. A request that
+/// cannot have its turn soon is answered by a 429 whose `Retry-After` says when to
+/// come back. The guest's instances cannot
 /// see each other, so a pace they keep together is kept here, for as long as the
 /// client lives. What a host in `keeps` answers with 200 and the text `holding` is
 /// kept in `kept` for `ms` milliseconds, and asks the host for nothing until then.
@@ -33,7 +30,9 @@ export function createClient({ gaps = {}, keeps = {}, kept } = {}) {
     const headers = response.getHeaders().copyAll().map(([name, value]) => [name, new TextDecoder().decode(value)]);
     const bytes = await bodyOf(response);
     if (host in gaps && (status === 429 || status === 503)) {
-      return { retryAfter: Number.parseInt(new Headers(headers).get("retry-after"), 10) || REST };
+      const asked = new Headers(headers).get("retry-after");
+      console.log(`[wado] ${host} answered ${status}, Retry-After: ${asked}`);
+      return { refused: (Number.parseInt(asked, 10) || 0) * 1000 };
     }
     const shown = headers.filter(([name]) => BODY_HEADERS.has(name));
     if (isKept && status === 200) {
@@ -46,27 +45,33 @@ export function createClient({ gaps = {}, keeps = {}, kept } = {}) {
   return {
     async send(request) {
       const host = request.getAuthority();
-      const isKept = host in keeps && request.getMethod().tag === "get";
+      const isGet = request.getMethod().tag === "get";
+      const isKept = host in keeps && isGet;
       if (!isKept && !turns.has(host)) return shim.send(request);
       const url = `${host}${request.getPathWithQuery()}`;
       const find = () => (isKept ? kept.get(url) : undefined);
+      const giveUp = giveUpTime();
       try {
-        const found = find() ?? (await turns.get(host)?.take(url, find));
-        if (found?.body) {
-          request._resolve(OK);
-          return responseOf(200, found.headers, await unzipped(found.body));
+        for (;;) {
+          const found = find() ?? (await turns.get(host)?.take(url, giveUp, find));
+          if (found?.body) {
+            request._resolve(OK);
+            return responseOf(200, found.headers, await unzipped(found.body));
+          }
+          if (found?.retryAfter) {
+            request._resolve(OK);
+            return refusal(found.retryAfter);
+          }
+          let answer;
+          try {
+            answer = await exchange(request, host, url, isKept);
+          } finally {
+            turns.get(host)?.end(found.turn, answer?.refused);
+          }
+          if (answer.refused === undefined) return responseOf(answer.status, answer.headers, answer.bytes);
+          // A body cannot be sent twice.
+          if (!isGet) return refusal(Math.max(1, answer.refused / 1000));
         }
-        if (found?.retryAfter) {
-          request._resolve(OK);
-          return refusal(found.retryAfter);
-        }
-        let answer;
-        try {
-          answer = await exchange(request, host, url, isKept);
-        } finally {
-          turns.get(host)?.end(found.turn, (answer?.retryAfter ?? 0) * 1000);
-        }
-        return answer.retryAfter ? refusal(answer.retryAfter) : responseOf(answer.status, answer.headers, answer.bytes);
       } catch (err) {
         const payload = err?.payload ?? { tag: "internal-error", val: String(err?.message ?? err) };
         request._resolve({ tag: "err", val: payload });

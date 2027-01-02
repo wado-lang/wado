@@ -11,6 +11,13 @@ const LEASE = 60_000;
 // How often to ask whether the request under way has ended.
 const POLL = 250;
 
+// The longest a host is left alone unless it asks for more. Each refusal in a row
+// doubles the time, up to this.
+const MAX_REST = 60_000;
+
+/// When a request made now waits no longer.
+export const giveUpTime = () => Date.now() + MAX_WAIT;
+
 /// The turns of one host. Nothing is reserved for a request that waits, so one
 /// that gives up leaves no turn empty.
 export class Turns {
@@ -18,6 +25,8 @@ export class Turns {
   // When the next request may go, unless the one under way ends before.
   #next = 0;
   #underway;
+  // How long the host was left alone after its last answer, if a refusal.
+  #rest = 0;
   #waiting = new Set();
 
   constructor(gap) {
@@ -26,10 +35,10 @@ export class Turns {
 
   /// Waits until a request for `url` may go, and resolves to `{ turn }`, which
   /// `end` takes. If `find` finds the answer meanwhile, resolves to that instead,
-  /// and where the wait would be too long, to `{ retryAfter }` in seconds.
-  async take(url, find) {
-    const self = { url, giveUp: Date.now() + MAX_WAIT };
-    if (this.#left() > 0 && this.#expected(url) > MAX_WAIT) return this.#refusal(url);
+  /// and where the wait would go past `giveUp`, to `{ retryAfter }` in seconds.
+  async take(url, giveUp, find) {
+    const self = { url, giveUp };
+    if (this.#left() > 0 && Date.now() + this.#expected(url) > giveUp) return this.#refusal(url);
     this.#waiting.add(self);
     try {
       for (;;) {
@@ -50,13 +59,14 @@ export class Turns {
     }
   }
 
-  /// The request of `turn` has ended, its answer read whole. The host asked for
-  /// none within `rest` of now.
-  end(turn, rest = 0) {
+  /// The request of `turn` has ended, its answer read whole. If the host `refused`
+  /// it, it asked for none within that long, or 0 if it did not say.
+  end(turn, refused) {
     // Past its lease another may be under way.
     if (this.#underway !== turn) return;
     this.#underway = undefined;
-    this.#next = Date.now() + Math.max(this.#gap, rest);
+    this.#rest = refused === undefined ? 0 : Math.min(Math.max(this.#rest, this.#gap) * 2, MAX_REST);
+    this.#next = Date.now() + Math.max(this.#gap, this.#rest, refused ?? 0);
   }
 
   #left() {

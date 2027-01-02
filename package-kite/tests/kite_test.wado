@@ -165,6 +165,15 @@ test "a search that asks for much and finds little says how to ask for less" {
     assert !hints(`{"query":[{"allOf":["a"]},{"anyOf":["b","c","d"]}]}`);
     assert !hints(`{"query":[{"allOf":["a","b","c"],"in":"title"}]}`);
     assert !hints(`{"query":[{"allOf":["a","b","c"]}],"authors":["d"]}`);
+    // Nothing found is not what anyone looked for.
+    let mut none = Canned { feed: feed_of("").replace(">48<", ">0<") };
+    let [_, text] = called(
+        &mut kite,
+        &mut none,
+        "search",
+        `{"query":[{"allOf":["a","b","c"],"in":"title"}],"authors":["d"]}`,
+    );
+    assert text.contains(`"hint":`);
 }
 
 global PAGE: String = `<nav>Menu</nav><article class="ltx_document">
@@ -289,11 +298,11 @@ test "one request goes at a time, and a gap after the last" {
     assert pace.start(100 * second);
     assert !pace.start(104 * second);
     assert pace.wait(104 * second, 104 * second) == Result::<u64, u64>::Ok(second / 4);
-    pace.end(100 * second, 101 * second, 0);
+    pace.end(100 * second, 101 * second, null);
     assert pace.wait(101 * second, 101 * second) == Result::<u64, u64>::Ok(2 * second);
     assert pace.start(103 * second);
     // One that took longer than the gap is followed at once.
-    pace.end(103 * second, 110 * second, 0);
+    pace.end(103 * second, 110 * second, null);
     assert pace.start(110 * second);
 }
 
@@ -301,11 +310,29 @@ test "the rest a site asks for holds for every request" {
     let second: u64 = 1_000_000_000;
     let mut pace = Pace::new(3 * second);
     assert pace.start(100 * second);
-    pace.end(100 * second, 101 * second, 60 * second);
-    assert !pace.start(160 * second);
-    assert pace.wait(101 * second, 101 * second) == Result::<u64, u64>::Err(60 * second);
-    assert pace.wait(150 * second, 150 * second) == Result::<u64, u64>::Ok(11 * second);
-    assert pace.start(161 * second);
+    pace.end(100 * second, 101 * second, Some(90 * second));
+    assert !pace.start(190 * second);
+    assert pace.wait(101 * second, 101 * second) == Result::<u64, u64>::Err(90 * second);
+    assert pace.wait(180 * second, 180 * second) == Result::<u64, u64>::Ok(11 * second);
+    assert pace.start(191 * second);
+}
+
+test "a site that refuses without saying for how long is asked less and less often" {
+    let second: u64 = 1_000_000_000;
+    let mut pace = Pace::new(3 * second);
+    let mut now: u64 = 100 * second;
+    for let rest of [6, 12, 24, 48, 60, 60] as List<u64> {
+        assert pace.start(now);
+        pace.end(now, now, Some(0));
+        assert pace.wait(now + rest * second - 1, now + rest * second - 1) == Result::<u64, u64>::Ok(1);
+        now += rest * second;
+    }
+    // One answer, and it is as before.
+    assert pace.start(now);
+    pace.end(now, now, null);
+    assert pace.start(now + 3 * second);
+    pace.end(now + 3 * second, now + 3 * second, Some(0));
+    assert pace.start(now + 9 * second);
 }
 
 test "a request that never ends, or a long queue, does not hold the others forever" {
@@ -317,9 +344,9 @@ test "a request that never ends, or a long queue, does not hold the others forev
     assert !pace.start(159 * second);
     assert pace.start(160 * second);
     // The first one's end is not the second's.
-    pace.end(100 * second, 161 * second, 0);
+    pace.end(100 * second, 161 * second, null);
     assert !pace.start(176 * second);
-    pace.end(160 * second, 176 * second, 0);
+    pace.end(160 * second, 176 * second, null);
     assert pace.start(176 * second);
 }
 

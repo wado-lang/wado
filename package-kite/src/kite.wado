@@ -123,7 +123,7 @@ fn search(given: &Search) -> Result<String, String> with ArXiv {
     if count < papers.len() {
         found["next"] = Value::Int((start + count) as i64);
     }
-    if feed.total <= FEW && asks_much(&given) {
+    if feed.total <= FEW && asks_much(&given) && (feed.total == 0 || !names_few(&given)) {
         found["hint"] = Value::String(
             "Few papers meet all of these conditions. Ask for less in `allOf`, give synonyms in `anyOf`, or split a long phrase, which must occur as it is written.",
         );
@@ -131,21 +131,21 @@ fn search(given: &Search) -> Result<String, String> with ArXiv {
     return Result::Ok(to_string(&found).unwrap());
 }
 
-/// Whether the words asked for, and not what else was given, may be why a search
-/// finds little. A title or an author names few papers by itself.
+/// Whether a search looks for a title or an author. The few papers it finds are
+/// then what it looked for.
+fn names_few(given: &Search) -> bool {
+    return given.authors matches { Some(_) }
+        || given.query matches { Some(query) && query.items().iter_value().any(&|c| c.place == Place::Title) };
+}
+
+/// Whether the words asked for may be why a search finds little.
 fn asks_much(given: &Search) -> bool {
-    if given.authors matches { Some(_) } {
-        return false;
-    }
     let Some(conditions) = given.query else {
         return false;
     };
     // How many words a paper must hold at the least.
     let mut needed = 0;
-    for let { all_of, any_of, place, .. } of conditions.items() {
-        if place == Place::Title {
-            return false;
-        }
+    for let { all_of, any_of, .. } of conditions.items() {
         let words = |phrases: List<Text<Phrase>>| phrases
             .into_iter()
             .map(|phrase| phrase.value().split_whitespace().count());
