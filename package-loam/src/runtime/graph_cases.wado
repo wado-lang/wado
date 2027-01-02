@@ -1173,6 +1173,66 @@ pub fn repeating_view<affine G: Graph>(
     return typed::<G, f32, [A, A]>(&g, &last[0]);
 }
 
+/// A loop of `count` runs, each writing `updates` over the rows `ids` names of
+/// the value it carries.
+pub fn repeating_rows<affine G: Graph>(
+    g: &mut G,
+    count: &G::Tensor<i64, []>,
+    x: &G::Tensor<f32, [A, B]>,
+    ids: &G::Tensor<i64, [C]>,
+    updates: &G::Tensor<f32, [C, B]>,
+) -> G::Tensor<f32, [A, B]> with _ {
+    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [A, B], Untyped>(&x))];
+    let last = g.repeated(&count, &start, &mut |g, _, state| {
+        let held = typed::<G, f32, [A, B]>(&g, &state[0]);
+        let written = g.scatter(
+            &held,
+            &ids,
+            &updates,
+            null,
+            &ScatterDims {
+                update_window_dims: [1],
+                inserted_window_dims: [0],
+                scatter_dims_to_operand_dims: [0],
+                index_vector_dim: 1,
+            },
+        );
+        return [Any::F32(g.relabeled::<f32, [A, B], Untyped>(&written))];
+    });
+    return typed::<G, f32, [A, B]>(&g, &last[0]);
+}
+
+/// A loop of `count` runs, each writing tens over the row of its value it
+/// counts and carrying the sum everywhere, so what the next one writes over is
+/// one element stretched.
+pub fn repeating_stretched<affine G: Graph>(
+    g: &mut G,
+    count: &G::Tensor<i64, []>,
+    x: &G::Tensor<f32, [A, A]>,
+) -> G::Tensor<f32, [A, A]> with _ {
+    let extents = g.extents_of(&x);
+    let tens: G::Tensor<f32, [A]> = full(&mut g, 10.0 as f32, [extents[1]]);
+    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [A, A], Untyped>(&x))];
+    let last = g.repeated(&count, &start, &mut |g, step, state| {
+        let held = typed::<G, f32, [A, A]>(&g, &state[0]);
+        let written = g.scatter(
+            &held,
+            &step,
+            &tens,
+            null,
+            &ScatterDims {
+                update_window_dims: [0],
+                inserted_window_dims: [0],
+                scatter_dims_to_operand_dims: [0],
+                index_vector_dim: 0,
+            },
+        );
+        let sum: G::Tensor<f32, []> = g.reduce(&written, Fold::Sum, [0, 1]);
+        return [Any::F32(g.broadcast_in_dim::<f32, [], Untyped>(&sum, extents, []))];
+    });
+    return typed::<G, f32, [A, A]>(&g, &last[0]);
+}
+
 /// A loop of `count` runs of a shared cache's attention, each attending what the
 /// run before did, from a past of one position: the last run's queries.
 pub fn repeating_attention<affine G: Graph>(
