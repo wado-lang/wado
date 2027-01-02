@@ -1854,12 +1854,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
     }
 
-    /// The signature of the static `method_name` a call on `receiver` selects
-    /// whatever its arguments are, `None` where they are still to select it.
+    /// The signature of the static `method_name` a call on `receiver` selects:
+    /// whatever its arguments are, or by the parameters `picked` for them and
+    /// the result expected. `None` where that leaves several.
     pub(super) fn sig_before_args(
         &mut self,
         receiver: &ReceiverId,
         method_name: &str,
+        picked: Option<(&[TypeId], Option<TypeId>)>,
     ) -> Option<sig::MethodSig> {
         let written = match receiver.ty() {
             None if self.receiver_generic_arity(receiver).is_none() => {
@@ -1867,7 +1869,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             _ => receiver.clone(),
         };
-        let lookup = self.resolve_static_callee(StaticQuery::of(&written, method_name));
+        let lookup = self.resolve_static_callee(StaticQuery {
+            arg_types: picked.map(|(params, _)| params),
+            expected_return: picked.and_then(|(_, expected)| expected),
+            ..StaticQuery::of(&written, method_name)
+        });
         self.selected_static_sig(&lookup.found()?.method_ref)
     }
 

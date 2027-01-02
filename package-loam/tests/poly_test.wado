@@ -352,6 +352,27 @@ test "a derived symbol presumed is the operand it takes unchanged, under what th
     assert none.len() == 1 && none[0].reason == "Y = Slice: N - 1 must be at least 0";
 }
 
+test "an index presumed counts from the start, and from the end where it is never above 0" {
+    let [n, m] = [
+        s("N"),
+        s("M"),
+    ];
+    let mut above: List<Condition> = [];
+    let shifted = minus(n, c(2));
+    assert Poly::from_end(&shifted, &m, &ORIGIN).unwrap().presumed(&mut above) == Option::Some(shifted);
+    assert above.len() == 1 && above[0].reason == "Y = Slice: N - 2 must not be negative";
+
+    let mut below: List<Condition> = [];
+    let back = Poly::from_end(&minus(c(0), n), &m, &ORIGIN).unwrap();
+    assert back.presumed(&mut below) == Option::Some(minus(m, n));
+    assert below.len() == 1 && below[0].slack == minus(n, c(1));
+    assert below[0].reason == "Y = Slice: -N must be negative";
+
+    let mut first: List<Condition> = [];
+    let zero = Poly::min_of(&c(0), &minus(n, c(5)), &ORIGIN);
+    assert Poly::from_end(&zero, &m, &ORIGIN).unwrap().presumed(&mut first) == Option::Some(c(0));
+}
+
 test "an extent grows with a symbol it reads only through terms that rise with it" {
     let [n, m] = [
         s("N"),
@@ -425,4 +446,26 @@ test "a polynomial takes the value its symbols' lengths give it" {
     lengths["N"] = 9;
     assert n.try_mul(&clamped).unwrap().at(&lengths) == Option::Some(45);
     assert quotient.at(&lengths) == Option::Some(1);
+}
+
+test "a polynomial given some of its symbols' lengths keeps the rest" {
+    let [n, m] = [
+        s("N"),
+        s("M"),
+    ];
+    let half = Poly::floor_div(&plus(n, m), &c(2), &ORIGIN);
+    let lengths = { N: 3 } as HashMap<String, i64>;
+    assert plus(times(n, m), n).given(&lengths) == Option::Some(plus(times(c(3), m), c(3)));
+    assert half.given(&lengths) == Option::Some(Poly::floor_div(&plus(c(3), m), &c(2), &ORIGIN));
+}
+
+test "the one length at which a polynomial is 0" {
+    let n = s("N");
+    assert minus(n, c(1)).root() == Option::Some(["N", 1]);
+    assert minus(c(6), times(c(2), n)).root() == Option::Some(["N", 3]);
+    assert n.root() == Option::Some(["N", 0]);
+    assert minus(times(c(2), n), c(1)).root() == null;
+    assert plus(n, c(1)).root() == null;
+    assert minus(n, s("M")).root() == null;
+    assert times(n, n).root() == null;
 }

@@ -571,8 +571,11 @@ toolchain that the libraries the task builds import, those included.
   the stream allows. In its header a member is `PausedG`, past it `Fed`
   (`FedG`). Where the calls end the member, none failing, all they returned is
   what `gzipAt` writes from all the pieces. Where `gzipAt` decodes all the
-  pieces, and each call's `max_output` allows all it writes, no call fails and
-  the calls end the member, under a `window_bits` of 15.
+  pieces under the window the stream allows, and each call's `max_output`
+  allows all it writes, no call fails and the calls end the member.
+  `TranslatedInflateGzip.gzipAt_widens`: where `gzipAt` decodes a member under
+  a window of at most 32 KiB, it decodes it the same under 32 KiB. So under a
+  `window_bits` of 15 this covers every member the spec decodes.
   `TranslatedInflateGzipScan.gloop_whole`: a header the spec reads within the
   input, the scan reads whole.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
@@ -925,10 +928,10 @@ them, and `decode` hands them back to the caller.
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
-| `core:deflate` deflate, `-O2` | 38 MB/s  |
-| `core:deflate` inflate, `-O2` | 223 MB/s |
-| Lean decoder (spec) inflate   | 31 MB/s  |
-| Lean Adler-32 and CRC-32      | 138 MB/s |
+| `core:deflate` deflate, `-O2` | 27 MB/s  |
+| `core:deflate` inflate, `-O2` | 201 MB/s |
+| Lean decoder (spec) inflate   | 25 MB/s  |
+| Lean Adler-32 and CRC-32      | 117 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.

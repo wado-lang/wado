@@ -1,0 +1,145 @@
+//! What holds the package to the tree construction tests of web-platform-tests,
+//! which `tree-construction/` has copies of.
+
+use { Document, Element, Namespace, Nodes } from "../src/lib.wado";
+
+struct Case {
+    data: String,
+    /// The context of a fragment.
+    context: Option<String>,
+    scripted: bool,
+    /// The tree, a line for each node and attribute.
+    tree: String,
+}
+
+/// Holds the package to each test in `text`, one of the files, and gives how many
+/// there are. Two kinds are left out: one that needs a script to run, and one
+/// that shows how a `select` copies the chosen option into its
+/// `selectedcontent`, which the element does and not the parser.
+pub fn check(text: String) -> i32 {
+    let mut count = 0;
+    let mut failures = "";
+    for let case of cases(text) {
+        if case.scripted || case.data.contains("<selectedcontent>") {
+            continue;
+        }
+        count += 1;
+        let found = match case.context {
+            Some(context) => fragment_tree(case.data, context),
+            null => dump(Document::parse(case.data).children()),
+        };
+        if found != case.tree {
+            failures.push_str(`\n--- ${case.data}\nexpected\n${case.tree}found\n${found}`);
+        }
+    }
+    assert failures.is_empty(), failures;
+    return count;
+}
+
+/// The tests in `text`, in the format its `README.md` gives.
+fn cases(text: String) -> List<Case> {
+    let mut read: List<Case> = [];
+    // Nothing of a test is before the first `#data` but its description.
+    for let test of `\n\n${text}`.split("\n#data\n").skip(1) {
+        let Some([data, rest]) = `\n${test}`.split_once("\n#errors\n") else {
+            panic(`no errors: ${test}`);
+        };
+        let Some([head, tree]) = `\n${rest}`.split_once("\n#document\n") else {
+            panic(`no tree: ${test}`);
+        };
+        let context = head.split_once("#document-fragment\n");
+        // The next test may begin with a description of its own.
+        let tree = if let Some([tree, _]) = tree.split_once("\n\n#description\n") {
+            tree;
+        } else {
+            tree;
+        };
+        read.push(Case {
+            data: data.trim_prefix("\n").to_string(),
+            context: if let Some([_, after]) = context {
+                Some(after.split("\n").next().unwrap());
+            } else {
+                null;
+            },
+            scripted: head.contains("\n#script-on"),
+            tree: `${tree.trim_ascii_end()}\n`,
+        });
+    }
+    return read;
+}
+
+fn fragment_tree(data: String, context: String) -> String {
+    let element = if let Some(name) = context.strip_prefix("svg ") {
+        Element::parse(data, name, Namespace::Svg);
+    } else if let Some(name) = context.strip_prefix("math ") {
+        Element::parse(data, name, Namespace::MathMl);
+    } else {
+        Element::parse(data, context);
+    };
+    return dump(if context == "template" { element.contents() } else { element.children() });
+}
+
+fn dump(nodes: Nodes) -> String {
+    let mut out = "";
+    dump_into(nodes, "| ", &mut out);
+    return out;
+}
+
+fn dump_into(mut nodes: Nodes, indent: String, out: &mut String) {
+    for let node of nodes {
+        out.push_str(indent);
+        out.push_str(match node {
+            Doctype(d) => if d.public_id.unwrap_or("").is_empty() && d.system_id.unwrap_or("").is_empty() {
+                `<!DOCTYPE ${d.name}>`;
+            } else {
+                `<!DOCTYPE ${d.name} "${d.public_id.unwrap_or("")}" "${d.system_id.unwrap_or("")}">`;
+            },
+            Element(e) => `<${designator(e.namespace())}${e.name()}>`,
+            Text(data) => `"${data}"`,
+            Comment(data) => `<!-- ${data} -->`,
+            ProcessingInstruction(p) => `<?${p.target} ${p.data}?>`,
+        });
+        out.push_str("\n");
+        if let Element(element) = node {
+            let inner = `${indent}  `;
+            let mut attributes: List<String> = [];
+            for let attribute of element.attributes() {
+                attributes.push(`${attribute_name(&element, attribute.name)}="${attribute.value}"`);
+            }
+            for let attribute of attributes.sorted() {
+                out.push_str(`${inner}${attribute}\n`);
+            }
+            dump_into(element.children(), inner, &mut out);
+            if element.name() == "template" && element.namespace() == Namespace::Html {
+                out.push_str(`${inner}content\n`);
+                dump_into(element.contents(), `${inner}  `, &mut out);
+            }
+        }
+    }
+}
+
+fn designator(namespace: Namespace) -> String {
+    return match namespace {
+        _::Html => "",
+        _::Svg => "svg ",
+        _::MathMl => "math ",
+    };
+}
+
+/// An attribute's name with its namespace told apart, for the ones "adjust
+/// foreign attributes" gives one.
+fn attribute_name(element: &Element, name: StrSlice) -> String {
+    if element.namespace() != Namespace::Html {
+        match name {
+            "xlink:actuate" | "xlink:arcrole" | "xlink:href" | "xlink:role" | "xlink:show" | "xlink:title" | "xlink:type" | "xml:lang" | "xml:space" | "xmlns:xlink" => {
+                return name.replace(":", " ");
+            },
+            "xmlns" => {
+                return "xmlns xmlns";
+            },
+            _ => {
+            },
+        }
+    }
+    return name.to_string();
+}

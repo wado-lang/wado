@@ -315,6 +315,17 @@ test "a branch's nodes are judged as the graph's are" {
     assert judged(source) == ["S: refused at T = Reshape: it merges behind an axis before it", "M: padded"] as List<String>;
 }
 
+test "a length an If asks for is refused, and another its condition reads is not" {
+    let asking = |condition: String| `<ir_version: 8, opset_import: ["" : 17]> g (float[S, 4] X, float[M, 4] Z) => (float[S, 4] Y) <int64[1] One = {1}> {
+        L = Shape<start = 0, end = 1>(X)
+        N = Shape<start = 0, end = 1>(Z)
+        C = Equal(${condition})
+        Y = If <then_branch = t () => (float[S, 4] A) { A = Relu(X) }, else_branch = e () => (float[S, 4] B) { B = Neg(X) }> (C)
+    }`;
+    assert judged(asking("L, One")) == ["S: refused at Y = If: a branch takes it as one number", "M: padded"] as List<String>;
+    assert judged(asking("L, N")) == ["S: padded", "M: padded"] as List<String>;
+}
+
 test "a branch that passes an outer tensor's merged lengths out refuses them" {
     let source = `g (bool[1] C, float[2, S, 4] X, float[M, 4] Z) => (float[?, 4] Y) <int64[2] Flat = {-1, 4}> {
         F = Reshape(X, Flat)

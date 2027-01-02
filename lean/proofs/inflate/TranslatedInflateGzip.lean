@@ -1264,9 +1264,9 @@ theorem u32le_short (data : ByteArray) (t : Nat) (h : data.size < t + 4) (v) : u
 
 /-- The spec's member past a header that ends within the input: the blocks
 from there, then the trailer. -/
-theorem gzipAt_run (data : ByteArray) (t : Nat) {h : GzipHeader} {i : Nat} (hh : gzipHeader data t = .ok (h, i))
-    (hi : i ≤ data.size) :
-    gzipAt data t = match inflateRun data i with
+theorem gzipAt_run (data : ByteArray) (t : Nat) {W : Nat} {h : GzipHeader} {i : Nat}
+    (hh : gzipHeader data t = .ok (h, i)) (hi : i ≤ data.size) :
+    gzipAt data t W = match inflateRun data i W with
       | .ok () st => do
         if (← u32le data ((st.pos + 7) / 8)) != crc32 st.out then throw .checksumMismatch
         if (← u32le data ((st.pos + 7) / 8 + 4)) != st.out.size.toUInt32 then throw .sizeMismatch
@@ -1274,16 +1274,30 @@ theorem gzipAt_run (data : ByteArray) (t : Nat) {h : GzipHeader} {i : Nat} (hh :
       | .error e _ => .error e := by
   simp only [gzipAt, gzipHeaderEnd_eq, hh, rawAt, inflateAt, bind, Except.bind, pure, Except.pure,
     show ¬i > data.size by omega, ↓reduceIte]
-  rcases inflateRun data i with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rfl
+  rcases inflateRun data i W with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rfl
 
 /-- The spec fails a member whose header fails or ends past the input. -/
-theorem gzipAt_past (data : ByteArray) (t : Nat) (h : ∀ h i, gzipHeader data t = .ok (h, i) → data.size < i) (r) :
-    gzipAt data t ≠ .ok r := by
+theorem gzipAt_past (data : ByteArray) (t : Nat) {W : Nat} (h : ∀ h i, gzipHeader data t = .ok (h, i) → data.size < i)
+    (r) : gzipAt data t W ≠ .ok r := by
   simp only [gzipAt, gzipHeaderEnd_eq, bind, Except.bind]
   rcases hh : gzipHeader data t with e | ⟨hd, i⟩
   · simp
   · have := h _ _ hh
     simp [this, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+
+/-- Where the spec decodes a member under a window of at most 32 KiB, it decodes
+it the same under 32 KiB. -/
+theorem gzipAt_widens {data : ByteArray} {t W : Nat} {r : ByteArray × Nat} (hW : W ≤ 32768)
+    (h : gzipAt data t W = .ok r) : gzipAt data t = .ok r := by
+  rcases hh : gzipHeader data t with e | ⟨hd, i⟩
+  · simp [gzipAt, gzipHeaderEnd_eq, hh, bind, Except.bind] at h
+  by_cases hi : i ≤ data.size
+  · rw [gzipAt_run data t hh hi] at h ⊢
+    rcases hR : inflateRun data i W with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rw [hR] at h
+    · rw [Zlib.Window.inflateRun_widens hW hR]
+      exact h
+    · cases h
+  · exact absurd h (gzipAt_past data t (fun hd' i' h' => by rw [hh] at h'; cases h'; omega) r)
 
 /-- What the spec's trailer accepts: the CRC-32 of `out`, then its size. -/
 theorem tail_ok (data out : ByteArray) (q : Nat) (r : ByteArray × Nat)
@@ -1330,7 +1344,7 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
   refine stage_header (z0 := startAt z t data.size) L.hpi L.hil fr.hfmt hpart rfl rfl hm hw0 ht hds (by omega)
     (G := F) (by omega) ?_ ?_ mem rfl
   · intro h i w G' hH hi hW hG'
-    have hspec := gzipAt_run data t hH hi
+    have hspec := gzipAt_run data t (W := 32768) hH hi
     have hHd : ∀ h' i', gzipHeader data t = .ok (h', i') → HdrW z.keeps_header z.header w h' := by
       intro h' i' hh'; rw [hH] at hh'; cases hh'; exact hW
     have hst1 : (hz (startAt z t data.size) i .Body w).state = seekIn st data 0 (i * 8) 0 := by

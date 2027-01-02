@@ -1,6 +1,7 @@
 #![stdlib("core:icu")]
-//! Unicode character properties, locale-aware collation and case mapping, and
-//! grapheme segmentation, from the ICU4X component bundled with the toolchain.
+//! Unicode character properties, locale-aware collation and case mapping,
+//! grapheme segmentation and normalization, from the ICU4X component bundled
+//! with the toolchain.
 //!
 //! A property value is an enum case of its property (`Script::Latin`), and a
 //! program carries the data of the properties it names and no others, except
@@ -12,7 +13,7 @@
 //! Every locale-aware operation takes its `Locale` explicitly; none falls back
 //! to an implicit one.
 
-use { Casemap, Collation, Segmenter } from "./icu.wat" with { type: "wat" };
+use { Casemap, Collation, Normalizer, Segmenter } from "./icu.wat" with { type: "wat" };
 pub use { CodePointSet, PropertyNameError } from "core:icu/code_point_set.wado";
 pub use {
     BidiClass,
@@ -51,6 +52,7 @@ test {
     assert words == ["a", "z", "ö"];
 
     assert grapheme_count("🇯🇵") == 1;
+    assert nfc("e\u{301}") == "é";
 }
 
 /// A locale: the language, script and region subtags of a BCP 47 tag, which
@@ -414,6 +416,35 @@ fn are_code_point_ranges(set: &List<[u32, u32]>) -> bool {
         }
     }
     return true;
+}
+
+/// `text` in Normalization Form C (UAX #15): each character and its marks
+/// composed where Unicode composes them.
+pub fn nfc(text: String) -> String {
+    return Normalizer::nfc(text);
+}
+
+/// `text` in Normalization Form D (UAX #15): each character decomposed, its
+/// marks in canonical order.
+pub fn nfd(text: String) -> String {
+    return Normalizer::nfd(text);
+}
+
+/// `text` in Normalization Form KC (UAX #15): NFC, and each compatibility
+/// character such as `ﬁ` as what it stands for.
+pub fn nfkc(text: String) -> String {
+    return Normalizer::nfkc(text);
+}
+
+/// `text` in Normalization Form KD (UAX #15): NFD, and each compatibility
+/// character such as `ﬁ` as what it stands for.
+pub fn nfkd(text: String) -> String {
+    return Normalizer::nfkd(text);
+}
+
+/// Whether `text` is in Normalization Form C.
+pub fn is_nfc(text: String) -> bool {
+    return Normalizer::is_nfc(text);
 }
 
 /// The extended grapheme clusters of `text` (UAX #29), in order: what a reader
