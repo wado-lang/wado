@@ -1658,34 +1658,33 @@ async fn run_load_stage(
                 let grants = grants.for_file(artifact.bundle.label());
                 let wasm = Arc::clone(&artifact.wasm);
                 let load_start = Instant::now();
-                let loaded = match runner {
-                    Some(runner) => runner
+                let loaded = if let Some(runner) = runner {
+                    runner
                         .load(artifact.bundle.label(), wasm, grants)
                         .await
-                        .map(|(module, interface)| (ModuleHost::Runner(module), interface)),
-                    None => {
-                        // CPU permit (shared with compile + execute) so Cranelift
-                        // JIT work doesn't oversubscribe cores.
-                        let _cpu_permit = cpu_budget
-                            .acquire_owned()
-                            .await
-                            .expect("cpu semaphore closed");
-                        joined(
-                            tokio::task::spawn_blocking(move || {
-                                load_into_wado(
-                                    &wasm,
-                                    opt_level,
-                                    &profile_for_load,
-                                    runtime_knobs,
-                                    grants,
-                                    slot_for_load.as_ref(),
-                                )
-                            })
-                            .await,
-                        )
-                        .map(|(module, interface)| (ModuleHost::Wado(module), interface))
-                        .map_err(|e| format!("{e:#}"))
-                    }
+                        .map(|(module, interface)| (ModuleHost::Runner(module), interface))
+                } else {
+                    // CPU permit (shared with compile + execute) so Cranelift
+                    // JIT work doesn't oversubscribe cores.
+                    let _cpu_permit = cpu_budget
+                        .acquire_owned()
+                        .await
+                        .expect("cpu semaphore closed");
+                    joined(
+                        tokio::task::spawn_blocking(move || {
+                            load_into_wado(
+                                &wasm,
+                                opt_level,
+                                &profile_for_load,
+                                runtime_knobs,
+                                grants,
+                                slot_for_load.as_ref(),
+                            )
+                        })
+                        .await,
+                    )
+                    .map(|(module, interface)| (ModuleHost::Wado(module), interface))
+                    .map_err(|e| format!("{e:#}"))
                 };
                 let load_duration = load_start.elapsed();
                 observer_inner.add_work(load_duration);
