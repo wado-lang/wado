@@ -47,7 +47,6 @@ fn main() {
             let started = Instant::now();
             let out = step(
                 &mut sessions,
-                &d,
                 Provider::WebGpu,
                 &fresh,
                 seen,

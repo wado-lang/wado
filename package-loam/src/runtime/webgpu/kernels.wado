@@ -23,7 +23,7 @@ use {
     row_extents,
 } from "../tensor.wado";
 use { Experts, ProjectionShape } from "../experts.wado";
-use { Quantized, capacity_of } from "../hlo.wado";
+use { Convolution, Quantized, capacity_of, conv_window } from "../hlo.wado";
 use { Untyped } from "../recorded.wado";
 use { Filled, Placed, PlacedRead, WebGpuBackend } from "./backend.wado";
 use {
@@ -829,6 +829,48 @@ impl WebGpuBackend {
         let mid = lo + (hi - lo) / 2;
         self.gathered_part(&data, &words, index_slot, axis, &out, lo, mid);
         self.gathered_part(&data, &words, index_slot, axis, &out, mid, hi);
+    }
+
+    /// `kernel` slid over `x` as `conv` says, each element rounded to `stored`,
+    /// or `None` where an operand or the result outgrows a binding.
+    internal fn convolved(
+        &mut self,
+        x: &DeviceTensor,
+        kernel: &DeviceTensor,
+        conv: &Convolution,
+        stored: Option<HalfFloat>,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let window = conv_window(&x.extents, &kernel.extents, &conv);
+        let mut extents: List<i32> = [x.extents[0], kernel.extents[0]];
+        extents.extend(&window.output);
+        let source = self.span_of(&x)?;
+        let weights = self.span_of(&kernel)?;
+        self.span_of(&contiguous(PENDING, 0, extents))?;
+        let count = element_count(&extents);
+        let out = self.new_tensor(extents, false);
+        let target = self.span_of(&out)?;
+        let [across, down] = grid(count);
+        let mut params = element_params(count, across, &extents);
+        push_view(&mut params, rebased(&x, &source), &x.strides);
+        push_view(&mut params, rebased(&kernel, &weights), &kernel.strides);
+        push_all(&mut params, &([
+            kernel.extents[1],
+            kernel.extents[0] / conv.feature_group_count,
+            element_count(&window.kernel),
+        ] as List<i32>));
+        for let d of 0..<window.kernel.len() {
+            push_all(&mut params, &([x.extents[2 + d], window.kernel[d], window.strides[d], window.dilations[d]] as List<
+                i32,
+            >));
+            push_signed(&mut params, window.pads[d]);
+        }
+        self.dispatch(
+            ShaderKey::Convolution([extents.len(), stored]),
+            [source, weights, target],
+            params,
+            [across, down, 1],
+        );
+        return Option::Some(out);
     }
 
     /// `t` folded along `axes` by the row kernel, those axes kept at extent 1.

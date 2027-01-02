@@ -680,6 +680,9 @@ pub affine struct WebGpuBackend {
     made_once: HashMap<i64, List<List<i32>>>,
     /// The slots of those a launch still makes its next ones in.
     remade_slots: HashSet<i32>,
+    /// The slots of the values whose next reader is their last, which may write
+    /// in them.
+    spent_slots: HashSet<i32>,
     /// The loops of the program running that are around its launch, which is
     /// what runs a launch again within a call.
     loops: i32,
@@ -856,6 +859,7 @@ impl WebGpuBackend {
             owned: HashMap::new(),
             made_once: HashMap::new(),
             remade_slots: HashSet::new(),
+            spent_slots: HashSet::new(),
             loops: 0,
             launch_parameters: HashMap::new(),
             carved: [],
@@ -1067,6 +1071,12 @@ impl WebGpuBackend {
     /// before it bound makes none.
     pub fn bind_groups(&self) -> i32 {
         return self.bind_groups;
+    }
+
+    /// How many buffers have been made: a loop makes no more of them for
+    /// running longer.
+    pub fn buffers_made(&self) -> i32 {
+        return self.next_id;
     }
 
     /// How many launches of a program made again the dispatches an earlier call
@@ -2694,6 +2704,17 @@ impl WebGpuBackend {
     /// appends to.
     internal fn remade(&self, slot: i32) -> bool {
         return self.remade_slots.contains(slot) && !self.filled.contains_key(slot);
+    }
+
+    /// Lets the next reader of the value at `slot`, its last, write in it.
+    internal fn spent(&mut self, slot: i32) {
+        self.spent_slots.insert(slot);
+    }
+
+    /// Whether the reader of `t` running, its last, may write in it. What it
+    /// writes there has readers of its own.
+    internal fn taken_spent(&mut self, t: &DeviceTensor) -> bool {
+        return self.spent_slots.remove(t.slot) && (t.packed matches { null } || holds_f16(&t) && self.f16);
     }
 
     /// `t` copied to a buffer of the pass, which no launch makes again.

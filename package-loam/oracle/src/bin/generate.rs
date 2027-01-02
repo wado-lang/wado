@@ -86,6 +86,18 @@ fn outputs(example: &str) -> Vec<Generate<'_>> {
             None,
             true,
         )],
+        "qwen3.5-0.8b" => vec![generate(
+            &[
+                "Hello, my name is",
+                "<|im_start|>user\nWhat is the capital of France?<|im_end|>\n<|im_start|>assistant\n",
+            ],
+            // generation_config.json's `eos_token_id`.
+            &[248_046, 248_044],
+            None,
+            "generate.json",
+            None,
+            true,
+        )],
         other => panic!("no oracle for the example {other}"),
     }
 }

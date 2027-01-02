@@ -152,6 +152,8 @@ pub struct WebGpuProgram {
     /// Whether `constants` holds each node, by its id, as a value of the
     /// weights alone, which no launch then computes.
     settled: List<bool>,
+    /// The carried values of its loops that `overwritten` finds.
+    overwritten: HashSet<i32>,
 }
 
 /// What a launch's commands are recorded under, and the nodes whose views
@@ -238,6 +240,7 @@ impl Backend for WebGpuBackend {
             }
         }
         return WebGpuProgram {
+            overwritten: overwritten(&recorded),
             recorded,
             plan,
             splats,
@@ -745,8 +748,9 @@ impl Graph for WebGpuBackend {
     /// A copy of the operand, then each update window copied over it, cut to
     /// the operand where it reaches past it. One that writes whole slices along
     /// the first axis gathers each slice from the operand's and the updates',
-    /// so it takes one dispatch rather than one for each slice. One that folds
-    /// runs on the host.
+    /// so it takes one dispatch rather than one for each slice. An operand
+    /// nothing reads further is written in place of a copy. One that folds runs
+    /// on the host.
     fn scatter<E: Element, D, I, U>(
         &mut self,
         base: &Placed<E, D>,
@@ -760,6 +764,13 @@ impl Graph for WebGpuBackend {
             return hosted(
                 self.cpu.scatter(&self.on_cpu(&base), &CpuTensor::Value(index), &self.on_cpu(&updates), fold, &dims),
             );
+        }
+        if let Device(d) = &base && self.taken_spent(&d) {
+            let update = self.device_view(&updates);
+            for let [from, to] of scatter_windows(&d, &update, &index, &dims) {
+                self.copy(&from, &to);
+            }
+            return base;
         }
         let extents = self.extents_of(&base);
         if let Some(sources) = slice_sources(extents[0], &index, &dims) {
@@ -798,6 +809,10 @@ impl Graph for WebGpuBackend {
         kernel: &Placed<E, K>,
         conv: &Convolution,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let [input, weights] = [self.device_view(&x), self.device_view(&kernel)];
+        if let Some(out) = self.convolved(&input, &weights, &conv, HalfFloat::of(E::kind())) {
+            return Placed::Device(out);
+        }
         return hosted(self.cpu.convolution(&self.on_cpu(&x), &self.on_cpu(&kernel), &conv));
     }
 
@@ -1771,7 +1786,9 @@ fn case_launched(
 /// Runs the `Repeat` node `id`'s `body` its count of times, each run's commands
 /// after the last's: one pass, read back from no more than the count. A launch
 /// makes the buffers of its next run in those of its last, so what the runs
-/// carry leaves those, but for a cache, which each run writes in place.
+/// carry leaves those, but for a cache, which each run writes in place. What a
+/// run made and the next is not given is spare once it ends, so a loop holds no
+/// more device memory for running longer.
 fn repeated_launch(
     g: &mut WebGpuBackend,
     state: &mut Run<WebGpuBackend>,
@@ -1787,24 +1804,67 @@ fn repeated_launch(
         unreachable();
     };
     let mut carried = state.values_of(&carried_starts(&node));
+    let entered = g.next_pass_slot();
+    let mut before: List<i32> = [];
     g.loop_entered();
     for let at of 0..<g.host(&count).data[0] {
         state.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(&mut g, at)));
         for let [k, c] of repeat.carried.into_iter().enumerate() {
             state.values[c] = carried[k];
+            if program.overwritten.contains(c)
+                && let Some(d) = on_device(&carried[k])
+                && d.slot >= entered
+                && before.into_iter().filter(|s| s == d.slot).count() == 1 {
+                g.spent(d.slot);
+            }
         }
         carried = [];
+        let run = g.next_pass_slot();
         for let value of launched(&mut g, &mut state, &program, &body) {
             carried.push(match on_device(&value) {
                 Some(d) && g.remade(d.slot) => viewing(&value, g.moved_to_pass(&d)),
                 _ => value,
             });
         }
+        let after = device_slots(&carried);
+        for let slot of before {
+            if slot >= entered && !after.contains(&slot) {
+                g.released_slot(slot, 0);
+            }
+        }
+        g.released_after(run, &after);
+        before = after;
     }
     g.loop_left();
     for let [k, result] of repeat.body.results.into_iter().enumerate() {
         state.values[result] = carried[k];
     }
+}
+
+/// The values the loops of `recorded` carry whose one reader is a scatter over
+/// them in the loop's own body: one that runs once for each, and may write in
+/// its buffer.
+fn overwritten(recorded: &Recorded) -> HashSet<i32> {
+    let mut reads = List::<i32>::filled(recorded.nodes.len(), 0);
+    for let node of &recorded.nodes.cells {
+        for let o of &node.value.operands {
+            reads[o] += 1;
+        }
+    }
+    let mut found = HashSet::<i32>::new();
+    for let node of &recorded.nodes.cells {
+        if let Repeat(repeat) = &node.value.op {
+            for let id of &repeat.body.nodes {
+                if recorded.nodes[id].op matches { Scatter(_) } {
+                    let base = recorded.nodes[id].operands[0];
+                    if reads[base] == 1 && repeat.carried.contains(&base) {
+                        found.insert(base);
+                    }
+                }
+            }
+        }
+    }
+    return found;
 }
 
 /// What every shape class of one graph records alike: each node's operation,
