@@ -40,6 +40,6 @@ for the gap to pass.
 A waiting call reserves nothing, and gives up after 20 seconds. A turn kept for a
 client that has left would hold up everyone behind it.
 
-An instance keeps its pace from one request to the next. A Cloudflare Worker runs
-several instances, which cannot see each other, so there the Worker spaces their
-requests too.
+An instance keeps its pace from one request to the next. On Cloudflare, requests
+go to many instances in many places, which cannot see each other. So there one
+Durable Object serves them all, and spaces the requests of its instances.

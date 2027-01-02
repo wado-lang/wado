@@ -37,9 +37,13 @@ binding, and answers `429` past that. Cloudflare counts approximately, and each
 location counts its own.
 
 `REQUEST_GAPS_MS` names the hosts that ask for a pace, and how far apart the
-requests to each must be. Kite's are arXiv's. The instances of one isolate keep
-that pace together, and another isolate keeps its own. A request that would wait
-longer than 20 seconds fails with `connection-limit-reached`.
+requests to each must be. Kite's are arXiv's. A request that would wait longer
+than 20 seconds fails with `connection-limit-reached`.
+
+An isolate keeps that pace in its memory, and Cloudflare spreads requests over
+isolates. So Kite binds `SERVICE`, a Durable Object that serves every request in
+one place. It stays in memory for 10 minutes after the last request, and runs near
+whoever called it first, so it is farther from everyone else.
 
 ## What the platform requires
 
