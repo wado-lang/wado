@@ -48,11 +48,18 @@ test "what is lent is written elsewhere" {
     if let Some(x) = &mut found.value { found.value = null; x = 2; }
     let h = Holder { cell: c, name: "a" };
     match &h.cell.value { p => { h.clear(); assert p.x == 1; } }
+    // A lend by `&mut` counts as a write, whatever its callee does.
+    look_beside(&c.value, c);
+    if let Point { x, .. } = &ORIGIN { assert look(&mut ORIGIN) == x; }
 }
+
+fn look(p: &mut Point) -> i32 { return p.x; }
+
+fn look_beside(p: &Point, c: Shared<Point>) -> bool { return look(&mut c.value) == p.x; }
 
 __DATA__
 {
-  "compile_error": ":42:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+  "compile_error": ":42:24: analysis error: `&mut c.value` and `&c.value` are of one place, and this call holds both at once",
   "compile_error_codes": ["LENT_PLACE_USE"],
   "test": {},
   "compile_errors_contains": [
@@ -61,6 +68,8 @@ __DATA__
     ":45:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
     ":46:38: analysis error: this call writes what `&ITEMS` lends, until the loop ends",
     ":48:41: analysis error: `found.value` is written while `&mut found.value` is lent, until the arm ends",
-    ":50:34: analysis error: this call writes what `&h.cell.value` lends, until the arm ends"
+    ":50:34: analysis error: this call writes what `&h.cell.value` lends, until the arm ends",
+    ":52:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":53:57: analysis error: `ORIGIN` is written while `&ORIGIN` is lent, until the arm ends"
   ]
 }

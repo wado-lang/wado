@@ -23,7 +23,7 @@ fn through_alias(base: &Rec, other: Shared<Rec>) -> String {
 
 #[inline(never)]
 fn touch_global() {
-    HELD.name.push_str("!");
+    if builtin::black_box(true) { HELD.name.push_str("!"); }
 }
 
 #[inline(never)]
@@ -80,13 +80,14 @@ fn through_unnamed_place(base: &Rec, other: Shared<Rec>, pick: bool) -> String {
 #[inline(never)]
 fn through_global_write(base: &Rec) -> String {
     let r = base;
-    HELD.name.push_str("!");
+    if builtin::black_box(true) { HELD.name.push_str("!"); }
     return r.name;
 }
 
 export fn run() with Stdout {
     let a = Shared::new(Rec { name: "a" });
-    let x = through_alias(&a.value, a);
+    let alias = a;
+    let x = through_alias(&a.value, alias);
     let y = through_callee(&HELD);
     let c = Shared::new(Rec { name: "c" });
     let z = through_closure(&c.value, &mut || c.value.name.push_str("!"));

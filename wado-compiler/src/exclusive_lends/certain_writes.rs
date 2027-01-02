@@ -3,11 +3,10 @@
 
 use super::place::{Named, Place, Storage, named, names_one_cell};
 use crate::ast::{
-    AstId, AstVisitor, BinaryExpr, Condition, Expr, Function, IfExpr, MatchExpr, Param, SelfKind,
-    Stmt, UnaryOp, walk_expr, walk_stmt,
+    AstId, AstVisitor, BinaryExpr, Condition, Expr, Function, IfExpr, MatchExpr, Param, Stmt,
+    UnaryOp, walk_expr, walk_stmt,
 };
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place;
 use crate::type_table::TypeTable;
@@ -15,18 +14,10 @@ use std::rc::Rc;
 
 pub(super) struct CertainWrites<'a> {
     sem: &'a Semantics,
-    /// By function, the places it writes, each rooted at a parameter or a
-    /// `global`. A function still being read has none, so a recursive call
-    /// adds nothing.
+    /// By function, the places it writes, each in a `global` or in the cell a
+    /// parameter leads to. A function still being read has none, so a recursive
+    /// call adds nothing.
     of: IndexMap<AstId, Rc<IndexSet<Place>>>,
-}
-
-/// A place a call writes, as the caller names it.
-pub(super) struct Written {
-    pub(super) place: Place,
-    /// The expression lent to the call that it writes through, or `None` for a
-    /// route of the callee's own.
-    pub(super) through: Option<AstId>,
 }
 
 impl<'a> CertainWrites<'a> {
@@ -37,8 +28,10 @@ impl<'a> CertainWrites<'a> {
         }
     }
 
-    /// The places `call` writes.
-    pub(super) fn written(&mut self, call: &'a Expr) -> Vec<Written> {
+    /// The places the callee of `call` writes, as the caller names them. What it
+    /// writes through a lend is not among them: lending by `&mut` is itself the
+    /// write.
+    pub(super) fn written(&mut self, call: &'a Expr) -> Vec<Place> {
         let Some(callee) = self.sem.callee_body_at(call) else {
             return Vec::new();
         };
@@ -54,11 +47,8 @@ impl<'a> CertainWrites<'a> {
             .filter_map(|place| {
                 let param = (callee.params.iter()).position(|param| param.id == place.root);
                 match param {
-                    Some(param) => through_argument(self.sem, args.get(param)?, place),
-                    None => Some(Written {
-                        place: place.clone(),
-                        through: None,
-                    }),
+                    Some(param) => in_cell_given(self.sem, args.get(param)?, place),
+                    None => Some(place.clone()),
                 }
             })
             .collect()
@@ -85,34 +75,22 @@ impl<'a> CertainWrites<'a> {
     }
 }
 
-/// `place`, rooted at a parameter given `arg`, as the caller names it.
-fn through_argument(sem: &Semantics, arg: &Expr, place: &Place) -> Option<Written> {
+/// `place`, in the cell a parameter given `arg` leads to, as the caller names it.
+fn in_cell_given(sem: &Semantics, arg: &Expr, place: &Place) -> Option<Place> {
     let given = match arg {
         Expr::Unary(unary) if unary.op == UnaryOp::Move => &unary.expr,
         _ => source_place::lent(arg).map_or(arg, |(_, lent)| lent),
     };
-    let named = named(sem, given)?;
-    match (place.storage, named) {
-        (Storage::Variable, Named::Variable(base)) => Some(Written {
-            place: base.holding(place),
-            through: Some(given.id()),
+    match named(sem, given)? {
+        Named::Variable(base) => names_one_cell(sem, given, &base).then(|| {
+            Place {
+                storage: Storage::Cell,
+                ..base
+            }
+            .holding(place)
         }),
-        (Storage::Variable, Named::Held { held, .. }) => Some(Written {
-            place: held?.holding(place),
-            through: Some(given.id()),
-        }),
-        (Storage::Cell, Named::Variable(base)) => {
-            names_one_cell(sem, given, &base).then(|| Written {
-                place: Place {
-                    storage: Storage::Cell,
-                    ..base
-                }
-                .holding(place),
-                through: None,
-            })
-        }
         // A cell inside a cell may have been replaced.
-        (Storage::Cell, Named::Held { .. }) => None,
+        Named::Held { .. } => None,
     }
 }
 
@@ -148,19 +126,33 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// Record `place`, where the function's caller can name it.
+    /// Record `place`, where a caller can name it: in the cell a parameter leads
+    /// to, or in a `global`.
     fn write(&mut self, place: Place) {
         if self.reach != Reach::Certain {
             return;
         }
-        let param = self.params.iter().find(|param| param.id == place.root);
-        let named_by_caller = match param {
-            // What a by-value parameter holds itself is the callee's.
-            Some(param) => place.storage == Storage::Cell || is_lent_mut(param),
-            None => place.is_in_global(self.writes.sem),
+        let from_param = self.params.iter().any(|param| param.id == place.root);
+        let named_by_caller = if from_param {
+            place.storage == Storage::Cell
+        } else {
+            place.is_in_global(self.writes.sem)
         };
         if named_by_caller {
             self.places.insert(place);
+        }
+    }
+
+    /// Record what `expr` names, written or lent by `&mut`.
+    fn write_named(&mut self, expr: &Expr) {
+        match named(self.writes.sem, expr) {
+            Some(
+                Named::Variable(place)
+                | Named::Held {
+                    held: Some(place), ..
+                },
+            ) => self.write(place),
+            Some(Named::Held { held: None, .. }) | None => {}
         }
     }
 
@@ -176,10 +168,6 @@ impl<'a> Walk<'_, 'a> {
         self.visit_expr(&e.left);
         self.branch(|walk| walk.visit_expr(&e.right));
     }
-}
-
-fn is_lent_mut(param: &Param) -> bool {
-    param.self_kind == SelfKind::MutRef || RefKind::from_ast(&param.ty) == Some(RefKind::Mut)
 }
 
 impl<'a> AstVisitor<'a> for Walk<'_, 'a> {
@@ -293,28 +281,29 @@ impl<'a> AstVisitor<'a> for Walk<'_, 'a> {
             Expr::Assign(_) | Expr::CompoundAssign(_) => {
                 walk_expr(self, expr);
                 for target in expr.assigned_places() {
-                    match named(self.writes.sem, target) {
-                        Some(
-                            Named::Variable(place)
-                            | Named::Held {
-                                held: Some(place), ..
-                            },
-                        ) => self.write(place),
-                        Some(Named::Held { held: None, .. }) | None => {}
-                    }
+                    self.write_named(target);
                 }
+            }
+            Expr::Unary(unary) if unary.op == UnaryOp::MutRef => {
+                walk_expr(self, expr);
+                self.write_named(&unary.expr);
             }
             Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
                 walk_expr(self, expr);
                 if self.reach != Reach::Certain {
                     return;
                 }
+                if let Expr::MethodCall(call) = expr
+                    && self.writes.sem.method_call_takes_mut_receiver(call.id)
+                {
+                    self.write_named(&call.receiver);
+                }
                 if self.writes.sem.expression_type(expr.id()) == Some(TypeTable::NEVER) {
                     self.reach = Reach::Left;
                     return;
                 }
-                for written in self.writes.written(expr) {
-                    self.write(written.place);
+                for place in self.writes.written(expr) {
+                    self.write(place);
                 }
             }
             _ => walk_expr(self, expr),

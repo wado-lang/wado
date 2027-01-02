@@ -76,16 +76,12 @@ test "elements of two cells, and two elements of one" {
     assert c.value[0] == 2;
 }
 
-fn read_both(a: &mut Point, b: &Point) -> i32 { return a.x + b.x; }
-
 test "a read while lent by `&mut`" {
     let c = Shared::new(Point { x: 1, y: 2 });
-    assert read_both(&mut c.value, &c.value) == 2;
-    assert read_both(&mut ORIGIN, &ORIGIN) == 2 * ORIGIN.x;
     if let Point { x, .. } = &mut c.value {
         let before = c.value;
+        assert before.x == 1 && sum(&c.value, 1) == 2;
         x = 5;
-        assert before.x == 1;
     }
     assert c.value.x == 5;
 }

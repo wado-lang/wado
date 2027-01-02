@@ -266,9 +266,10 @@ assert x == 2;
 ```
 
 A [shared cell](#shared-cells) and a `global` are reached from anywhere, so a
-write may come by a route the source does not show. A write that the compiler
-finds certain to reach what is lent is an error, one that a called function
-makes included:
+write may come by a route the source does not show. Lending a place by `&mut`
+counts as a write to it there and then, whether or not the borrower writes. A
+write that the compiler finds certain to reach what is lent is an error, one
+that a called function makes included:
 
 <!-- {"fixture":"spec_memory_lend_elsewhere_rejected.wado"} -->
 

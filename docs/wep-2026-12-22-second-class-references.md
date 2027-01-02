@@ -421,6 +421,10 @@ A `Shared<T>` and a `global` can be reached from anywhere, so the whole program
 is analysed. A write that certainly reaches what is lent is an error, and one
 that may do so warns.
 
+Lending a place by `&mut` counts as a write to it there and then, whether or not
+the borrower writes. So `&mut` means the same here as on a variable, and whether
+a program is refused, or traps, does not hang on what the borrower's body does.
+
 What happens where only a warning stands is unspecified. A read through the lend
 sees the value from before or after the write, a write through it may be lost or
 may win, and a projection may trap as it finishes. A read by another route of
