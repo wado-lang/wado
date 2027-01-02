@@ -475,7 +475,7 @@ impl Preopens {
         let mut ctx = builder.build();
         Ok(Self {
             filesystem: ctx.filesystem().clone(),
-            spawning: Spawning::new(preopened_dirs, process, net.grant())?,
+            spawning: Spawning::new(preopened_dirs, process, net.clone())?,
             net,
         })
     }

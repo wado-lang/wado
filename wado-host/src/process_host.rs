@@ -14,7 +14,7 @@ use wasmtime::component::{Access, HasData, Resource, ResourceTable};
 use wasmtime_wasi::filesystem::Descriptor;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
-use crate::net::NetGrant;
+use crate::net::NetPolicy;
 
 #[cfg(unix)]
 mod posix;
@@ -96,23 +96,8 @@ struct Grants {
     /// `[process] read` joins them at the spawn.
     read: Vec<PathBuf>,
     trace: Trace,
-    network: ChildNetwork,
-}
-
-/// Whether a child reaches the network. Its connections are its own, which the
-/// host judges no address of, so it has all of it or none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ChildNetwork {
-    All,
-    None,
-}
-
-impl ChildNetwork {
-    /// A child reaches no more than its guest, so only a guest granted every
-    /// address gives its own the network.
-    fn under(net: &NetGrant) -> Self {
-        if net.is_all() { Self::All } else { Self::None }
-    }
+    /// What the guest may reach, which settles whether a child has the network.
+    net: NetPolicy,
 }
 
 #[cfg_attr(not(unix), expect(dead_code, reason = "only a spawn reads it"))]
@@ -151,10 +136,10 @@ impl Spawning {
     pub fn new(
         preopened_dirs: &[(String, String)],
         grant: ProcessGrant,
-        net: &NetGrant,
+        net: NetPolicy,
     ) -> Result<Self> {
         Ok(Self(Arc::new(Shared {
-            answer: answer(preopened_dirs, grant, ChildNetwork::under(net))?,
+            answer: answer(preopened_dirs, grant, net)?,
             warned: Mutex::default(),
         })))
     }
@@ -163,7 +148,7 @@ impl Spawning {
 fn answer(
     preopened_dirs: &[(String, String)],
     grant: ProcessGrant,
-    network: ChildNetwork,
+    net: NetPolicy,
 ) -> Result<Answer> {
     let ProcessGrant::Offered { read, trace } = grant else {
         return Ok(Answer::Denied(Unavailable {
@@ -198,7 +183,7 @@ fn answer(
         dirs,
         read,
         trace,
-        network,
+        net,
     }))
 }
 

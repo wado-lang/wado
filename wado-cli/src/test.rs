@@ -105,7 +105,7 @@ pub struct TestOptions {
     pub on: Option<String>,
 }
 
-/// What the tests of each file are granted.
+/// What the command line grants the tests.
 #[derive(Default)]
 pub struct TestGrants {
     /// What `--dir` and `--no-dir` spell, for every file. Where neither is
@@ -116,18 +116,20 @@ pub struct TestGrants {
     /// What `--net` and `--no-net` spell, for every file. Where neither is
     /// given, a file gets what its package's manifest states.
     pub net: Option<NetGrant>,
-    /// Those of the files of each directory, found once, since most files share
-    /// their directory with others.
-    found: Mutex<IndexMap<PathBuf, Result<FileGrants, String>>>,
 }
 
 impl TestGrants {
-    fn for_file(&self, path: &str) -> Result<FileGrants, String> {
-        let dir = Path::new(path).parent().unwrap_or(Path::new(""));
-        lock(&self.found)
-            .entry(dir.to_path_buf())
-            .or_insert_with(|| self.for_dir(dir))
-            .clone()
+    /// Settle what each of `files` is granted, whether or not its tests come to
+    /// run, so a manifest's mistake is an error in every run.
+    fn settle<'a>(&self, files: impl Iterator<Item = &'a String>) -> Result<SettledGrants, String> {
+        let mut by_dir = IndexMap::default();
+        for file in files {
+            let dir = directory_of(file);
+            if !by_dir.contains_key(dir) {
+                by_dir.insert(dir.to_path_buf(), self.for_dir(dir)?);
+            }
+        }
+        Ok(SettledGrants(by_dir))
     }
 
     fn for_dir(&self, dir: &Path) -> Result<FileGrants, String> {
@@ -138,16 +140,27 @@ impl TestGrants {
                 .map_or(Path::new("."), |project| &project.root);
             vec![(root.display().to_string(), ".".to_owned())]
         });
-        let stated = project.and_then(|project| project.manifest.test.net);
-        let net = match (&self.net, stated) {
-            (Some(net), _) => net.clone(),
-            (None, Some(targets)) => {
-                NetGrant::of(&targets).map_err(|e| format!("invalid wado.toml: [test] net: {e}"))?
-            }
-            (None, None) => NetGrant::default(),
-        };
+        let stated = project
+            .and_then(|project| project.manifest.test.net)
+            .map(|targets| NetGrant::of(&targets))
+            .transpose()
+            .map_err(|e| format!("invalid wado.toml: [test] net: {e}"))?;
+        let net = self.net.clone().or(stated).unwrap_or_default();
         Ok(FileGrants { dirs, net })
     }
+}
+
+/// What the tests of the files of each directory are granted.
+struct SettledGrants(IndexMap<PathBuf, FileGrants>);
+
+impl SettledGrants {
+    fn for_file(&self, path: &str) -> FileGrants {
+        self.0[directory_of(path)].clone()
+    }
+}
+
+fn directory_of(file: &str) -> &Path {
+    Path::new(file).parent().unwrap_or(Path::new(""))
 }
 
 /// `--format` selects how a run's progress is rendered.
@@ -813,7 +826,6 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         grants: TestGrants {
             dirs: dirs.given(),
             net: runtime_knobs.net.clone(),
-            found: Mutex::default(),
         },
         runtime: runtime_knobs,
         no_run,
@@ -1608,7 +1620,7 @@ async fn run_load_stage(
     lfail_tx: mpsc::Sender<LoadFailure>,
     epoch_ticker: Arc<EpochTicker>,
     runner: Option<Arc<Runner>>,
-    grants: Arc<TestGrants>,
+    grants: Arc<SettledGrants>,
     profiler_slot: Option<GuestProfilerSlot>,
     coverage_run: Option<Arc<CoverageRun>>,
     reporter: Arc<dyn TestReporter>,
@@ -1646,13 +1658,12 @@ async fn run_load_stage(
                 let grants = grants.for_file(artifact.bundle.label());
                 let wasm = Arc::clone(&artifact.wasm);
                 let load_start = Instant::now();
-                let loaded = match (grants, runner) {
-                    (Err(e), _) => Err(e),
-                    (Ok(grants), Some(runner)) => runner
+                let loaded = match runner {
+                    Some(runner) => runner
                         .load(artifact.bundle.label(), wasm, grants)
                         .await
                         .map(|(module, interface)| (ModuleHost::Runner(module), interface)),
-                    (Ok(grants), None) => {
+                    None => {
                         // CPU permit (shared with compile + execute) so Cranelift
                         // JIT work doesn't oversubscribe cores.
                         let _cpu_permit = cpu_budget
@@ -1872,7 +1883,7 @@ async fn run_pipeline(
     compile_jobs: usize,
     load_jobs: usize,
     execute_jobs: usize,
-    grants: Arc<TestGrants>,
+    grants: Arc<SettledGrants>,
     eval_host: Arc<EvalHost>,
     epoch_ticker: Option<Arc<EpochTicker>>,
     runner: Option<Arc<Runner>>,
@@ -2561,7 +2572,7 @@ async fn run_one_package(
     compile_jobs: usize,
     load_jobs: usize,
     execute_jobs: usize,
-    grants: Arc<TestGrants>,
+    grants: Arc<SettledGrants>,
     eval_host: Arc<EvalHost>,
     show_banner: bool,
     epoch_ticker: Option<Arc<EpochTicker>>,
@@ -2819,7 +2830,8 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let profile = opts.profile;
     let runtime_knobs = opts.runtime;
     let mut package_runs = opts.package_runs;
-    let grants = Arc::new(opts.grants);
+    let files = package_runs.iter().flat_map(|run| &run.paths);
+    let grants = Arc::new(opts.grants.settle(files).map_err(CliExit::error)?);
     let coverage_run = opts
         .measurement
         .map(CoverageRun::new)

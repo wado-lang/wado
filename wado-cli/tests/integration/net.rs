@@ -157,7 +157,10 @@ fn a_manifest_states_what_tests_reach() {
     test(&[]).failure();
 
     package(tmp.path(), "net = [\"*\"]", port);
-    test(&[])
-        .failure()
-        .stdout(contains("invalid wado.toml: [test] net: `*` is none of"));
+    // Whether or not the run comes to need the grant.
+    for options in [&[][..], &["--no-run"], &["--net", "localhost"]] {
+        test(options)
+            .failure()
+            .stderr(contains("invalid wado.toml: [test] net: `*` is none of"));
+    }
 }

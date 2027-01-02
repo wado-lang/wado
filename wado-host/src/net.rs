@@ -111,12 +111,22 @@ struct Range {
 }
 
 impl Range {
-    fn one(ip: IpAddr) -> Self {
-        let ip = ip.to_canonical();
-        Self {
-            ip,
-            prefix: bits(ip),
+    /// A range of IPv4-mapped addresses is that of the IPv4 ones, as an address
+    /// is judged.
+    fn new(ip: IpAddr, prefix: u8) -> Self {
+        let canonical = ip.to_canonical();
+        match prefix.checked_sub(bits(ip) - bits(canonical)) {
+            Some(prefix) => Self {
+                ip: canonical,
+                prefix,
+            },
+            // It reaches past the mapped ones.
+            None => Self { ip, prefix },
         }
+    }
+
+    fn one(ip: IpAddr) -> Self {
+        Self::new(ip, bits(ip))
     }
 
     fn contains(self, ip: IpAddr) -> bool {
@@ -153,7 +163,7 @@ impl FromStr for Range {
         if prefix > bits(ip) {
             return Err(());
         }
-        Ok(Self { ip, prefix })
+        Ok(Self::new(ip, prefix))
     }
 }
 
@@ -344,7 +354,8 @@ impl NetGrant {
         self.0.is_empty()
     }
 
-    /// Whether every address is granted, as a child process needs.
+    /// Whether every address is granted. A child process has the network only
+    /// then: its connections are its own, and the host judges none of them.
     #[must_use]
     pub fn is_all(&self) -> bool {
         self.0.contains(&Target::All)
@@ -550,17 +561,29 @@ impl NetPolicy {
 
     /// How to grant `wanted` instead, for a program that is meant to `act`.
     fn fix(&self, act: &str, wanted: &NetGrant) -> String {
+        let way = self.way_to(wanted);
+        format!("\nIf this program is meant to {act}, {way}")
+    }
+
+    /// How to let a child reach the network, which takes [`NetGrant::is_all`].
+    #[must_use]
+    pub fn child_fix(&self) -> String {
+        let way = self.way_to(&NetGrant(vec![Target::All]));
+        format!("to let the guest and its children reach every address, {way}")
+    }
+
+    /// What the user does to grant `wanted`.
+    fn way_to(&self, wanted: &NetGrant) -> String {
         let targets = wanted.targets();
         let options: Vec<String> = targets.iter().map(|t| option(t)).collect();
         let options = options.join(" ");
-        let fix = match self.0.granted_by {
+        match self.0.granted_by {
             GrantedBy::Options => format!("run with:\n  {options}"),
             GrantedBy::Test => format!(
                 "run with:\n  {options}\nor write in the package's wado.toml:\n  [test]\n  net = {targets:?}"
             ),
             GrantedBy::Exe => format!("link it again with:\n  wado exe {options}"),
-        };
-        format!("\nIf this program is meant to {act}, {fix}")
+        }
     }
 }
 
@@ -656,6 +679,8 @@ mod tests {
         }
         let named: Target = "LocalHost.:80".parse().unwrap();
         assert_eq!(named.to_string(), "localhost:80");
+        let mapped: Target = "[::ffff:10.0.0.0/104]:80".parse().unwrap();
+        assert_eq!(mapped.to_string(), "10.0.0.0/8:80");
     }
 
     #[test]
@@ -697,6 +722,17 @@ mod tests {
         assert!(covers("0.0.0.0/0", "10.9.8.7:80"));
         assert!(!covers("0.0.0.0/0", "[::1]:80"));
         assert!(!covers("127.0.0.1", "8.8.8.8:80"));
+        assert!(covers("[::ffff:127.0.0.0/120]", "127.0.0.1:80"));
+        assert!(covers("[::ffff:127.0.0.1/128]", "[::ffff:127.0.0.1]:80"));
+        assert!(!covers("[::ffff:127.0.0.0/120]", "127.0.1.1:80"));
+    }
+
+    #[test]
+    fn only_all_grants_every_address() {
+        let is_all = |targets: &[&str]| NetGrant::of(targets).unwrap().is_all();
+        assert!(is_all(&["public", "all"]));
+        assert!(!is_all(&["public", "0.0.0.0/0", "[::/0]"]));
+        assert!(!is_all(&[]));
     }
 
     #[test]
