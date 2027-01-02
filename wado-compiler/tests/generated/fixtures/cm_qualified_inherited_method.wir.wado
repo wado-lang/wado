@@ -22,9 +22,9 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(4)
 
 type "functype//wasi/$wasi:demo/events@0.1.0#tag" = fn(ref extern, i32);  // TypeId(5)
 
-type "functype//./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(6)
+type "functype//./cm_qualified_inherited_method.wado/$cm_export__run" = fn();  // TypeId(6)
 
-type "functype//./cm_qualified_inherited_method.wado/$cm_export__run" = fn();  // TypeId(7)
+type "functype//./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(7)
 
 type "functype//core:rt/memory_into_gc_array$dae[at]" = fn(ref Array<u8>, i32, i32);  // TypeId(8)
 
@@ -36,6 +36,11 @@ import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
 global global:./cm_qualified_inherited_method.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 100, 101), used: 4 };
+
+fn "./cm_qualified_inherited_method.wado/$cm_export__run"() {
+    drop("./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_qualified_inherited_method.wado::$const_obj_0 } })));
+    "wasi/task-return"(0);
+}
 
 fn "./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag"(self) with EventTarget {
     let $str_len: i32;
@@ -52,11 +57,6 @@ fn "./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag
     }
     drop("mem/realloc"($outptr, 8, 4, 0));
     return $lifted_string;
-}
-
-fn "./cm_qualified_inherited_method.wado/$cm_export__run"() {
-    drop("./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_qualified_inherited_method.wado::$const_obj_0 } })));
-    "wasi/task-return"(0);
 }
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {

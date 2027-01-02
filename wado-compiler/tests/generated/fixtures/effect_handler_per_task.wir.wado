@@ -504,25 +504,25 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//core:rt/cm_wait_event" = fn(i32, i32) -> ref "core:prelude/async.wado//ReadyEvent";  // TypeId(116)
 
-type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i64) -> ref null "core:prelude/async.wado//AsyncCall<()>";  // TypeId(117)
+type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(117)
 
-type "functype//wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i32);  // TypeId(118)
+type "functype//core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(118)
 
-type "functype//wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-status-code" = fn(ref null "core:prelude//$Resource", i32) -> ref "core:prelude/option.wado//Result<(),()>";  // TypeId(119)
+type "functype//core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<()>" = fn(ref "core:prelude/string.wado//String");  // TypeId(119)
 
-type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(120)
+type "functype//core:prelude/option.wado/$hole_fmt$core:prelude/option.wado/$tmpl$5de0176b851e2503" = fn(ref "core:prelude/option.wado//$tmpl$5de0176b851e2503", i32, ref "core:prelude/format.wado//Formatter");  // TypeId(120)
 
-type "functype//core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(121)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref Array<u8>, i32);  // TypeId(121)
 
-type "functype//core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<()>" = fn(ref "core:prelude/string.wado//String");  // TypeId(122)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(122)
 
-type "functype//core:prelude/option.wado/$hole_fmt$core:prelude/option.wado/$tmpl$5de0176b851e2503" = fn(ref "core:prelude/option.wado//$tmpl$5de0176b851e2503", i32, ref "core:prelude/format.wado//Formatter");  // TypeId(123)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(123)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref Array<u8>, i32);  // TypeId(124)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i64) -> ref null "core:prelude/async.wado//AsyncCall<()>";  // TypeId(124)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(125)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for" = fn(i32);  // TypeId(125)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(126)
+type "functype//wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-status-code" = fn(ref null "core:prelude//$Resource", i32) -> ref "core:prelude/option.wado//Result<(),()>";  // TypeId(126)
 
 type "functype//core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>" = fn(i32, ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>") -> ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>";  // TypeId(127)
 
@@ -1423,81 +1423,6 @@ fn "core:rt/cm_wait_event"(code, out_ptr) {
     });
 }
 
-fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) with MonotonicClock {
-    let $subtask_handle: i32;
-    let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
-    $subtask_handle = "wasi/$wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) >>u 4;
-    $subtask = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$1;
-    if $subtask_handle != 0 {
-        $subtask = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: $subtask_handle, backing: ref.null eq } };
-    }
-    return struct.new "core:prelude/async.wado//AsyncCall<()>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_call_set_0: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
-        if $subtask_handle == 0 {
-            break $inline_cm_call_set_0: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$6;
-        }
-        break $inline_cm_call_set_0: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
-    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$2 }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_1$7, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$8 }, promise: ref.null noextern };
-}
-
-fn "wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for"($outptr) {
-    return nop;
-}
-
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(self) with Request {
-    let $outptr: i32;
-    let $str_len: i32;
-    let $option_result: ref null "core:prelude/string.wado//String";
-    let $lifted_string: ref "core:prelude/string.wado//String";
-    let arr_12: ref Array<u8>;
-    "wasi/$wasi:http/types@0.3.0#[method]request.get-path-with-query"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 12)));
-    self = builtin::load_u8($outptr);
-    $option_result = ref.null none;
-    if self != 0 {
-        self = builtin::load_i32($outptr + 4);
-        "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_12(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32(($outptr + 4) + 4)))), self, $str_len);
-        $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_12, used: $str_len };
-        if $str_len > 0 {
-            drop("mem/realloc"(self, $str_len, 1, 0));
-        }
-        $option_result = $lifted_string;
-    }
-    drop("mem/realloc"($outptr, 12, 4, 0));
-    return $option_result;
-}
-
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
-    let $outptr: i32;
-    let $contents_inner_0: i32;
-    let $contents_disc: i32;
-    let $local_6: ref null "core:prelude//$Resource";
-    let $lifted_result_9: ref null "core:prelude//$Resource";
-    $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
-    $contents_inner_0 = 0;
-    if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents) {
-        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents).payload_0).backing) == 0) {
-            unreachable;
-        }
-        $contents_inner_0 = $local_6.value;
-    } else {
-    }
-    "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
-    $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return struct.new "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]" { 0: $local_6, 1: $lifted_result_9 };
-}
-
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"() with Fields {
-    return "wasi/$wasi:http/types@0.3.0#[constructor]fields"();
-}
-
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-status-code"(self, status_code) with Response {
-    status_code = "wasi/$wasi:http/types@0.3.0#[method]response.set-status-code"(if @unlikely(ref.is_null(self.backing) == 0) {
-        unreachable;
-    }; self.value, status_code);
-    return select ref "core:prelude/option.wado//Result<(),()>"(status_code == 0, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$9, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$10);
-}
-
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -1546,13 +1471,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     i = 0;
     $licm_buf_64 = f.buf;
     $licm_arith_65 = self_10 >= 0;
-    b148: block {
-        l149: loop {
-            break_if b148 i >= $mv$text$used;
+    b141: block {
+        l142: loop {
+            break_if b141 i >= $mv$text$used;
             if (local.tee byte(builtin::array_get_value<u8>($mv$text$repr, i)) & 192) != 128 {
                 if select i32($licm_arith_65, count >= self_10, 0) {
                     truncated = 1;
-                    break b148;
+                    break b141;
                 }
                 count = count + 1;
             }
@@ -1587,7 +1512,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                 "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled$dae[n]"($licm_buf_64, byte);
             }
             i = i + 1;
-            continue l149;
+            continue l142;
         };
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 34);
@@ -1615,6 +1540,81 @@ fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core
         return 1;
     }
     return 0;
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(self) with Request {
+    let $outptr: i32;
+    let $str_len: i32;
+    let $option_result: ref null "core:prelude/string.wado//String";
+    let $lifted_string: ref "core:prelude/string.wado//String";
+    let arr_12: ref Array<u8>;
+    "wasi/$wasi:http/types@0.3.0#[method]request.get-path-with-query"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 12)));
+    self = builtin::load_u8($outptr);
+    $option_result = ref.null none;
+    if self != 0 {
+        self = builtin::load_i32($outptr + 4);
+        "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_12(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32(($outptr + 4) + 4)))), self, $str_len);
+        $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_12, used: $str_len };
+        if $str_len > 0 {
+            drop("mem/realloc"(self, $str_len, 1, 0));
+        }
+        $option_result = $lifted_string;
+    }
+    drop("mem/realloc"($outptr, 12, 4, 0));
+    return $option_result;
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) with MonotonicClock {
+    let $subtask_handle: i32;
+    let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
+    $subtask_handle = "wasi/$wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) >>u 4;
+    $subtask = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$1;
+    if $subtask_handle != 0 {
+        $subtask = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: $subtask_handle, backing: ref.null eq } };
+    }
+    return struct.new "core:prelude/async.wado//AsyncCall<()>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_call_set_0: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
+        if $subtask_handle == 0 {
+            break $inline_cm_call_set_0: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$6;
+        }
+        break $inline_cm_call_set_0: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
+    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$2 }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_1$7, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$8 }, promise: ref.null noextern };
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_lift__wasi:clocks/monotonic-clock@0.3.0#wait-for"($outptr) {
+    return nop;
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
+    let $outptr: i32;
+    let $contents_inner_0: i32;
+    let $contents_disc: i32;
+    let $local_6: ref null "core:prelude//$Resource";
+    let $lifted_result_9: ref null "core:prelude//$Resource";
+    $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
+    $contents_inner_0 = 0;
+    if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents) {
+        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents).payload_0).backing) == 0) {
+            unreachable;
+        }
+        $contents_inner_0 = $local_6.value;
+    } else {
+    }
+    "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
+    $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return struct.new "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]" { 0: $local_6, 1: $lifted_result_9 };
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"() with Fields {
+    return "wasi/$wasi:http/types@0.3.0#[constructor]fields"();
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-status-code"(self, status_code) with Response {
+    status_code = "wasi/$wasi:http/types@0.3.0#[method]response.set-status-code"(if @unlikely(ref.is_null(self.backing) == 0) {
+        unreachable;
+    }; self.value, status_code);
+    return select ref "core:prelude/option.wado//Result<(),()>"(status_code == 0, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$9, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$10);
 }
 
 fn "core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(handle, value) {

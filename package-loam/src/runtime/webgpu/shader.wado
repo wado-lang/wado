@@ -315,6 +315,8 @@ internal variant ShaderKey {
     Rows([Expr, List<i32>, i32, i32, bool, bool]),
     /// [`copy_shader`]'s argument.
     Copy(i32),
+    /// [`convolution_shader`]'s arguments.
+    Convolution([i32, Option<HalfFloat>]),
     /// [`product_shader`]'s arguments.
     Product([Expr, List<i32>, i32, bool, bool]),
     /// [`narrow_product_shader`]'s arguments.
@@ -372,6 +374,7 @@ impl Shader {
                 &words,
             ),
             Copy(rank) => copy_shader(rank, &words),
+            Convolution([rank, stored]) => convolution_shader(rank, stored, &words),
             Product([op, bindings, batch, continued, across]) => product_shader(
                 &op,
                 &bindings,
@@ -1094,6 +1097,53 @@ ${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_w
     )}), load0(u32(${source})));
 }
 `;
+}
+
+/// The WGSL of a convolution over inputs of `rank` axes, each element of the
+/// output summed by one invocation, then rounded to `stored`. Parameters: the
+/// count, the invocations per row, the output's extents, the input's offset
+/// and strides, the kernel's, the input features of a group, its output
+/// features, the positions of the kernel's window, then for each spatial axis
+/// the input's extent, the kernel's, the stride, the dilation and the low
+/// padding.
+fn convolution_shader(rank: i32, stored: Option<HalfFloat>, words: &List<Words>) -> String {
+    let input = 2 + rank;
+    let kernel = input + rank + 1;
+    let features = kernel + rank + 1;
+    let mut window = "";
+    for let d of 2..<rank {
+        let axis = features + 3 + 5 * (d - 2);
+        window.push_str(
+            `        let at${d} = i32(c${d} * p[${axis + 2}] + k${d} * p[${axis + 3}]) - bitcast<i32>(p[${axis + 4}]);
+        inside = inside && 0 <= at${d} && at${d} < i32(p[${axis}]);
+        element += at${d} * bitcast<i32>(p[${input + 1 + d}]);
+        weight += i32(k${d}) * bitcast<i32>(p[${kernel + 1 + d}]);
+`,
+        );
+    }
+    let mut window_coords = "        var k_rest = t;\n";
+    for let mut d = rank - 1; d >= 2; d -= 1 {
+        let extent = features + 4 + 5 * (d - 2);
+        window_coords.push_str(`        let k${d} = k_rest % p[${extent}];\n`);
+        window_coords.push_str(`        k_rest = k_rest / p[${extent}];\n`);
+    }
+    return `${buffers_wgsl(&words)}
+${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let first = c1 / p[${features + 1}] * p[${features}];
+    var sum = 0.0;
+    for (var t = 0u; t < p[${features + 2}]; t++) {
+${window_coords}        var inside = true;
+        var element = bitcast<i32>(p[${input}]) + i32(c0) * bitcast<i32>(p[${input + 1}]) + i32(first) * bitcast<i32>(p[${input + 2}]);
+        var weight = bitcast<i32>(p[${kernel}]) + i32(c1) * bitcast<i32>(p[${kernel + 1}]);
+${window}        if !inside {
+            continue;
+        }
+        for (var j = 0; j < i32(p[${features}]); j++) {
+            sum += load0(u32(element + j * bitcast<i32>(p[${input + 2}]))) * load1(u32(weight + j * bitcast<i32>(p[${kernel + 2}])));
+        }
+    }
+    put(i, ${rounded_wgsl(stored, "sum")});
+}
+${ELEMENTWISE_OPERATORS}`;
 }
 
 /// The most rows of the input one workgroup of a quantized product sums

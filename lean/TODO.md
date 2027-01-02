@@ -19,10 +19,6 @@
   Done when a stream after `next_stream` decodes the stream that follows, a
   raw one with matches reaching into the previous output, and one after `reset`
   decodes a new stream, as the spec does.
-- [ ] `compress_bound` is not proved, and is not a bound for every format:
-  `compress_bound(0)` is 13, while `compress` writes 20 bytes of gzip for an
-  empty input. Done when, for the formats it covers, no `compress` output is
-  longer than `compress_bound` of the input's length.
 - [ ] `inflate_sync_find` is not proved. Done when a theorem states which
   offset it returns for the first sync point (`00 00 FF FF`) at or after
   `start`, and that it returns `-1` where there is none.

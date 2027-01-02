@@ -34,8 +34,6 @@ it.
 - A table transcribed from an RFC gets a theorem that restates what the RFC
   says of it. The theorem names the definition the decoder reads, not a copy,
   and pins every entry: coverage alone let two rows trade ranges.
-- A proof unfolds a default argument's holder through the `wado_default` simp
-  set, never by its name, which records the default's line and column.
 - A proof uses no `sorry`, `native_decide` or `bv_decide`: each adds an axiom
   beyond Lean's standard three, which `check-axioms` refuses.
 
