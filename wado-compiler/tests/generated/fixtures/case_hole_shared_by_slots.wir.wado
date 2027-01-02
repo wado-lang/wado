@@ -171,9 +171,9 @@ type "functype//core:rt/core:rt/inspect_slot_value<./case_hole_shared_by_slots.w
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i32,bool]>" = fn(ref "tuple//[i32, bool]", ref "core:prelude/format.wado//Formatter");  // TypeId(56)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i64,i64]>" = fn(ref "tuple//[i64, i64]", ref "core:prelude/format.wado//Formatter");  // TypeId(57)
+type "functype//core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i32,bool]>" = fn(ref "tuple//[i32, bool]", ref "core:prelude/format.wado//Formatter");  // TypeId(57)
 
-type "functype//core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i32,bool]>" = fn(ref "tuple//[i32, bool]", ref "core:prelude/format.wado//Formatter");  // TypeId(58)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i64,i64]>" = fn(ref "tuple//[i64, i64]", ref "core:prelude/format.wado//Formatter");  // TypeId(58)
 
 type "functype//core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i64,i64]>" = fn(ref "tuple//[i64, i64]", ref "core:prelude/format.wado//Formatter");  // TypeId(59)
 
@@ -255,9 +255,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::clo
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(98)
 
-type "functype//core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect" = fn(ref "tuple//[i64, i64]", ref "core:prelude/format.wado//Formatter");  // TypeId(99)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(99)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(100)
+type "functype//core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect" = fn(ref "tuple//[i64, i64]", ref "core:prelude/format.wado//Formatter");  // TypeId(100)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(101)
 
@@ -720,20 +720,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i64,i64]>"(payload, f) {
-    if f.alternate {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
-        "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"(payload, f);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-        return;
-    }
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
-    "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"(payload, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
 fn "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i32,bool]>"(t, f) {
     let $sroa_v_value_30: i32;
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 });
@@ -746,6 +732,20 @@ fn "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i32
     "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"($sroa_v_value_30, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 });
+}
+
+fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i64,i64]>"(payload, f) {
+    if f.alternate {
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
+        "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"(payload, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+        return;
+    }
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+    "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"(payload, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
 }
 
 fn "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i64,i64]>"(t, f) {
@@ -1158,20 +1158,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core
     self.indent = self.indent + 1;
 }
 
-fn "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $sroa_v_value_40: i64;
-    if f.alternate {
-        "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i64,i64]>"(self, f);
-        return;
-    }
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 });
-    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"(self.0, f);
-    $sroa_v_value_40 = self.1;
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
-    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"($sroa_v_value_40, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 });
-}
-
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {
     let sign_len: i32;
     let prefix_len: i32;
@@ -1225,6 +1211,20 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
             return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self.buf, digit_count);
         }
     }
+}
+
+fn "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"(self, f) {
+    let $sroa_v_value_40: i64;
+    if f.alternate {
+        "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i64,i64]>"(self, f);
+        return;
+    }
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 });
+    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"(self.0, f);
+    $sroa_v_value_40 = self.1;
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
+    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"($sroa_v_value_40, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(self, content) {

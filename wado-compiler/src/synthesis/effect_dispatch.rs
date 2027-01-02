@@ -33,10 +33,10 @@ use crate::synthesis::common::{
 };
 use crate::synthesis::list_view::lending_function;
 use crate::tir::{
-    CallArg, CaptureSource, ContextInstall, EffectRef, ExitScope, FunctionKind, FunctionRef,
-    InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock,
-    TirCapture, TirEffectOp, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TypeId, field_access,
+    CallArg, CaptureSource, ClosureText, ContextInstall, EffectRef, ExitScope, FunctionKind,
+    FunctionRef, InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId,
+    TirBlock, TirCapture, TirEffectOp, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm,
+    TirParam, TirPattern, TirStmt, TirStmtKind, TirStructField, TypeId, field_access,
     positional_substitution,
 };
 use crate::tir_visitor::TirRefVisitor;
@@ -2225,6 +2225,7 @@ fn build_handler_op_closure(
             address_taken_locals: Box::default(),
             // Synthetic dispatch closure; no body-level let-bindings.
             body_locals: Vec::new(),
+            text: ClosureText::minted(&type_table.borrow(), func_type),
         },
         func_type,
         span,
@@ -2310,6 +2311,7 @@ fn op_stub_closure(
             functor_id: None,
             address_taken_locals: Box::default(),
             body_locals: Vec::new(),
+            text: ClosureText::minted(&type_table.borrow(), func_type),
         },
         func_type,
         span,

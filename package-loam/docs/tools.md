@@ -27,7 +27,8 @@ wado run package-loam dump --type onnx --options options.json model.onnx
 ```
 
 `--type` takes the words a use site's `type` does, and `--options` names a
-JSON file holding what its `generator.options` holds.
+JSON file holding what its `generator.options` holds. Neither command takes the
+graph that [feeds a model](./design.md#a-model-in-two-graphs).
 
 ## Operator forms
 

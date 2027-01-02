@@ -484,6 +484,37 @@ read. The loader reads the model file itself, under the name the build read it
 by, and checks its length against the one the build read before reading a
 weight.
 
+## A Model in Two Graphs
+
+An exporter may split a model in two: one graph embeds the tokens, and the
+decoder takes what it gives. A use site names the decoder, and gives the graph
+that feeds it among the inputs:
+
+```wado
+use { Model, Params, compute } from "./decoder.onnx" with {
+    type: "onnx",
+    generator: {
+        module: "wado-lang:loam",
+        inputs: [{ path: "./embed_tokens.onnx", type: "onnx" }],
+    },
+};
+```
+
+The build reads the two as one graph, so `compute` takes the tokens, one
+`Params` holds both graphs' weights, and a backend computes the embedding with
+the rest.
+
+- An output of the feeding graph goes where the decoder has an input of its
+  name. Both must declare it alike, a dimension's name included.
+- An input both declare is one input, and a dimension of one name is one length.
+- Any other name the two share stops the build, and so does a domain they import
+  at two versions.
+- Files of weights are found by name alone, so graphs in two directories whose
+  files share a name stop the build too.
+
+A table too large for the device stays a graph of its own, as Gemma 4 E2B's
+does: the host runs it on `CpuBackend`, and hands its rows to the decoder.
+
 ## Half Element Types
 
 A graph's `float16` and `bfloat16` tensors are `f16` and `bf16` on every device,

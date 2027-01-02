@@ -352,7 +352,7 @@ pub(super) fn register_enum_compiler_items<H: CompilerHost>(
 }
 
 /// Register a trait declaration's `#[compiler_item(...)]` annotation, if any.
-/// A single-method trait also caches its method's name (see [`Resolved::Trait::method_name`]).
+/// A trait that requires one method also caches its name (see [`Resolved::Trait::method_name`]).
 pub(super) fn register_trait_compiler_item<H: CompilerHost>(
     type_table: &RefCell<TypeTable>,
     attrs: &[Attribute],
@@ -372,7 +372,8 @@ pub(super) fn register_trait_compiler_item<H: CompilerHost>(
         span,
         logger,
         || {
-            let method_name = (methods.len() == 1).then(|| methods[0].name.clone());
+            let mut required = methods.iter().filter(|m| m.body.is_none());
+            let sole = required.next().filter(|_| required.next().is_none());
             // The synthesiser identifies an assoc type by its bound, so both
             // spellings come from the declaration and stay rename-stable.
             let assoc_types = assoc_types
@@ -385,14 +386,13 @@ pub(super) fn register_trait_compiler_item<H: CompilerHost>(
             let type_table = type_table.borrow();
             let defs = type_table.defs();
             let fq = Some(FqTraitName::declared(defs, defs.def_at(decl)));
-            let method_def = (methods.len() == 1).then(|| defs.def_at(methods[0].id));
             Resolved::Trait {
                 module_source: module_source.clone(),
                 name: name.to_string(),
                 decl,
                 fq,
-                method_name,
-                method_def,
+                method_name: sole.map(|m| m.name.clone()),
+                method_def: sole.map(|m| defs.def_at(m.id)),
                 assoc_types,
             }
         },
@@ -1464,6 +1464,34 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .collect()
     }
 
+    /// The name of the declaration `decl` within its module: an impl method by
+    /// its receiver, as its own storage name is; a trait or interface member
+    /// by the item declaring it; anything else by itself.
+    fn default_owner(&self, decl: DefId) -> String {
+        let defs = self.tysys.resolutions.defs();
+        let table = self.tysys.type_table.borrow();
+        let owner = if let Some(names) = self.sem.types.method_names.get(&defs.ast_id(decl)) {
+            names.mangled.clone()
+        } else if let Some(parent) = defs.parent(decl) {
+            assert!(
+                defs.kind(parent) != DefKind::Impl,
+                "an impl method's names are recorded before its defaults are checked"
+            );
+            format!(
+                "{}::{}",
+                table.decl_mangled_name(parent),
+                table.decl_mangled_name(decl)
+            )
+        } else {
+            table.decl_mangled_name(decl)
+        };
+        assert!(
+            !owner.contains('$'),
+            "a holder's name splits at the `$` after its owner"
+        );
+        owner
+    }
+
     /// Record the holder `default_ast` is reified into, generic over the
     /// binders of the frame it reads.
     fn record_default_holder(
@@ -1474,8 +1502,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         located: bool,
         returns: TypeId,
     ) {
-        let owner = self.tysys.resolutions.defs().name(of.decl);
-        let name = default_holder_name(owner, &default_ast.span());
+        let name = default_holder_name(&self.default_owner(of.decl), &of.member);
         let read: Vec<TypeId> = std::iter::once(returns)
             .chain(named.iter().map(|&(_, ty)| ty))
             .collect();
@@ -1607,6 +1634,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let of = DefaultOf {
                 decl,
                 index: earlier.len(),
+                member: param.name.clone(),
             };
             self.check_param_default(default_ast, type_id, type_params, earlier, of, ctx);
         }
@@ -2109,7 +2137,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     let resolved = s.resolve_default(default_ast, &mut field_ctx, false, type_id);
                     s.typecheck_value(default_ast, resolved, type_id);
                 });
-                let of = DefaultOf { decl, index };
+                let member = field.name.clone();
+                let of = DefaultOf {
+                    decl,
+                    index,
+                    member,
+                };
                 self.record_default_holder(default_ast, of, Vec::new(), false, type_id);
             }
         }
@@ -2870,7 +2903,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for (index, param) in method.params.iter().enumerate() {
             let type_id = self.resolve_param_type(param);
             if let Some(default_ast) = &param.default {
-                let of = DefaultOf { decl, index };
+                let member = param.name.clone();
+                let of = DefaultOf {
+                    decl,
+                    index,
+                    member,
+                };
                 self.check_param_default(default_ast, type_id, type_params, &earlier, of, &mut ctx);
             }
             self.bind_declared_param(param, type_id, &mut ctx);
@@ -3501,12 +3539,13 @@ impl AstVisitor<'_> for SpelledIdents {
     }
 }
 
-/// A default's place: the declaration, and the parameter's or field's position
-/// in it.
-#[derive(Clone, Copy)]
+/// A default's place: the declaration, and the parameter or field it is
+/// written on, by position and by name.
+#[derive(Clone)]
 struct DefaultOf {
     decl: DefId,
     index: usize,
+    member: String,
 }
 
 /// Whether an expression may read the site's location: it writes a location

@@ -264,11 +264,11 @@ type "functype//core:json/core:json/write_escaped_string<core:prelude/string.wad
 
 type "functype//core:json/core:json/write_escaped_string_from<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32);  // TypeId(98)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", i32, i32) -> i32;  // TypeId(99)
+type "functype//core:rt/core:rt/inspect_slot_value<u32>" = fn(u32) -> ref "core:prelude/string.wado//String";  // TypeId(99)
 
-type "functype//core:rt/core:rt/inspect_slot_value<u32>" = fn(u32) -> ref "core:prelude/string.wado//String";  // TypeId(100)
+type "functype//core:json/core:json/flush_run_and_escape<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32, i32, u8);  // TypeId(100)
 
-type "functype//core:json/core:json/flush_run_and_escape<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32, i32, u8);  // TypeId(101)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", i32, i32) -> i32;  // TypeId(101)
 
 type "functype//core:json/$template_segment$core:json/$tmpl$8084ff3813e5b230" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(102)
 
@@ -1960,20 +1960,6 @@ fn "core:json/core:json/write_escaped_string_from<core:prelude/string.wado/Strin
     builtin::array_set<u8>(buf.repr, new_used_35, 34);
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/String>"(s, at, len) {
-    if len == 0 {
-        return 0;
-    }
-    if (local.tee at(if @unlikely(at >=u local.tee len(s.used)) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(at, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:22"), used: 27 });
-        unreachable;
-    }; "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"(s.repr, s.used, at)) == 45) | (at == 43) {
-        return 1;
-    }
-    return 0;
-}
-
 fn "core:rt/core:rt/inspect_slot_value<u32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -2012,6 +1998,20 @@ fn "core:json/core:json/flush_run_and_escape<core:prelude/string.wado/String>"(b
     } else {
         "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"("core:prelude/string.wado/core:prelude/string.wado/String::format<core:json/$tmpl$8084ff3813e5b230,[i32]>"(struct.new "core:json//$tmpl$8084ff3813e5b230" { h0: b, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117), used: 2 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 92, 117), used: 3 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), buf);
     }
+}
+
+fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/String>"(s, at, len) {
+    if len == 0 {
+        return 0;
+    }
+    if (local.tee at(if @unlikely(at >=u local.tee len(s.used)) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(at, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:22"), used: 27 });
+        unreachable;
+    }; "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"(s.repr, s.used, at)) == 45) | (at == 43) {
+        return 1;
+    }
+    return 0;
 }
 
 fn "core:json/$template_segment$core:json/$tmpl$8084ff3813e5b230"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {

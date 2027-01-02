@@ -116,6 +116,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - A CI-only timeout in a test that reads `wasi:clocks`, once it passes on the merged tree, is the runner's slowness, not the branch.
 - A CI job cancelled because no runner acquired it means GitHub has run out of machines, not that the branch is at fault. Rerun that job until it passes, however many times it takes.
 - Run `/code-review-response` to answer any review finding, whoever the reviewer is and however it reaches you. A finding arriving as a pull request event is one, and handling it straight from the event skips every step the skill ends with.
+- Invoke the `/pull-request` skill each time you open or edit a pull request.
 - Another implementation's code is never a source: its license does not reach this repository, and code written after reading it is a derivative. A rule comes from the specification; an implementation may be run as a black-box oracle. A package's `AGENTS.md` lists what it may read.
 - Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it.
 - Implement no deprecated cryptography. Before writing an algorithm, read its status in [NIST's transition timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines), never from memory: the dates move. An exception is the user's call. Its package says that the algorithm is deprecated, until when it may be used, what needs it, and when it is removed.
@@ -207,6 +208,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-imager/` — decodes PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images, and encodes PNG.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
 - `package-jwt/` — JSON Web Tokens over JWS Compact, signed and verified by keys that name their own algorithm.
+- `package-kite/` — an MCP server that searches arXiv and reads its papers as Markdown, over stdio, under `wado serve` or on a Cloudflare Worker.
 - `package-marl/` — a CommonMark subset in Wado.
 - `package-mcp/` — a server framework for the Model Context Protocol: one variant declares the tools, served over stdio or HTTP.
 - `package-re/` — linear-time regular expressions in ECMA-262's syntax.

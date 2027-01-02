@@ -1098,6 +1098,68 @@ impl FormatterWriteStr {
     }
 }
 
+/// The `f: &mut Formatter` of a format method minted after monomorphization,
+/// where no instance of the generic `write_str` can be asked for any more.
+pub struct FormatterParam {
+    formatter: FqTypeName,
+    pub mut_ref: TypeId,
+    string_type: TypeId,
+    write_literal: String,
+}
+
+impl FormatterParam {
+    pub fn of(type_table: &mut TypeTable) -> Self {
+        let formatter_type = type_table.make_compiler_struct(CompilerItem::Formatter);
+        Self {
+            formatter: type_table.compiler_struct_fq_name(CompilerItem::Formatter),
+            mut_ref: type_table.make_mut_ref(formatter_type),
+            string_type: type_table.make_compiler_struct(CompilerItem::String),
+            write_literal: type_table
+                .compiler_items()
+                .method_name(CompilerItem::FormatterWriteLiteral)
+                .to_string(),
+        }
+    }
+
+    /// The parameter itself, which follows `self`.
+    pub fn local(&self, span: Span) -> TirExpr {
+        TirExpr::new(
+            TirExprKind::Local {
+                index: 1,
+                name: "f".to_string(),
+            },
+            self.mut_ref,
+            span,
+        )
+    }
+
+    /// Build a `f.internal_write_literal("text")` statement.
+    pub fn write_literal(&self, text: &str, span: Span) -> TirStmt {
+        let info = LocalMethodName::new(self.formatter.clone(), None, self.write_literal.clone());
+        let text = TirExpr::new(
+            TirExprKind::StringLiteral(text.to_string()),
+            self.string_type,
+            span,
+        );
+        let call = TirExprKind::method_call(
+            self.local(span),
+            FunctionRef {
+                module_source: ModuleSource::format(),
+                name: info.to_mangled_name(),
+                template: None,
+                monomorph_info: None,
+                method_info: Some(info),
+            },
+            vec![],
+            vec![CallArg::new(text, false)],
+        );
+        TirStmt::new(
+            TirStmtKind::Expr(TirExpr::new(call, TypeTable::UNIT, span)),
+            span,
+        )
+    }
+}
+
 /// Build a `f.write_str::<String>("text")` statement. The named type argument
 /// is what instantiates the `AsStrSlice` monomorph.
 pub fn write_str_stmt(

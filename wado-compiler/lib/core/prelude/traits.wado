@@ -375,6 +375,13 @@ pub affine trait Error: Display with () {
 pub affine trait Inspect with () {
     /// Formats the value as a debug representation and writes to the given formatter.
     fn inspect(&self, f: &mut Formatter);
+
+    /// Writes the value as the operand of `as`, in parentheses where the cast
+    /// would otherwise bind to a part of it: `(P::Read | P::Write) as Q`.
+    #[compiler_item("inspect_as_operand")]
+    fn inspect_as_operand(&self, f: &mut Formatter) {
+        self.inspect(&mut f);
+    }
 }
 
 /// Struct debug formatting derived over `ReflectStruct` (WEP 2026-06-13): walk
@@ -532,6 +539,18 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Inspect for L {
             f.write_str("::none()");
         }
     }
+
+    fn inspect_as_operand(&self, f: &mut Formatter) {
+        let bits = ReflectFlags::<L>::bits(&self);
+        let joined = bits & bits - 1 != 0;  // more than one bit set
+        if joined {
+            f.write_str("(");
+            self.inspect(&mut f);
+            f.write_str(")");
+        } else {
+            self.inspect(&mut f);
+        }
+    }
 }
 
 /// Newtype debug formatting derived over `ReflectNewtype` (WEP 2026-06-13): the
@@ -542,7 +561,7 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Inspect for L {
 /// first. A chain renders a link per instance: `7 as A as B`.
 impl<affine N: ReflectNewtype<Base = B>, affine B: Inspect> Inspect for N {
     fn inspect(&self, f: &mut Formatter) {
-        B::inspect(&self as &B, &mut f);
+        B::inspect_as_operand(&self as &B, &mut f);
         f.write_str(" as ");
         f.write_str(Reflect::<N>::decl_name());
     }

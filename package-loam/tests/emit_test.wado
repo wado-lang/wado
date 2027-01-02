@@ -304,13 +304,21 @@ fn decoded(
     last: Option<String> = null,
     source: String = DECODER,
     cache: Option<HashMap<String, String>> = null,
+    positions: Option<String> = null,
 ) -> Result<String, EmitError> {
     let mut c = infer(seeded(&read(source).unwrap()).unwrap()).unwrap();
     if let Some(output) = last {
         keep_last(&mut c.graph, &c.checked, &output).unwrap();
         c = reinfer(c.graph).unwrap();
     }
-    return emit(&c.graph, &c.checked, &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }), cache);
+    return emit(
+        &c.graph,
+        &c.checked,
+        &RUNTIME,
+        CHECKPOINT,
+        Option::Some(Decode { ids, mask, logits, positions }),
+        cache,
+    );
 }
 
 /// `decoded` of `source`, an edit of `DECODER`, by its usual tensors.
@@ -329,6 +337,35 @@ test "decode refuses tensors a loop cannot feed" {
     assert refused_for(decoded("input_ids", "attention_mask", "out", logits), "out is no float output");
     assert refused_for(decoded("input_ids", "attention_mask", "present_key", logits), "present_key is no float output");
     assert refused_for(decoded("past_key", "attention_mask", "logits", logits), "input_ids is an input no step");
+}
+
+/// `DECODER` with a third input, `position_ids` of `declared`, tilting its
+/// logits, decoded with `positions` numbering the token's.
+fn numbered(declared: String, positions: Option<String>) -> Result<String, EmitError> {
+    let source = DECODER
+        .replace("attention_mask,", `attention_mask, ${declared} position_ids,`)
+        .replace(
+            "logits = Add(raw, tilt)",
+            `leveled = Add(raw, tilt)
+    numbers = Cast <to = 1> (position_ids)
+    level = ReduceSum <keepdims = 0> (numbers)
+    logits = Add(leveled, level)`,
+        );
+    return decoded("input_ids", "attention_mask", "logits", Option::Some("logits"), source, null, positions);
+}
+
+test "decode takes the positions of its token, and no other input a step would change" {
+    assert numbered("int64[3, 1, S]", Option::Some("position_ids")) matches { Ok(_) };
+    assert refused_for(numbered("int64[3, 1, S]", null), "position_ids is an input no step");
+    for let longer of ["int64[1, T]", "int64[1, P]"] as List<String> {
+        assert refused_for(numbered(longer, Option::Some("position_ids")), "must number the token alone");
+    }
+    assert refused_for(numbered("float[1, S]", Option::Some("position_ids")), "must be an i64 tensor");
+    for let named of ["past_key", "input_ids", "attention_mask"] as List<String> {
+        let logits = Option::Some("logits") as Option<String>;
+        let result = decoded("input_ids", "attention_mask", "logits", logits, DECODER, null, Option::Some(named));
+        assert refused_for(result, `${named} is no input outside the cache`);
+    }
 }
 
 test "decode refuses logits of more than one position" {

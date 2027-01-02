@@ -1,0 +1,125 @@
+//! What LaTeXML makes of a paper's TeX, as Markdown.
+
+use { Article } from "../src/article.wado";
+
+fn markdown(body: String) -> String {
+    // Without a section, a page this short is taken for no paper.
+    let page = `<article>${body}<section id="end"><h2>End</h2></section></article>`;
+    let article = Article::read("hep-th/9901001", page).unwrap();
+    return article.section("front").unwrap().to_string();
+}
+
+fn math(tex: String) -> String {
+    return `<math alttext="${tex}" display="inline"><mi>?</mi></math>`;
+}
+
+test "text is a paragraph, its white space one space" {
+    assert markdown("<p>a\n  b&nbsp;<em class='ltx_emph'>c </em>d<br>e</p><p> </p><p>f</p>") == "a b *c* d e\n\nf";
+    assert markdown("<p><b class='ltx_text ltx_font_bold'>a <span class='ltx_font_bold'>b</span></b></p>") == "**a b**";
+    assert markdown("<p>x<sup>2</sup> <span class='ltx_font_typewriter'>f()</span></p>") == "x^2 `f()`";
+}
+
+test "what LaTeXML could not read is left out" {
+    assert markdown("<p>a<span class='ltx_ERROR undefined'>\\foo</span><script>x</script></p>") == "a";
+}
+
+test "a formula is its TeX" {
+    assert markdown(`<p>for ${math("\\displaystyle x  |y|")}.</p>`) == "for $x |y|$.";
+    let row = |a: String, b: String, n: String| `<tr class="ltx_eqn_row"><td>${math(a)}</td><td>${math(b)}</td><td class="ltx_eqn_eqno">${n}</td></tr>`;
+    assert markdown(`<table class="ltx_eqn_table"><tbody>${row("a", "=b", "(1)")}${row("", "=c", "")}</tbody></table>`) == "$$\na =b \\tag{1} \\\\\n=c\n$$";
+}
+
+test "a note is where it is referred to" {
+    assert markdown(
+        "<p>a<span class='ltx_note ltx_role_footnote'><sup class='ltx_note_mark'>1</sup><span class='ltx_note_outer'><span class='ltx_note_content'><sup class='ltx_note_mark'>1</sup><span class='ltx_tag ltx_tag_note'>1</span> See b.</span></span></span>.</p>",
+    ) == "a (note: See b.).";
+    // The mark of a note that is written elsewhere.
+    assert markdown(
+        "<p>a<span class='ltx_note ltx_role_footnotemark'><sup class='ltx_note_mark'>1</sup><span class='ltx_note_outer'><span class='ltx_note_content'><span class='ltx_tag ltx_tag_note'>1</span></span></span></span>.</p>",
+    ) == "a.";
+}
+
+test "words among formulas are kept" {
+    assert markdown(
+        `<table class="ltx_eqn_table"><tr><td>${math("a=b")}</td></tr><tr><td colspan="2"><span>where ${math("a")} is the input</span></td></tr></table>`,
+    ) == "$$\na=b \\\\\n\\text{where $a$ is the input}\n$$";
+}
+
+test "a paragraph in a line of code stays on it" {
+    assert markdown(
+        `<div class="ltx_listing"><div class="ltx_listingline"><span class="ltx_lst_space">  </span>x = 1 <div><p>one</p><p>two</p></div></div><div class="ltx_listingline">y</div></div>`,
+    ) == "```\n  x = 1 one two\ny\n```";
+}
+
+test "a link within the paper is its text, and one outward is a link" {
+    assert markdown(
+        "<p>[<a class='ltx_ref' href='#bib.1'>1</a>] <a class='ltx_ref ltx_href' href='https://a.example/'>here</a> <a class='ltx_ref ltx_url ltx_font_typewriter' href='https://b.example/'>https://b.example/</a></p>",
+    ) == "[1] [here](https://a.example/) https://b.example/";
+}
+
+test "a picture's address is whole" {
+    assert markdown(
+        "<figure><img src='9901001v3/x1.png' alt='Refer to caption'><figcaption>Figure 1: It.</figcaption></figure>",
+    ) == "![picture](https://arxiv.org/html/hep-th/9901001v3/x1.png)\n\nFigure 1: It.";
+}
+
+test "a list keeps its numbers, and what is in an item stays there" {
+    assert markdown(
+        "<ul><li><span class='ltx_tag'>•</span><p>a</p><p>b</p></li><li><span class='ltx_tag'>(i)</span><p>c</p></li></ul>",
+    ) == "- a\n  \n  b\n- (i) c";
+    assert markdown("<ol><li><span class='ltx_tag'>2.</span><p>a</p></li></ol>") == "2. a";
+    assert markdown("<dl><dt>T</dt><dd><p>a</p></dd></dl>") == "- **T** a";
+}
+
+test "a table is a grid, whatever its cells span" {
+    assert markdown(
+        `<table class="ltx_tabular"><tr><th rowspan="2">a</th><th colspan="2">b</th></tr><tr><td>c</td><td>${math("|d|")}</td></tr><tr><td></td></tr><tr><td>e</td></tr></table>`,
+    ) == "| a | b |  |\n| --- | --- | --- |\n|  | c | $\\|d\\|$ |\n| e |  |  |";
+    // A cell reaches down past the end of a short row.
+    assert markdown(
+        "<table><tr><td>a</td><td>b</td><td rowspan='2'>c</td></tr><tr><td>d</td></tr><tr><td>e</td><td>f</td><td>g</td></tr></table>",
+    ) == "| a | b | c |\n| --- | --- | --- |\n| d |  |  |\n| e | f | g |";
+    // In a line of text LaTeXML makes a table of `span`.
+    assert markdown("<p><span class='ltx_tabular'><span class='ltx_tr'><span class='ltx_td'>a</span></span></span></p>") == "| a |\n| --- |";
+    assert markdown("<table><tr><td colspan='1000000'>a</td></tr></table>").len() < 1_000;
+}
+
+test "code keeps its indentation, and not the page's" {
+    let line = |body: String| `<div class="ltx_listingline">\n      ${body}\n</div>`;
+    let space = "<span class='ltx_lst_space'>    </span>";
+    assert markdown(
+        `<div class="ltx_listing"><div class="ltx_listing_data"><a href="data:x">⬇</a></div>${line(
+            "<b class='ltx_font_bold'>if</b> a:",
+        )}${line(`${space}b`)}</div>`,
+    ) == "```\nif a:\n    b\n```";
+    assert markdown("<pre class='ltx_verbatim'>\n\na\n  b\n</pre>") == "```\n\na\n  b\n```";
+}
+
+test "a page nested without end is read" {
+    let depth = 5_000;
+    for let tag of ["div", "span class='ltx_font_bold'", "section id='S1'", "ul><li", "table><tr><td", "blockquote"] as List<String> {
+        let page = `<article>${`<${tag}>`.repeat(depth)}${"word ".repeat(300)}</article>`;
+        assert Article::read("1706.03762", page) matches { Some(_) };
+    }
+}
+
+test "a table in a cell stays in its cell" {
+    let inner = "<table class='ltx_tabular'><tr><td>1</td><td>2</td></tr><tr><td>3</td></tr></table>";
+    assert markdown(
+        `<table class="ltx_tabular"><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>${inner}</td></tr></table>`,
+    ) == "| a | b |\n| --- | --- |\n| c | 1 2 / 3 |";
+    // This one only places the other.
+    assert markdown(`<table class="ltx_tabular"><tr><td></td><td>${inner}</td></tr></table>`) == "| 1 | 2 |\n| --- | --- |\n| 3 |  |";
+}
+
+test "the text in a drawing is kept" {
+    let framed = |text: String| `<svg><g><foreignObject><span>${text}</span></foreignObject></g></svg>`;
+    assert markdown(`<p>${framed("x")}</p>`) == "[drawing: x]";
+    assert markdown("<svg><path d='M0'/></svg>") == "[drawing]";
+    let prompt = "word ".repeat(50).trim_ascii().to_string();
+    assert markdown(framed(prompt)) == prompt;
+}
+
+test "a picture may be an object" {
+    assert markdown("<figure><object type='image/svg+xml' data='9901001v3/x.svg'></object></figure>") == "![picture](https://arxiv.org/html/hep-th/9901001v3/x.svg)";
+}

@@ -319,7 +319,6 @@ pub trait TirMutVisitor {
                 local_index: _,
                 type_id,
                 test,
-                shown: _,
             } => {
                 self.visit_type_id(type_id);
                 self.visit_expr(test);
@@ -365,6 +364,7 @@ pub trait TirMutVisitor {
                 name: _,
                 type_args,
                 template: _,
+                text: _,
             } => self.visit_type_ids(type_args),
             TirExprKind::EnumConstruct {
                 enum_type,
@@ -523,6 +523,7 @@ pub trait TirMutVisitor {
                 functor_id: _,
                 address_taken_locals: _,
                 body_locals,
+                text: _,
             } => {
                 self.walk_locals(params);
                 for capture in captures {

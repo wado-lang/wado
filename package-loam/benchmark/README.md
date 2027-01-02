@@ -249,7 +249,8 @@ Both arms generated the tokens the example's `generate.json` records.
 ## Qwen 3.5 (0.8B)
 
 `mise run qwen3.5-0.8b` runs the `q4` export `example/qwen3.5-0.8b/fetch.sh`
-downloads, on WebGPU alone. Loam embeds each token on the host. Its arm is built
+downloads, on WebGPU alone. Loam's arm reads the prompt's logits back for its
+first token and picks the rest in one loop on the device. It is built
 at `-O1 -f no-contract-checks`, since `-O2` takes minutes to compile and
 runs little faster. onnxruntime's arm feeds the prompt a token at a time, which
 takes it less time than the prompt at once.
@@ -266,8 +267,8 @@ WebGPU provider picks other tokens from one run to the next.
 
 | Implementation                               |      Throughput |    ms/iter | vs best |
 | -------------------------------------------- | --------------: | ---------: | ------- |
-| **Loam** `WebGpuBackend`                     | 122.17 tokens/s | 261.931 ms | 1.00x   |
-| onnxruntime WebGPU `decoder_model_merged_q4` |  40.72 tokens/s | 785.759 ms | 3.00x   |
+| **Loam** `WebGpuBackend`                     | 138.78 tokens/s | 230.576 ms | 1.00x   |
+| onnxruntime WebGPU `decoder_model_merged_q4` |  40.58 tokens/s | 788.557 ms | 3.42x   |
 
 <!-- END GENERATED -->
 

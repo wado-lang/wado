@@ -18,7 +18,7 @@ global mut GLOBAL_CB: fn(i32) -> i32 = |x: i32| x * 10;
 
 test "literal-site :#? still works" {
     let add_one = |x: i32| x + 1;
-    assert `${add_one:#?}` == "|x: i32| (x + 1)";
+    assert `${add_one:#?}` == "|x: i32| x + 1";
 }
 
 test "closure passed as fn param keeps signature for :?" {
@@ -28,49 +28,49 @@ test "closure passed as fn param keeps signature for :?" {
 
 test "closure passed as fn param keeps source for :#?" {
     let add_one = |x: i32| x + 1;
-    assert fmt_alt(add_one) == "|x: i32| (x + 1)";
+    assert fmt_alt(add_one) == "|x: i32| x + 1";
 }
 
 test "closure stored in struct field keeps source for :#?" {
     let h = Holder { cb: |y: i32| y * 2 };
-    assert `${h.cb:#?}` == "|y: i32| (y * 2)";
+    assert `${h.cb:#?}` == "|y: i32| y * 2";
 }
 
 test "let-bound closure stored in struct field then read back keeps source for :#?" {
     let inner = |a: i32| a * 3;
     let h = Holder { cb: inner };
-    assert `${h.cb:#?}` == "|a: i32| (a * 3)";
+    assert `${h.cb:#?}` == "|a: i32| a * 3";
 }
 
 test "let-bound closure stored in struct field passed across fn boundary keeps source" {
     let inner = |a: i32| a * 3;
     let h = Holder { cb: inner };
-    assert fmt_alt(h.cb) == "|a: i32| (a * 3)";
+    assert fmt_alt(h.cb) == "|a: i32| a * 3";
 }
 
-test "capturing closure shows captures clause in :#?" {
+test "capturing closure shows its source for :#?" {
     let n = 7;
     let f = |x: i32| x + n;
-    assert `${f:#?}` == "|x: i32| captures[n] (x + n)";
+    assert `${f:#?}` == "|x: i32| x + n";
 }
 
-test "capturing closure passed through fn parameter keeps captures clause for :#?" {
+test "capturing closure passed through fn parameter keeps source for :#?" {
     let n = 7;
     let f = |x: i32| x + n;
-    assert fmt_alt(f) == "|x: i32| captures[n] (x + n)";
+    assert fmt_alt(f) == "|x: i32| x + n";
 }
 
-test "capturing closure stored in struct field keeps captures clause for :#?" {
+test "capturing closure stored in struct field keeps source for :#?" {
     let multiplier = 3;
     let h = Holder {
         cb: |y: i32| y * multiplier,
     };
-    assert `${h.cb:#?}` == "|y: i32| captures[multiplier] (y * multiplier)";
+    assert `${h.cb:#?}` == "|y: i32| y * multiplier";
 }
 
 test "closure stored in global keeps source for :#?" {
     GLOBAL_CB = |z: i32| z + 100;
-    assert `${GLOBAL_CB:#?}` == "|z: i32| (z + 100)";
+    assert `${GLOBAL_CB:#?}` == "|z: i32| z + 100";
 }
 
 test "closure stored in global keeps signature for :?" {
@@ -83,11 +83,11 @@ fn returns_closure() -> fn(i32) -> i32 {
 
 test "closure escaped through return value keeps source for :#?" {
     let r = returns_closure();
-    assert `${r:#?}` == "|k: i32| (k + 42)";
+    assert `${r:#?}` == "|k: i32| k + 42";
 }
 
 test "closure rebound to another local keeps source for :#?" {
     let inner = |m: i32| m * 7;
     let alias = inner;
-    assert `${alias:#?}` == "|m: i32| (m * 7)";
+    assert `${alias:#?}` == "|m: i32| m * 7";
 }

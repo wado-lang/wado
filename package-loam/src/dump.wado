@@ -10,7 +10,7 @@ use { CodeWriter } from "wado-lang:wadopoet";
 use { Model } from "./compile.wado";
 use { CoreNode } from "./core.wado";
 use { Graph, Known, ValueInfo } from "./graph.wado";
-use { rows_judged } from "./emit.wado";
+use { paddings, rows_judged } from "./emit.wado";
 use { AxisSources, Checked } from "./infer.wado";
 use { Lowering, lowering_of, regions } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
@@ -121,7 +121,7 @@ pub fn report(model: &Model) -> Report {
         padding: [],
     };
     if stages.is_empty() {
-        r.padding = padding(&graph, &checked);
+        r.padding = padding_judged(&graph, &checked, &cache);
         r.rows = rows_text(&graph, &checked, cache);
     }
     for let stage of &stages {
@@ -136,13 +136,22 @@ pub fn report(model: &Model) -> Report {
                     .collect(),
                 program: stage.program.map(&|p| ProgramReport {
                     makes: p.graph.outputs.into_iter().map(|vi| vi.name).collect(),
-                    padding: padding(&p.graph, &p.checked),
+                    padding: padding(&p.graph, &p.checked, &[]),
                     rows: rows_text(&p.graph, &p.checked, Option::Some({} as HashMap<String, String>)),
                 }),
             },
         );
     }
     return r;
+}
+
+/// The lengths `graph` pads beside the cache `cache` names, or beside none where
+/// it names a pair the graph does not hold, which `rows_text` says.
+fn padding_judged(graph: &Graph<CoreNode>, checked: &Checked, cache: &Option<HashMap<String, String>>) -> List<Judged> {
+    return match paddings(&graph, &checked, &cache) {
+        Ok(judged) => judged,
+        Err(_) => padding(&graph, &checked, &[]),
+    };
 }
 
 /// Whether each row of a batch of `graph` holds padded lengths of its own, as

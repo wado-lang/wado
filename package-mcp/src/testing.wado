@@ -1,0 +1,37 @@
+//! What a server's own tests send to `answer`, and read of its reply.
+
+use { from_string } from "core:json";
+use { Reply } from "./protocol.wado";
+
+/// The message of a request for `method`, whose `params` are the members of a
+/// JSON object, each with a comma after it.
+pub fn test_message(method: String, params: String = "") -> String {
+    let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
+    return `{"jsonrpc":"2.0","id":7,"method":"${method}","params":{${params}${meta}}}`;
+}
+
+/// The message of a call of the tool `name`, whose `arguments` are a JSON object.
+pub fn test_call(name: String, arguments: String) -> String {
+    return test_message("tools/call", `"name":"${name}","arguments":${arguments},`);
+}
+
+/// Whether a call failed, and the text it returned to the model.
+pub fn test_outcome(reply: &Reply) -> [bool, String] {
+    struct Content {
+        text: String,
+    }
+
+    struct Called {
+        content: List<Content>,
+        #[wire(name = "isError")]
+        is_error: bool,
+    }
+
+    struct Message {
+        result: Called,
+    }
+
+    assert reply.status == 200;
+    let result = from_string::<Message>(reply.body).unwrap().result;
+    return [result.is_error, result.content[0].text];
+}

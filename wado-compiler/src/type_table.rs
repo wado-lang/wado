@@ -1867,6 +1867,15 @@ impl TypeTable {
             .trait_item_of_decl(self.defs.ast_id(trait_))
     }
 
+    /// Whether `method` is `Inspect::inspect` on a bare `fn(..)` type, which
+    /// dispatches through the closure it is called on.
+    #[must_use]
+    pub fn is_fn_inspect(&self, method: &LocalMethodName) -> bool {
+        method.receiver.is_function()
+            && self.implemented_method(method)
+                == Some(self.compiler_items.trait_method_def(CompilerItem::Inspect))
+    }
+
     /// The resource `ty` itself is a handle to, generic or not.
     #[must_use]
     pub fn resource_def_of(&self, ty: TypeId) -> Option<DefId> {
@@ -3039,7 +3048,8 @@ impl TypeTable {
     /// Whether a value of `ty` is, or holds at any depth, an affine resource:
     /// what makes each place holding one a nullable reference to its object
     /// (WEP: Affine Types). A reference, a function and an unrestricted
-    /// handle hold none.
+    /// handle hold none. It reads the fields `register_type_templates`
+    /// registers, so nothing up to monomorphization may ask it.
     #[must_use]
     pub fn holds_affine_resource(&self, ty: TypeId) -> bool {
         self.holds_affine_in(ty, &[], &mut Vec::new(), &mut CutMemo::new(false))
@@ -5911,6 +5921,16 @@ impl TypeTable {
             } => Some((params, *return_type)),
             _ => None,
         }
+    }
+
+    /// The signature of a closure of the function type `id`, as a reader writes
+    /// it: `|i32, String| -> bool`.
+    pub fn closure_signature(&self, id: TypeId) -> String {
+        let (params, result) = self
+            .function_signature(id)
+            .expect("a closure has a function type");
+        let params: Vec<String> = params.iter().map(|&param| self.name(param)).collect();
+        format!("|{}| -> {}", params.join(", "), self.name(result))
     }
 
     /// The function type `receiver` is, read through references and newtypes:
