@@ -1,0 +1,14 @@
+// Arithmetic over literals is a number, which no `NumberLiteral` is.
+
+export fn run() {
+    let sum: NumberLiteral = 1 + 2;   // compile error: expected 'NumberLiteral', found 'i32'
+    u8::from(1 + 2);
+}
+
+__DATA__
+{
+    "compile_error": ":4:30: analysis error: type mismatch: expected 'NumberLiteral', found 'i32'",
+    "compile_errors_contains": [
+        "no impl of 'From' for 'u8' takes an argument of type 'i32'"
+    ]
+}

@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 
 use crate::elaborator::util::normalize_numeric_literal;
+use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 
 /// A binary interchange format a float literal is written into.
@@ -143,10 +144,7 @@ pub(crate) fn float_literal_bits(
     format: FloatFormat,
 ) -> Result<u64, FloatLiteralError> {
     let clean = normalize_numeric_literal(repr);
-    let radix = [("0x", 16), ("0b", 2), ("0o", 8)]
-        .into_iter()
-        .find_map(|(prefix, radix)| clean.strip_prefix(prefix).map(|digits| (digits, radix)));
-    let exact = match radix {
+    let exact = match radix_digits(&clean) {
         Some((digits, radix)) => {
             radix_to_decimal(digits, radix).ok_or(FloatLiteralError::Invalid)?
         }
@@ -162,6 +160,29 @@ pub(crate) fn float_literal_bits(
     }
     narrow(approx, format, || compare_decimal(&exact, approx))
         .ok_or(FloatLiteralError::OutOfRange(format))
+}
+
+/// The text a `NumberLiteral` holds for the unsigned literal `repr`, negated
+/// where `negated`. An integer is its value in decimal, and any other literal its
+/// own spelling. `None` for a literal the lexer reported, whose digits are not
+/// its radix's.
+pub(crate) fn number_literal_text(repr: &str, negated: bool) -> Option<String> {
+    let clean = normalize_numeric_literal(repr);
+    let text = if defaults_to_float(repr) {
+        clean
+    } else {
+        let (digits, radix) = radix_digits(&clean).unwrap_or((&clean, 10));
+        radix_to_decimal(digits, radix)?
+    };
+    Some(if negated { format!("-{text}") } else { text })
+}
+
+/// The digits of a normalized literal written with a radix prefix, and the
+/// radix.
+fn radix_digits(clean: &str) -> Option<(&str, u32)> {
+    [("0x", 16), ("0b", 2), ("0o", 8)]
+        .into_iter()
+        .find_map(|(prefix, radix)| clean.strip_prefix(prefix).map(|digits| (digits, radix)))
 }
 
 /// The decimal spelling of the unsigned integer `digits` spell in `radix`.

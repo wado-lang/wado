@@ -1,0 +1,23 @@
+// No argument outranks another: each impl here takes one literal as a number and
+// the other as a `NumberLiteral`.
+
+trait Make<A, B> with () { fn make(a: A, b: B) -> Self; }
+
+struct Made {}
+
+impl Make<i32, NumberLiteral> for Made {
+    fn make(_a: i32, _b: NumberLiteral) -> Self { return Made {}; }
+}
+
+impl Make<NumberLiteral, i32> for Made {
+    fn make(_a: NumberLiteral, _b: i32) -> Self { return Made {}; }
+}
+
+export fn run() {
+    let _made = Made::make(1, 2);
+}
+
+__DATA__
+{
+    "compile_error": "ambiguous call to 'Made::make': a literal argument admits '(i32, NumberLiteral)' and '(NumberLiteral, i32)'"
+}
