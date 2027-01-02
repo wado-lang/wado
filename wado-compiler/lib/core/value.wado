@@ -1,32 +1,14 @@
 #![stdlib("core:value")]
-//! Dynamically-typed, format-agnostic value type.
+//! `Value`, a serialized value whose shape the program cannot know beforehand.
 //!
-//! `Value` represents any value the serde data model can carry, shared by
-//! every self-describing format (`core:json`, `core:cbor`). It implements
-//! `Serialize` and `Deserialize`, so it round-trips through `from_bytes` /
-//! `to_bytes` with no per-type work. `to_value` and `from_value` convert
-//! between a typed value and a `Value` directly, and `merge` overlays one
-//! `Value` on another, as layered configuration does.
+//! Where the program knows even a part of the shape, declare a struct with those
+//! fields and read that: the rest is skipped, and a wrong type is an error naming
+//! the field.
 //!
-//! Use it only where the program cannot know the shape of the data. Where it
-//! knows even a part, declare a struct with those fields and read that: the
-//! rest is skipped, and a wrong type is an error naming the field. To ask only
-//! which keys are there, read a `HashMap<String, IgnoredAny>`.
-//!
-//! A number is held exactly, as a `NumberLiteral`: reading a document and writing
-//! it back changes none. Whoever reads the `Value` decides what type a number
-//! becomes, with `from_value` or `T::from_str`.
-//!
-//! It trades speed for exactness: each number is its text, so a float converts
-//! on the way in and on the way out. The speed of `core:json` and `core:cbor` is
-//! that of a typed value, which makes no `Value`.
-//!
-//! It is a general dynamic value, so it deliberately contains no
-//! format-specific concepts (no CBOR `Tag`, no `Simple`): a single opaque
-//! escape hatch, `Unknown`, carries the raw encoded bytes of anything the
-//! model cannot represent. `Bytes` (a semantic byte-string value) and
-//! `Unknown` (raw, format-specific encoded bytes) are distinct and must not
-//! be conflated.
+//! - It favours exactness over speed. A number is held as its text, a
+//!   `NumberLiteral`, and whoever reads it decides what type it becomes.
+//! - It belongs to no format. What it cannot represent is kept as `Unknown`, the
+//!   item's raw bytes.
 
 use {
     Serialize,
