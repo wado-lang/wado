@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798900007721,
+  "lastUpdate": 1798905098593,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110937,6 +110937,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/aa4b9cc9a8edd37be8da0fe6e2ba13d6ce98d2f5"
         },
         "date": 1798900006721,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f493c78dba8544caa71294a2c82f5625625226ca",
+          "message": "Merge pull request #3515 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): translate DeflateStream and judge it against the spec decoder",
+          "timestamp": "2027-01-02T15:09:05Z",
+          "tree_id": "1f3e8855a8fafa5e21672b8ed0f56173649a75c8",
+          "url": "https://github.com/wado-lang/wado/commit/f493c78dba8544caa71294a2c82f5625625226ca"
+        },
+        "date": 1798905097519,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
