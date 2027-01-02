@@ -32,6 +32,13 @@ impl Drop for Token {
 
 fn spend(t: Token) -> i32 { return t.id; }
 
+fn keep<affine U>(_value: U) -> i32 { return 1; }
+
+fn in_affine_generic<affine U>() -> String {
+    let f: fn(U) -> i32 = keep::<U>;
+    return `${f:#?}`;
+}
+
 fn size<U>(t: Tagged<i32, U>) -> i32 { return t.data.len(); }
 
 fn in_generic<U>() -> String {
@@ -111,6 +118,7 @@ test "a function value shows as a closure that forwards to it" {
     assert `${c:?}` == "|Cm| -> Cm";
     let d: fn(Token) -> i32 = spend;
     assert `${d:#?}` == "|t: Token| spend(move t)";
+    assert in_affine_generic::<i32>() == "|_value: U| keep::<U>(move _value)";
     let e: fn(i32) -> i32 = one;
     assert `${e:#?}` == "|_0: i32| one(_0)";
     let f: fn(Tagged<i32, Meter>) -> i32 = size::<Meter>;

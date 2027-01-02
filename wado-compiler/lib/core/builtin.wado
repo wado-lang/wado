@@ -576,7 +576,8 @@ pub fn is_uninitialized<affine T>(value: &T) -> bool;
 /// True where the place `value` reads holds no affine object: a move emptied
 /// it (WEP: Affine Types). Resource drop synthesis guards each drop with it.
 /// It reads the place by value, since a reference to a variant is a box that
-/// is never null.
+/// is never null. In a template, monomorphization answers `false` for an
+/// instance that owns nothing or is a variant, whose null is a case.
 #[storage(none)]
 #[side_effect(none)]
 internal fn is_moved<affine T>(value: T) -> bool;

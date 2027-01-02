@@ -3375,15 +3375,11 @@ impl<'a> Reify<'a> {
 
     /// The text a slot's `value` reports: its `Inspect`, or `<moved>` where a
     /// move emptied the place. A variant spends null on a case of its own, so
-    /// only a struct or a resource is told apart.
+    /// its place does not say. That of a type parameter is asked per instance.
     fn assert_slot_rendering(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
-        let can_be_moved = self.tysys.carries_affine(value.type_id) && {
-            let tt = self.tysys.type_table.borrow();
-            let head = tt.representation_head(value.type_id);
-            tt.nominal_def(head)
-                .is_none_or(|def| tt.variant_template_cases(def).is_none())
-        };
-        if !can_be_moved {
+        let tells_moved = self.is_affine_type(value.type_id)
+            && !(self.tysys.type_table.borrow()).is_boxed_reference_target(value.type_id);
+        if !tells_moved {
             return self.inspect_slot(value, string_type, span);
         }
         let string = |kind| TirExpr::new(kind, string_type, span);
@@ -3413,8 +3409,7 @@ impl<'a> Reify<'a> {
     fn inspect_slot(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
         let value = deref_to_held(value, &self.tysys.type_table.borrow());
         let ty = value.type_id;
-        let by_ref =
-            self.tysys.carries_affine(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
+        let by_ref = self.is_affine_type(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
         let (item, arg) = if by_ref {
             let ref_type = self.tysys.type_table.borrow_mut().make_ref(ty);
             let lent = lend(RefKind::ImmutableReference, value, ref_type, span);
@@ -6443,7 +6438,7 @@ impl<'a> Reify<'a> {
         let mut params = Vec::with_capacity(types.len());
         let mut args = Vec::with_capacity(types.len());
         for (i, (param, ty)) in sig.params.iter().zip(types).enumerate() {
-            let carries_affine = self.tysys.carries_affine(ty);
+            let is_affine = self.is_affine_type(ty);
             let table = self.tysys.type_table.borrow();
             // A bare `_` cannot be an argument.
             let name = match param.name.as_str() {
@@ -6454,7 +6449,7 @@ impl<'a> Reify<'a> {
             args.push(match table.ref_kind(ty) {
                 Some(RefKind::ImmutableReference) => format!("&{name}"),
                 Some(RefKind::Mut) => format!("&mut {name}"),
-                None if carries_affine => format!("move {name}"),
+                None if is_affine => format!("move {name}"),
                 None => name,
             });
         }

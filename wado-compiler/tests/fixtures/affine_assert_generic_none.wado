@@ -1,0 +1,30 @@
+// A `null` an `affine` type parameter holds is a value, not a moved place.
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn size<affine T>(_t: &T) -> i32 {
+    return 0;
+}
+
+fn check<affine T>(t: T) {
+    assert size(&t) == 1;
+}
+
+export fn run() {
+    check::<Option<Tok>>(null);
+}
+
+__DATA__
+{
+    "trapped": true,
+    "stderr_contains": [
+        "condition: size(&t) == 1",
+        "t: Option::None"
+    ]
+}

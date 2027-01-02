@@ -1444,6 +1444,28 @@ impl Monomorphizer {
             }
         }
 
+        // A place whose instance owns nothing, or spends null on a value of its
+        // own, does not say that it was moved.
+        if let TirExprKind::Call { func, args, .. } = &expr.kind
+            && func.is_intrinsic(Intrinsic::IsMoved)
+        {
+            let [place] = &args[..] else {
+                unreachable!("`is_moved` takes one place")
+            };
+            let held = self.substitute_type(place.expr.type_id, substitution, type_table);
+            if !type_table.contains_type_param(held)
+                && (!type_table.holds_affine_resource(held)
+                    || type_table.is_boxed_reference_target(held))
+            {
+                expr.rewrite(TirExpr::new(
+                    TirExprKind::BoolLiteral(false),
+                    TypeTable::BOOL,
+                    expr.span,
+                ));
+                return;
+            }
+        }
+
         // What the call recorded about its instance is written in this
         // template's frame, whether or not the callee's name mentions it.
         if let TirExprKind::Call { func, .. } = &mut expr.kind

@@ -1184,6 +1184,10 @@ Rules the table does not carry:
   <!-- {"fixture":"spec_literals_format.wado"} -->
 
   ```wado
+  fn double(n: i32) -> i32 {
+      return n * 2;
+  }
+
   fn shown<T>() -> [String, String] {
       let pair: fn(T) -> [T, i32] = |v| [v, 1];
       return [`${pair:?}`, `${pair:#?}`];
