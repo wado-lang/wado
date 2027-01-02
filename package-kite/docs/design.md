@@ -34,8 +34,11 @@ argument with a type, and Kite writes the query.
 ## arXiv's Pace
 
 arXiv asks for a pace, and the server must keep it, since a model sends several
-calls at once. A call takes its turn before it waits. Two calls that arrive
-together are then a gap apart.
+calls at once. One request goes at a time, and the next waits for it to end and
+for the gap to pass.
+
+A waiting call reserves nothing, and gives up after 20 seconds. A turn kept for a
+client that has left would hold up everyone behind it.
 
 An instance keeps its pace from one request to the next. A Cloudflare Worker runs
 several instances, which cannot see each other, so there the Worker spaces their

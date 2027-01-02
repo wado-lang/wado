@@ -1,0 +1,56 @@
+//! When a request may go to a site that takes one at a time, and no two closer
+//! than a gap. Times are in nanoseconds.
+
+/// The longest a request waits for its turn. `wado serve` gives up on a call
+/// after 30 seconds, and the request itself takes some of them.
+global MAX_WAIT: u64 = 20_000_000_000;
+
+/// How long a request may keep the others out. One whose caller gave up may
+/// never say that it ended.
+global LEASE: u64 = 30_000_000_000;
+
+/// How often to ask whether a request has ended.
+global POLL: u64 = 250_000_000;
+
+/// Nothing is reserved for a request that waits, so one that gives up leaves no
+/// turn empty.
+pub struct Pace {
+    gap: u64,
+    /// When the next request may go, unless the one under way ends before.
+    next: u64 = 0,
+    /// When the request under way started.
+    started: Option<u64> = null,
+}
+
+impl Pace {
+    pub fn new(gap: u64) -> Pace {
+        return Pace { gap };
+    }
+
+    /// Whether a request may go at `now`. If so, it has started.
+    pub fn start(&mut self, now: u64) -> bool {
+        if now < self.next {
+            return false;
+        }
+        self.started = Some(now);
+        self.next = now + LEASE;
+        return true;
+    }
+
+    /// The request that started at `started` has ended.
+    pub fn end(&mut self, started: u64, now: u64) {
+        // Past its lease another may be under way.
+        if self.started == Some(started) {
+            self.started = null;
+            self.next = u64::max(started + self.gap, now);
+        }
+    }
+
+    /// How long a request that may not go at `now` waits before it asks again, or
+    /// `None` where it would have waited too long since it was `wanted`.
+    pub fn wait(&self, wanted: u64, now: u64) -> Option<u64> {
+        let left = self.next - now;
+        let wait = if self.started matches { Some(_) } { u64::min(left, POLL) } else { left };
+        return if now + wait - wanted > MAX_WAIT { null } else { Some(wait) };
+    }
+}

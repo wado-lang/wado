@@ -9,7 +9,7 @@ use { terms_of } from "./arguments.wado";
 use { Article } from "./article.wado";
 use { ArXiv } from "./arxiv.wado";
 use { Paper, read_feed } from "./feed.wado";
-use { Search, Tool } from "./tools.wado";
+use { MAX_FOUND, Search, Tool } from "./tools.wado";
 
 /// The most text one call returns, in bytes: some 10,000 tokens, fewer than what
 /// clients cut a result at.
@@ -91,9 +91,15 @@ fn search(given: &Search) -> Result<String, String> with ArXiv {
     if conditions.is_empty() {
         return Result::Err("give at least one of `query`, `title`, `authors`, `categories`, `since` and `until`");
     }
+    let start = given.start.value();
+    if start + given.limit.value() > MAX_FOUND {
+        return Result::Err(
+            `arXiv shows only the first ${MAX_FOUND} papers of a search, and \`start\` and \`limit\` go past them. Narrow the search, by \`since\` and \`until\` for example`,
+        );
+    }
     let feed = read_feed(ArXiv::query([
         ["search_query", conditions.join(" AND ")],
-        ["start", `${given.start.value()}`],
+        ["start", `${start}`],
         ["max_results", `${given.limit.value()}`],
         [
             "sortBy", match given.sort {
@@ -105,11 +111,28 @@ fn search(given: &Search) -> Result<String, String> with ArXiv {
         ["sortOrder", "descending"],
     ])?)?;
     let papers: List<Value> = feed.papers.iter_value().map(|p| value_of(&p, given.abstracts, false)).collect();
-    let found: HashMap<String, Value> = {
+    let count = fitting(&papers);
+    let mut found: HashMap<String, Value> = {
         total: Value::Int(feed.total as i64),
-        papers: Value::List(papers),
+        papers: Value::List(papers.slice(0, count).to_list()),
     };
+    if count < papers.len() {
+        found["next"] = Value::Int((start + count) as i64);
+    }
     return Result::Ok(to_string(&found).unwrap());
+}
+
+/// How many of `papers`, from the first, go into one call: as many as `MAX_TEXT`
+/// holds, and at least one.
+fn fitting(papers: &List<Value>) -> i32 {
+    let mut length = 0;
+    for let i of 0..<papers.len() {
+        length += to_string(&papers[i]).unwrap().len();
+        if i > 0 && length > MAX_TEXT {
+            return i;
+        }
+    }
+    return papers.len();
 }
 
 /// Each condition of a search as the API writes it.
@@ -127,7 +150,7 @@ fn conditions_of(given: &Search) -> List<String> {
     }
     if let Some(names) = given.authors {
         for let name of names.items() {
-            conditions.push(`au:"${name.value().replace("\"", "")}"`);
+            conditions.push(`au:"${name.value()}"`);
         }
     }
     if let Some(categories) = given.categories {
@@ -171,7 +194,13 @@ fn describe(ids: List<String>) -> Result<String, String> with ArXiv {
         }
     }
     let papers: List<Value> = feed.papers.iter_value().map(|p| value_of(&p, true, true)).collect();
-    let mut found: HashMap<String, Value> = { papers: Value::List(papers) };
+    let count = fitting(&papers);
+    let mut found: HashMap<String, Value> = { papers: Value::List(papers.slice(0, count).to_list()) };
+    if count < papers.len() {
+        found["omitted"] = Value::List(
+            feed.papers.slice(count, papers.len()).iter_value().map(|p| Value::String(p.id)).collect(),
+        );
+    }
     if !unknown.is_empty() {
         found["unknown"] = Value::List(unknown);
     }

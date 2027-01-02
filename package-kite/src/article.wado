@@ -6,6 +6,10 @@ use { Section, Writer } from "./markdown.wado";
 /// The id of what comes before the first section, which has none in the page.
 global FRONT: String = "front";
 
+/// A page without sections and shorter than this is no paper. TeX that only wraps
+/// a PDF makes one, which says "See pages 1-last of main.pdf".
+global MIN_PAPER: i32 = 1_000;
+
 /// A paper read whole.
 pub struct Article {
     pub title: String,
@@ -28,8 +32,18 @@ impl Article {
         writer.write(&root);
         let mut sections = writer.sections;
         let text = writer.finish();
-        let end = if sections.is_empty() { text.len() } else { sections[0].start };
-        sections.insert(0, Section { id: FRONT, title: "Title and abstract", depth: 0, start: 0, end });
+        if sections.is_empty() && text.len() < MIN_PAPER {
+            return null;
+        }
+        sections.insert(0, Section { id: FRONT, title: "Title and abstract", depth: 0, start: 0, end: 0 });
+        // What stands between two sections belongs to the one before.
+        let mut end = text.len();
+        for let mut i = sections.len() - 1; i >= 0; i -= 1 {
+            if sections[i].depth == 0 {
+                sections[i].end = end;
+                end = sections[i].start;
+            }
+        }
         let title = root.descendants().find(&|e| e.has_class("ltx_title_document"));
         return Some(Article {
             title: if let Some(heading) = title {

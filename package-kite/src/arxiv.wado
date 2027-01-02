@@ -1,8 +1,9 @@
 //! arXiv's sites, as an effect a test can answer in the network's place.
 
 use { HttpClient } from "core:http_client";
-use { Mark, MonotonicClock } from "wasi:clocks";
+use { Duration, MonotonicClock } from "wasi:clocks";
 use { Client } from "wasi:http";
+use { Pace } from "./pace.wado";
 
 pub interface ArXiv {
     /// Ask the API, and answer its Atom feed, or say why there is none.
@@ -12,8 +13,9 @@ pub interface ArXiv {
     fn page(id: String) -> Result<Option<String>, String>;
 }
 
-/// "make no more than one request every three seconds", say the API's terms of
-/// use: https://info.arxiv.org/help/api/tou.html
+/// "make no more than one request every three seconds, and limit requests to a
+/// single connection at a time", say the API's terms of use:
+/// https://info.arxiv.org/help/api/tou.html
 global QUERY_GAP: u64 = 3_000_000_000;
 
 /// The `Crawl-delay` of https://arxiv.org/robots.txt
@@ -22,19 +24,21 @@ global PAGE_GAP: u64 = 15_000_000_000;
 /// A long paper of many formulas runs to a few megabytes.
 global MAX_RESPONSE_BYTES: i32 = 20_000_000;
 
+/// Why a request did not go, where too many others wait.
+global BUSY: String = "other requests to arXiv are waiting, and it takes one every few seconds. Try again in a minute";
+
 /// The sites themselves, over HTTP. Copies of one keep one pace.
 pub struct Sites {
-    queries: Shared<Pace> = Shared::new(Pace { gap: QUERY_GAP }),
-    pages: Shared<Pace> = Shared::new(Pace { gap: PAGE_GAP }),
+    queries: Shared<Pace> = Shared::new(Pace::new(QUERY_GAP)),
+    pages: Shared<Pace> = Shared::new(Pace::new(PAGE_GAP)),
 }
 
 impl ArXiv for Sites {
     fn query(&self, params: List<[String, String]>) -> Result<String, String> with (Client, MonotonicClock) {
-        wait_turn(self.queries);
-        resume match fetch("https://export.arxiv.org", "/api/query", params) {
+        resume match fetch(self.queries, "https://export.arxiv.org", "/api/query", params) {
             // The reason for a refusal is a feed as well.
             Ok([200, body]) | Ok([400, body]) => Result::Ok(body),
-            Ok([500, _]) => Result::Err(
+            Ok([500, _]) && params.iter_value().any(&|p| p.0 == "id_list") => Result::Err(
                 "arXiv answered 500, as it does for an early version of some old papers. If an id has a version, leave it out",
             ),
             Ok([status, _]) => Result::Err(unexpected(status)),
@@ -43,8 +47,7 @@ impl ArXiv for Sites {
     }
 
     fn page(&self, id: String) -> Result<Option<String>, String> with (Client, MonotonicClock) {
-        wait_turn(self.pages);
-        resume match fetch("https://arxiv.org", `/html/${id}`, []) {
+        resume match fetch(self.pages, "https://arxiv.org", `/html/${id}`, []) {
             Ok([200, body]) => Result::Ok(Some(body)),
             Ok([404, _]) => Result::Ok(null),
             Ok([status, _]) => Result::Err(unexpected(status)),
@@ -60,12 +63,37 @@ fn unexpected(status: u16) -> String {
     };
 }
 
-fn fetch(origin: String, path: String, query: List<[String, String]>) -> Result<[u16, String], String> with Client {
+/// The status and the body of an answer, once `pace` lets the request go.
+fn fetch(
+    pace: Shared<Pace>,
+    origin: String,
+    path: String,
+    query: List<[String, String]>,
+) -> Result<[u16, String], String> with (Client, MonotonicClock) {
+    let wanted = MonotonicClock::now() as u64;
+    let mut now = wanted;
+    while !pace.value.start(now) {
+        let Some(wait) = pace.value.wait(wanted, now) else {
+            return Result::Err(BUSY);
+        };
+        MonotonicClock::wait_for(wait as Duration).wait();
+        now = MonotonicClock::now() as u64;
+    }
+    let answer = send(origin, path, query);
+    pace.value.end(now, MonotonicClock::now() as u64);
+    return answer;
+}
+
+fn send(origin: String, path: String, query: List<[String, String]>) -> Result<[u16, String], String> with Client {
     let client = HttpClient::new(origin, {
         headers: { "user-agent": "kite" },
     }).unwrap();
     let mut response = match client.request(path, { query }) {
         Ok(response) => move response,
+        // What a host that keeps the pace itself answers.
+        Err(Transport([_, _::ConnectionLimitReached])) => {
+            return Result::Err(BUSY);
+        },
         Err(e) => {
             return Result::Err(`arXiv could not be reached: ${e}`);
         },
@@ -75,32 +103,4 @@ fn fetch(origin: String, path: String, query: List<[String, String]>) -> Result<
         Ok(body) => Result::Ok([status, body]),
         Err(e) => Result::Err(`arXiv's answer could not be read: ${e}`),
     };
-}
-
-/// When the next request to a site may go.
-pub struct Pace {
-    gap: u64,
-    next: u64 = 0,
-}
-
-impl Pace {
-    pub fn new(gap: u64) -> Pace {
-        return Pace { gap };
-    }
-
-    /// When a request wanted at `now` may go. The one after it may go no sooner
-    /// than a gap later, even if it is wanted before this one has gone.
-    pub fn take(&mut self, now: u64) -> u64 {
-        let turn = u64::max(now, self.next);
-        self.next = turn + self.gap;
-        return turn;
-    }
-}
-
-fn wait_turn(pace: Shared<Pace>) with MonotonicClock {
-    let now = MonotonicClock::now();
-    let turn = pace.value.take(now as u64) as Mark;
-    if turn > now {
-        MonotonicClock::wait_until(turn).wait();
-    }
 }

@@ -2,8 +2,9 @@
 
 use { from_string } from "core:json";
 use { answer, Form } from "wado-lang:mcp";
-use { Category, Date, PaperId, Words } from "../src/arguments.wado";
-use { ArXiv, Pace } from "../src/arxiv.wado";
+use { Category, Date, Name, PaperId, Words } from "../src/arguments.wado";
+use { ArXiv } from "../src/arxiv.wado";
+use { Pace } from "../src/pace.wado";
 use { Kite } from "../src/kite.wado";
 
 /// Answers every query with one feed and every page with one page, and keeps what
@@ -220,7 +221,7 @@ test "a paper without an HTML version is pointed to as a PDF" {
 }
 
 test "ids are read as people write them" {
-    for let id of ["1706.03762", "1706.03762v7", "0704.0001", "hep-th/9901001", "math.GT/0309136v1", "solv-int/9901001"] as List<String> {
+    for let id of ["1706.03762", "1706.03762v7", "0704.0001", "hep-th/9901001", "math/0309136v1", "solv-int/9901001"] as List<String> {
         assert PaperId::read(&id) == Some(id);
         assert PaperId::read(&`https://arxiv.org/pdf/${id}.pdf`) == Some(id);
         assert PaperId::read(&`http://www.arxiv.org/abs/${id}?x=1#S2`) == Some(id);
@@ -242,10 +243,74 @@ test "what the API would misread is refused" {
     assert Date::read(&"20260728") matches { null };
 }
 
-test "requests are spaced, those wanted at once too" {
-    let mut pace = Pace::new(3);
-    assert pace.take(100) == 100;
-    assert pace.take(100) == 103;
-    assert pace.take(101) == 106;
-    assert pace.take(200) == 200;
+test "an old id loses its subject class, which the API does not know" {
+    assert PaperId::read(&"math.GT/0309136v1") == Some("math/0309136v1");
+    assert PaperId::read(&"https://arxiv.org/abs/math.GT/0309136") == Some("math/0309136");
+}
+
+test "a name without a letter is none" {
+    assert Name::read(&"\"Yoshua Bengio\"") == Some("Yoshua Bengio");
+    assert Name::read(&"\"\"") matches { null };
+}
+
+test "one request goes at a time, and a gap after the last" {
+    let second: u64 = 1_000_000_000;
+    let mut pace = Pace::new(3 * second);
+    assert pace.start(100 * second);
+    assert !pace.start(104 * second);
+    assert pace.wait(104 * second, 104 * second) == Some(second / 4);
+    pace.end(100 * second, 101 * second);
+    assert pace.wait(101 * second, 101 * second) == Some(2 * second);
+    assert pace.start(103 * second);
+    // One that took longer than the gap is followed at once.
+    pace.end(103 * second, 110 * second);
+    assert pace.start(110 * second);
+}
+
+test "a request that never ends, or a long queue, does not hold the others forever" {
+    let second: u64 = 1_000_000_000;
+    let mut pace = Pace::new(15 * second);
+    assert pace.start(100 * second);
+    assert pace.wait(100 * second, 120 * second) matches { null };
+    assert pace.start(130 * second);
+    // The first one's end is not the second's.
+    pace.end(100 * second, 131 * second);
+    assert !pace.start(146 * second);
+    pace.end(130 * second, 146 * second);
+    assert pace.start(146 * second);
+}
+
+test "a page that only wraps a PDF holds no paper" {
+    let mut sites = Canned { page: Some("<article><p>See pages 1-last of main.pdf</p></article>") };
+    let mut kite = Kite {};
+    let [failed, text] = called(&mut kite, &mut sites, "read", `{"id":"1412.6980"}`);
+    assert failed && text.contains("https://arxiv.org/pdf/1412.6980");
+}
+
+test "what stands after a section can be read" {
+    let mut sites = Canned { page: Some(PAGE.replace(
+        "<section id=\"bib\"",
+        "<div class='ltx_acknowledgements'>Thanks.</div><section id=\"bib\"",
+    )) };
+    let mut kite = Kite {};
+    let [_, text] = called(&mut kite, &mut sites, "read", `{"id":"1706.03762","sections":["S1"]}`);
+    assert text.ends_with("é!\n\nThanks.");
+}
+
+test "a search that arXiv would refuse for its length is refused with the reason" {
+    let mut sites = Canned { feed: feed_of(ENTRY) };
+    let mut kite = Kite {};
+    let [failed, text] = called(&mut kite, &mut sites, "search", `{"query":"cat","start":9995,"limit":10}`);
+    assert failed && text.contains("first 10000");
+    assert sites.asked.is_empty();
+}
+
+test "papers past the most text of a call are left for the next one" {
+    let long = ENTRY.replace("get along.", "word ".repeat(2_000));
+    let mut sites = Canned { feed: feed_of(long.repeat(10)) };
+    let mut kite = Kite {};
+    let [_, text] = called(&mut kite, &mut sites, "search", `{"query":"cat","abstracts":true,"start":5}`);
+    assert text.len() < 41_000 && text.ends_with(`"next":8}`);
+    let [_, described] = called(&mut kite, &mut sites, "get", `{"ids":["hep-th/9901001"]}`);
+    assert described.len() < 41_000 && described.contains(`"omitted":["hep-th/9901001v3",`);
 }

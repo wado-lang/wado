@@ -3,7 +3,9 @@
 use { Article } from "../src/article.wado";
 
 fn markdown(body: String) -> String {
-    let article = Article::read("hep-th/9901001", `<article>${body}</article>`).unwrap();
+    // Without a section, a page this short is taken for no paper.
+    let page = `<article>${body}<section id="end"><h2>End</h2></section></article>`;
+    let article = Article::read("hep-th/9901001", page).unwrap();
     return article.section("front").unwrap().to_string();
 }
 
@@ -76,6 +78,28 @@ test "code keeps its indentation, and not the page's" {
 test "a page nested without end is read" {
     let depth = 5_000;
     for let tag of ["div", "span class='ltx_font_bold'", "section id='S1'", "ul><li", "table><tr><td", "blockquote"] as List<String> {
-        assert markdown(`${`<${tag}>`.repeat(depth)}x`).contains("x");
+        let page = `<article>${`<${tag}>`.repeat(depth)}${"word ".repeat(300)}</article>`;
+        assert Article::read("1706.03762", page) matches { Some(_) };
     }
+}
+
+test "a table in a cell stays in its cell" {
+    let inner = "<table class='ltx_tabular'><tr><td>1</td><td>2</td></tr><tr><td>3</td></tr></table>";
+    assert markdown(
+        `<table class="ltx_tabular"><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>${inner}</td></tr></table>`,
+    ) == "| a | b |\n| --- | --- |\n| c | 1 2 / 3 |";
+    // This one only places the other.
+    assert markdown(`<table class="ltx_tabular"><tr><td></td><td>${inner}</td></tr></table>`) == "| 1 | 2 |\n| --- | --- |\n| 3 |  |";
+}
+
+test "the text in a drawing is kept" {
+    let framed = |text: String| `<svg><g><foreignObject><span>${text}</span></foreignObject></g></svg>`;
+    assert markdown(`<p>${framed("x")}</p>`) == "[drawing: x]";
+    assert markdown("<svg><path d='M0'/></svg>") == "[drawing]";
+    let prompt = "word ".repeat(50).trim_ascii().to_string();
+    assert markdown(framed(prompt)) == prompt;
+}
+
+test "a picture may be an object" {
+    assert markdown("<figure><object type='image/svg+xml' data='9901001v3/x.svg'></object></figure>") == "![picture](https://arxiv.org/html/hep-th/9901001v3/x.svg)";
 }

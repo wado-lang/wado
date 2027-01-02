@@ -36,9 +36,9 @@ the TeX. `read` then answers with the address of the PDF.
 ## The Wait
 
 arXiv asks a program for one request every 3 seconds to its API and every 15
-seconds to its pages, and Kite keeps to both. A call may wait for its turn. The
-last 8 papers read are kept, so reading another section of one asks arXiv for
-nothing.
+seconds to its pages, and Kite keeps to both. A call waits for its turn, up to 20
+seconds, and past that it says to try again. The last 8 papers read are kept, so
+reading another section of one asks arXiv for nothing.
 
 ## Run
 
@@ -51,11 +51,12 @@ claude mcp add kite -- wado run "$PWD/src/stdio.wado"
 Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
 needs.
 
-Over HTTP, the server runs on its own, at `/mcp`. One worker keeps one pace and
-one set of papers:
+Over HTTP, the server runs on its own, at `/mcp`. One worker that is never
+replaced keeps one pace and one set of papers, and a call may take longer than the
+30 seconds `wado serve` gives it:
 
 ```sh
-wado serve --addr 127.0.0.1:8080 --workers 1
+wado serve --addr 127.0.0.1:8080 --workers 1 --recycle-requests 0 --timeout 60
 claude mcp add --transport http kite http://127.0.0.1:8080/mcp
 ```
 

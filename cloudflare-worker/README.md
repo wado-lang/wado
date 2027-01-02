@@ -38,7 +38,8 @@ location counts its own.
 
 `REQUEST_GAPS_MS` names the hosts that ask for a pace, and how far apart the
 requests to each must be. Kite's are arXiv's. The instances of one isolate keep
-that pace together, and another isolate keeps its own.
+that pace together, and another isolate keeps its own. A request that would wait
+longer than 20 seconds fails with `connection-limit-reached`.
 
 ## What the platform requires
 
