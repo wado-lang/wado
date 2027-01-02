@@ -466,9 +466,9 @@ enum Openness {
 }
 
 /// Select the structs in `module` that need a synthesized `ReflectStruct` impl:
-/// every held struct, generic or not, and every anonymous shape. Monomorphized instances inherit the
-/// generic impl through substitution. A tagged template literal's type is a
-/// struct of the template kind, not this one.
+/// every held struct, generic or not, and every anonymous shape. Monomorphized
+/// instances inherit the generic impl through substitution. A tagged template
+/// literal's type is a struct of the template kind, not this one.
 fn collect_reflect_targets(module: &TirModule, held_types: &IndexSet<Head>) -> Vec<ReflectTarget> {
     let tt = module.type_table.borrow();
     module
