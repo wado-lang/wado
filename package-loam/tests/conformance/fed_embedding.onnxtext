@@ -1,0 +1,8 @@
+# The table `decoder.onnxtext` embeds its tokens by, as a graph of its own, which
+# `fed_decoder.onnxtext` takes the rows of.
+<ir_version: 8, opset_import: [ "" : 17, "com.microsoft" : 1 ]>
+embedding (int64[B, S] input_ids) => (float[B, S, 8] embedded)
+<float[8, 8] Table = {0.9, -0.2, 0.4, 0.1, -0.7, 0.3, 0.6, -0.5, -0.3, 0.8, -0.6, 0.2, 0.5, -0.1, 0.7, 0.4, 0.2, 0.5, 0.9, -0.4, 0.1, -0.8, -0.3, 0.6, -0.6, 0.1, -0.2, 0.7, 0.3, 0.9, -0.4, -0.1, 0.4, -0.9, 0.3, 0.5, -0.2, 0.6, 0.1, 0.8, 0.7, 0.2, -0.5, -0.8, 0.6, 0.4, 0.3, -0.2, -0.1, 0.6, 0.8, 0.3, -0.9, -0.5, 0.2, 0.1, 0.5, -0.4, -0.1, 0.9, 0.7, -0.3, -0.8, 0.2}>
+{
+    embedded = Gather(Table, input_ids)
+}

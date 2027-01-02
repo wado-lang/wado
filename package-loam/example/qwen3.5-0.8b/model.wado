@@ -1,38 +1,37 @@
 //! Qwen 3.5 0.8B as onnx-community exports its text model in q4. Most of its
-//! layers keep a recurrent state and the rest attend to the whole text. One
-//! graph embeds the tokens, and the decoder reads what it gives. `checked`
+//! layers keep a recurrent state and the rest attend to the whole text. The
+//! build joins the graph that embeds the tokens to the decoder. `checked`
 //! continues each prompt `generate.json` records on a device, and says whether
 //! it picks the tokens onnxruntime picks. `README.md` says how to run it.
 
 use { eprintln, println, Stderr, Stdout } from "core:cli";
 use { Preopens } from "core:fs";
 use { MonotonicClock } from "wasi:clocks";
-use { Backend, CpuBackend, FileSource, LoadError, Tensor } from "wado-lang:loam";
+use { Backend, FileSource, LoadError, Sampling, Tensor } from "wado-lang:loam";
 use { picked, prompts } from "../checks.wado";
-use embedding from "https://huggingface.co/onnx-community/Qwen3.5-0.8B-ONNX/resolve/8fe9dbe3fb39fe902e18df9be84b6a0ac77ae0f6/onnx/embed_tokens_q4.onnx"
-    with {
-        type: "onnx",
-        integrity: "sha256:8773dcf4858f855bfce13def4356ca17e0bc516a477154496b6ffb6dd6d084dc",
-        generator: {
-            module: "wado-lang:loam",
-            options: {
-                dims: { batch_size: 1 },
-            },
-        },
-    };
 use qwen from "https://huggingface.co/onnx-community/Qwen3.5-0.8B-ONNX/resolve/8fe9dbe3fb39fe902e18df9be84b6a0ac77ae0f6/onnx/decoder_model_merged_q4.onnx"
     with {
         type: "onnx",
         integrity: "sha256:cfb338c5112e11e2a123d6d03d8870cd800883ee333ec0a25289482b609a16f8",
         generator: {
             module: "wado-lang:loam",
+            inputs: [
+                {
+                    path: "https://huggingface.co/onnx-community/Qwen3.5-0.8B-ONNX/resolve/8fe9dbe3fb39fe902e18df9be84b6a0ac77ae0f6/onnx/embed_tokens_q4.onnx",
+                    type: "onnx",
+                    integrity: "sha256:8773dcf4858f855bfce13def4356ca17e0bc516a477154496b6ffb6dd6d084dc",
+                },
+            ],
             options: {
                 dims: { batch_size: 1 },
                 // Only the last position ranks the next token.
                 last: ["logits"],
-                // Each pass picks its token on the device, which reads back
-                // that token alone.
-                arg_max: { logits: 2 },
+                decode: {
+                    ids: "input_ids",
+                    mask: "attention_mask",
+                    logits: "logits",
+                    positions: "position_ids",
+                },
             },
         },
     };
@@ -56,82 +55,91 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
     }
 }
 
-/// The export's weights, loaded from `build/`: the decoder's onto a backend, and
-/// the embedding's into the host, which gathers a row of its table a token.
-pub affine struct Model<affine Bk: Backend> {
+/// The export's weights, loaded from `build/` onto a backend.
+pub struct Model<affine Bk: Backend> {
     on: Bk,
-    host: CpuBackend,
-    embedding: embedding::Model<CpuBackend>,
-    decoder: qwen::Model<Bk>,
+    model: qwen::Model<Bk>,
 }
 
 impl<affine Bk: Backend> Model<Bk> {
     pub fn load(backend: Bk) -> Result<Model<Bk>, LoadError> with (_, Preopens) {
         let mut on = move backend;
         let source = FileSource { dir: "build" };
-        let decoder = qwen::Model::new(qwen::Params::load(&mut on, &source)?);
-        let mut host = CpuBackend {};
-        let embedding = embedding::Model::new(embedding::Params::load(&mut host, &source)?);
-        return Ok(Model { on: move on, host: move host, embedding, decoder });
+        let model = qwen::Model::new(qwen::Params::load(&mut on, &source)?);
+        return Ok(Model { on: move on, model });
     }
 
-    /// The backend the decoder runs on.
+    /// The backend the model runs on.
     pub fn backend_mut(&mut self) -> &mut Bk {
         yield &mut self.on;
     }
 
     /// The `steps` tokens greedy decoding picks after `ids` from an empty cache,
-    /// and the milliseconds each token after the first took.
-    pub fn continued(&mut self, ids: &List<i32>, steps: i32) -> [List<i32>, f64] with (_, MonotonicClock) {
-        let mut fresh: List<i64> = ids.into_iter().map(|id| id as i64).collect();
-        let mut cache = qwen::Cache::empty(&mut self.on);
-        let mut seen = 0;
-        let mut generated: List<i32> = [];
-        let mut started = MonotonicClock::now();
-        while generated.len() < steps {
-            let passed = self.passed(fresh, seen, &cache);
-            seen += fresh.len();
-            cache = passed.cache;
-            let next = passed.logits.data[0];
-            if generated.is_empty() {
-                started = MonotonicClock::now();
-            }
-            generated.push(next as i32);
-            fresh = [next];
-        }
-        let after_first = (MonotonicClock::now() - started) as u64 as f64 / 1_000_000.0;
-        return [generated, after_first / i32::max(steps - 1, 1) as f64];
-    }
-
-    /// The pass over `fresh`, the tokens after the `seen` ones `cache` holds.
-    fn passed(&mut self, fresh: List<i64>, seen: i32, cache: &qwen::Cache<Bk>) -> qwen::Outputs<Bk> with _ {
-        let count = fresh.len();
-        let embedded = embedding::compute(
-            &mut self.host,
-            &Tensor {
-                data: fresh,
-                extents: [1, count],
-            },
-            &mut self.embedding,
-        ).unwrap();
-        // A token's time, height and width, which text counts alike.
-        let mut positions: List<i64> = [];
-        for let _axis of 0..<3 {
-            positions.extend(&((seen as i64..<(seen + count) as i64).into_iter().collect() as List<i64>));
-        }
-        return qwen::compute(
+    /// and the milliseconds each token after the first took. The prompt's pass
+    /// reads its logits back for the first token, and the device picks the rest
+    /// in one call.
+    pub fn continued(&mut self, ids: &List<i32>, steps: i32) -> [List<i32>, f64] with (_, MonotonicClock)
+        contract steps >= 1
+    {
+        let sampling = Sampling {};
+        let prompt: List<i64> = ids.into_iter().map(|id| id as i64).collect();
+        let length = prompt.len();
+        let passed = qwen::compute(
             &mut self.on,
-            &Tensor { data: embedded.data, extents: embedded.extents },
-            &Tensor {
-                data: List::<i64>::filled(seen + count, 1),
-                extents: [1, seen + count],
-            },
-            &Tensor {
-                data: positions,
-                extents: [3, 1, count],
-            },
-            &cache,
-            &mut self.decoder,
+            &token_ids(prompt),
+            &mask_of(length),
+            &positions(0, length),
+            &qwen::Cache::empty(&mut self.on),
+            steps - 1,
+            &mut self.model,
         ).unwrap();
+        let first = sampling.first_tokens(&passed.logits, length as i64)[0];
+        let mut generated: List<i32> = [first as i32];
+        if steps == 1 {
+            return [generated, 0.0];
+        }
+        let started = MonotonicClock::now();
+        let decoded = qwen::decode(
+            &mut self.on,
+            &token_ids([first]),
+            &mask_of(length + 1),
+            &positions(length, 1),
+            &passed.cache,
+            steps - 1,
+            &sampling,
+            &mut self.model,
+        ).unwrap();
+        let after_first = (MonotonicClock::now() - started) as u64 as f64 / 1_000_000.0;
+        for let id of decoded.tokens.data {
+            generated.push(id as i32);
+        }
+        return [generated, after_first / (steps - 1) as f64];
     }
+}
+
+fn token_ids(data: List<i64>) -> Tensor<i64, [qwen::BatchSize, qwen::SequenceLength]> {
+    return Tensor {
+        data,
+        extents: [1, data.len()],
+    };
+}
+
+/// A mask of `length` positions, all of them read.
+fn mask_of(length: i32) -> Tensor<i64, [qwen::BatchSize, qwen::TotalSequenceLength]> {
+    return Tensor {
+        data: List::<i64>::filled(length, 1),
+        extents: [1, length],
+    };
+}
+
+/// The positions of `count` tokens after `seen` others: each one's time, height
+/// and width, which text counts alike.
+fn positions(seen: i32, count: i32) -> Tensor<i64, [qwen::PositionIds0, qwen::BatchSize, qwen::SequenceLength]> {
+    let mut data: List<i64> = [];
+    for let _axis of 0..<3 {
+        for let at of 0..<count {
+            data.push((seen + at) as i64);
+        }
+    }
+    return Tensor { data, extents: [3, 1, count] };
 }

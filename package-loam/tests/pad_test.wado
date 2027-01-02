@@ -272,6 +272,15 @@ test "a slice of a table nothing owes the lengths to stay within refuses them" {
     assert judged(source) == ["S: padded", "P: refused at Y = Slice: an extent may fall as it rises"] as List<String>;
 }
 
+test "a past keeps its capacity beside a refused length, as what the present's leaves" {
+    let source = `g (float[N, 2] X, float[P, 2] past_key, float[K, 2] Z) => (float[?, 2] present_key, float[K, 2] Y, float[?, 2] H) {
+        present_key = Concat<axis = 0>(past_key, X)
+        Y = Add(present_key, Z)
+        H, R = Split<axis = 0, num_outputs = 2>(X)
+    }`;
+    assert judged(source) == ["N: refused at H = Split: it splits along it", "P: padded", "K: padded"] as List<String>;
+}
+
 test "a length owed equal to a sum with a refused one is refused with it" {
     let source = `g (float[N, 2] X, float[M, 2] P, float[K, 2] Z) => (float[K, 2] Y, float[?, 2] H) {
         J = Concat<axis = 0>(P, X)

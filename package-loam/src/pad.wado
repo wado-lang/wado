@@ -83,8 +83,9 @@ impl Display for Judged {
     }
 }
 
-/// Each symbol an input's axes read, in the order they first read it.
-pub fn padding(graph: &Graph<CoreNode>, checked: &Checked) -> List<Judged> {
+/// Each symbol an input's axes read, in the order they first read it. `grown`
+/// holds the lengths of the cache's pasts that a pass grows.
+pub fn padding(graph: &Graph<CoreNode>, checked: &Checked, grown: &List<String>) -> List<Judged> {
     let mut refusals = HashMap::<String, PadRefusal>::new();
     let mut ties: List<Poly> = [];
     judge_scope(&graph, &checked, &mut refusals, &mut ties, &mut HashMap::<String, Merged>::new());
@@ -98,6 +99,11 @@ pub fn padding(graph: &Graph<CoreNode>, checked: &Checked) -> List<Judged> {
             let Some(first) = read.into_iter().find(&|s| refusals.contains_key(s)) else {
                 continue;
             };
+            // A past's capacity is what the present's leaves of it, so it makes
+            // up for a length held exact beside it.
+            if read.into_iter().any(&|s| grown.contains(&s) && !refusals.contains_key(s)) {
+                continue;
+            }
             let at = refusals[first];
             for let symbol of read {
                 if !refusals.contains_key(symbol) {

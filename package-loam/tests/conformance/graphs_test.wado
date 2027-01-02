@@ -6,6 +6,7 @@ use { HashMap } from "core:collections";
 use { CpuBackend, Each, Holds, RunError, Sampling, Tensor, element_count } from "wado-lang:loam";
 use { assert_close } from "./oracle.wado";
 use { decoded_tokens, requested_tokens, requests_apart, samplers, stepped_tokens, steps_taken } from "./decoded.wado";
+use { fed_tokens } from "./fed.wado";
 use folded from "./folded.onnxtext"
     with {
         type: "onnxtext",
@@ -817,6 +818,13 @@ test "decode picks each token a pass at a time would" {
         let want = stepped_tokens(&mut cpu, [2, 6, 1], 8, &sampling);
         assert decoded_tokens(&mut cpu, [2, 6, 1], [7], &sampling) == want;
     }
+}
+
+test "decode numbers each token's position for a decoder another graph feeds" {
+    let mut cpu = CpuBackend {};
+    let want = fed_tokens(&mut cpu, [2, 6, 1], [0, 0, 0, 0, 0, 0, 0, 0]);
+    assert fed_tokens(&mut cpu, [2, 6, 1], [0, 7]) == want;
+    assert fed_tokens(&mut cpu, [2, 6, 1], [0, 3, 4]) == want;
 }
 
 test "decode picks the same tokens however its steps are split" {

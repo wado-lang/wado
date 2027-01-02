@@ -1,0 +1,86 @@
+//! A model an exporter split into graphs, read as one: the graph that embeds the
+//! tokens, and the decoder that takes what it gives.
+
+use { HashSet } from "core:collections";
+use { Graph, Node, ValueInfo } from "./graph.wado";
+
+/// `graph` with `feeding` ahead of it: each output of `feeding` under the name of
+/// an input of `graph` is what that input takes, and the others are outputs of
+/// the whole. An input both declare is one input. `Err` says why the two do not
+/// make one graph.
+pub fn fed(graph: Graph<Node>, feeding: &Graph<Node>) -> Result<Graph<Node>, String> {
+    let mut joined: List<String> = [];
+    let mut outputs = graph.outputs;
+    for let given of &feeding.outputs {
+        if let Some(taken) = named(&graph.inputs, &given.name) {
+            declared_alike(&given, &taken)?;
+            joined.push(given.name);
+        } else {
+            outputs.push(given);
+        }
+    }
+    if joined.is_empty() {
+        let given: List<String> = feeding.outputs.into_iter().map(|vi| vi.name).collect();
+        return Result::Err(`it gives ${given.join(", ")}, and the model takes no input of such a name`);
+    }
+    let mut inputs = feeding.inputs;
+    let mut both: List<String> = [];
+    for let vi of graph.inputs {
+        if joined.contains(&vi.name) {
+            continue;
+        }
+        if let Some(own) = named(&feeding.inputs, &vi.name) {
+            declared_alike(&own, &vi)?;
+            both.push(vi.name);
+        } else {
+            inputs.push(vi);
+        }
+    }
+    let mut defined: HashSet<String> = HashSet::new();
+    for let name of graph.names_defined() {
+        defined.insert(name);
+    }
+    for let name of feeding.names_defined() {
+        if name != "" && defined.contains(name) && !joined.contains(&name) && !both.contains(&name) {
+            return Result::Err(`it and the model both define ${name}`);
+        }
+    }
+    let mut initializers = feeding.initializers;
+    initializers.extend(&graph.initializers);
+    let mut constants = feeding.constants;
+    for let [name, known] of graph.constants.entries() {
+        constants[name] = known;
+    }
+    let mut nodes = feeding.nodes;
+    nodes.extend(&graph.nodes);
+    let in_place = match [feeding.in_place, graph.in_place] {
+        [Some(a), Some(b)] => Option::Some(a.with(&b)),
+        [a, null] => a,
+        [null, b] => b,
+    };
+    return Result::Ok(Graph {
+        name: graph.name,
+        inputs,
+        outputs,
+        initializers,
+        constants,
+        nodes,
+        opsets: graph.opsets.with(&feeding.opsets)?,
+        in_place,
+    });
+}
+
+fn named(declared: &List<ValueInfo>, name: &String) -> Option<ValueInfo> {
+    return declared.into_iter().find(&|vi| vi.name == name);
+}
+
+/// Whether the two graphs declare one tensor of `a` and `b`. A dimension of one
+/// name is one length in both.
+fn declared_alike(a: &ValueInfo, b: &ValueInfo) -> Result<(), String> {
+    if a.form == b.form && a.dtype == b.dtype && a.rank == b.rank {
+        return Result::Ok(());
+    }
+    return Result::Err(
+        `it declares ${a.name} as ${a.dtype} of ${a.rank:?}, and the model as ${b.dtype} of ${b.rank:?}`,
+    );
+}
