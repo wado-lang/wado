@@ -38,7 +38,7 @@ use {
 } from "./entry.wado";
 use { Prepared, reads_seed } from "./prepared.wado";
 use { emit_recorded } from "./recorded.wado";
-use { Carrier, EmitError, Names, Symbols, axis_list, symbol_key } from "./symbols.wado";
+use { Carrier, Decider, EmitError, Names, Symbols, axis_list, symbol_key } from "./symbols.wado";
 use {
     BACKEND_BOUND,
     GRAPH_BOUND,
@@ -83,7 +83,9 @@ internal fn decoding_axes(
     }
     let taken = crossing.taken(&graph);
     for let vi of &taken {
-        if vi.name == decode.ids || vi.name == decode.mask || conditions.contains(&vi.name) {
+        if vi.name == decode.ids
+            || vi.name == decode.mask
+            || conditions.into_iter().any(&|c| c.decider == Decider::Input(vi.name)) {
             continue;
         }
         return refused(`${measures(&vi.name).unwrap_or(vi.name)} is an input no step knows how to advance`);
@@ -119,6 +121,25 @@ internal fn decoding_axes(
     for let { grown: g, .. } of grown {
         if !padded.contains(&g.symbol) {
             return refused(`${g.past} must be a buffer the pass writes in place, as ${g.symbol} grows`);
+        }
+    }
+    // The program holds the branches the first step takes.
+    for let c of &conditions {
+        let Lengths(p) = c.decider else {
+            continue;
+        };
+        // How far a step moves `p`, each length it reads by 1 or not at all.
+        let mut moved: i64 = 0;
+        for let symbol of p.symbols() {
+            if moves_a_step(&symbol, &total, &grown)? {
+                let Some([coefficient, _]) = p.linear_in(&symbol) else {
+                    return refused(`an If branches on ${p}, which each step moves`);
+                };
+                moved += coefficient;
+            }
+        }
+        if moved != 0 {
+            return refused(`an If branches on ${p}, which each step moves`);
         }
     }
     for let [past, present] of crossing.pairs {

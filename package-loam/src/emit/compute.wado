@@ -28,7 +28,7 @@ use {
     prepared_entry,
 } from "./entry.wado";
 use { Prepared } from "./prepared.wado";
-use { emit_least_extents, emit_recorded } from "./recorded.wado";
+use { emit_least_extents, emit_recorded, least_lengths } from "./recorded.wado";
 use { EmitError, Names, Symbols } from "./symbols.wado";
 use { BACKEND_BOUND, HOST_STEP, MODEL_TYPE, PARAMS_TYPE, SOURCE_BOUND, run_result, tensor_type } from "./types.wado";
 use { emit_held } from "./weights.wado";
@@ -55,7 +55,7 @@ internal fn emit_compute(
     decoding: &Option<DecodingAxes>,
 ) -> Result<(), EmitError> {
     let EntryContext { graph, checked, prepared, built, caller } = context;
-    let Prepared { names, carriers, padded, kept, experts, crossing, grown, .. } = prepared;
+    let Prepared { names, carriers, padded, kept, experts, crossing, grown, conditions, .. } = prepared;
     let shapes = checked.shapes;
     let returned = crossing.returned;
     let has_cache = crossing.has_cache();
@@ -69,15 +69,16 @@ internal fn emit_compute(
     if room {
         compute.add_param({ name: "room", type: "i32" });
     }
-    let Entry { lines: mut lines, symbols: mut symbols, arguments, class, chosen, cache_fits } = entry;
+    let Entry { lines: mut lines, symbols: mut symbols, arguments, class, cache_fits, .. } = entry;
     // `recorded` takes the branches where it takes the lengths.
-    let [record, least] = if chosen.is_empty() {
+    let least_lengths = least_lengths(&checked, &carriers, &grown);
+    let [record, least] = if conditions.is_empty() {
         [RECORDED, `${RECORDED}(&mut recorder, &${LEAST_EXTENTS}())`];
     } else {
-        let unchosen: List<String> = chosen.into_iter().map(|c| `${c}: null`).collect();
+        let least_chosen: List<String> = conditions.into_iter().map(|c| `${c.field}: ${c.at(&least_lengths)}`).collect();
         [
             `|recorder, extents| ${RECORDED}(&mut recorder, &extents, &chosen)`,
-            `${RECORDED}(&mut recorder, &${LEAST_EXTENTS}(), &${CHOSEN} { ${unchosen.join(", ")} })`,
+            `${RECORDED}(&mut recorder, &${LEAST_EXTENTS}(), &${CHOSEN} { ${least_chosen.join(", ")} })`,
         ];
     };
     let erased = arguments.erased();
@@ -135,8 +136,8 @@ compiled for the capacities.${room_note}`,
             w.line(line);
         }
     });
-    emit_recorded(&mut w, &names, &arguments, &returned, &crossing, !chosen.is_empty(), false);
-    emit_least_extents(&mut w, &checked, &carriers, &names, &grown, &padded, &arguments, built.per_row)?;
+    emit_recorded(&mut w, &names, &arguments, &returned, &crossing, !conditions.is_empty(), false);
+    emit_least_extents(&mut w, &checked, &carriers, &names, &grown, &padded, &arguments, built.per_row, &least_lengths)?;
     emit_held(&mut w, &graph, &checked, &kept, &experts, arguments.first(Crossed::Weight), least);
     return Result::Ok(());
 }

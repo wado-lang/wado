@@ -9,7 +9,7 @@ use { regions } from "../lowering.wado";
 use { Condition, Poly } from "../poly.wado";
 use { SEED } from "../random.wado";
 use { Shape } from "../shape.wado";
-use { EmitError, Names, Symbols } from "./symbols.wado";
+use { Decider, EmitError, HeldCondition, Names, Symbols } from "./symbols.wado";
 
 /// What calls a pass, and so what a check in it that fails does.
 internal enum Caller {
@@ -96,13 +96,13 @@ internal fn checks_at(
 }
 
 /// What each `If` in `graph` owes in the branch it takes, checked on the host
-/// against its condition, which must be one of `conditions`, the inputs the
-/// host holds. One in a loop owes it before the loop runs.
+/// against its condition, which must be one of `conditions`, those the host
+/// decides. One in a loop owes it before the loop runs.
 internal fn branch_checks(
     graph: &Graph<CoreNode>,
     checked: &Checked,
     names: &Names,
-    conditions: &List<String>,
+    conditions: &List<HeldCondition>,
     symbols: &mut Symbols,
     at_end: &mut Option<Symbols>,
     caller: &Caller,
@@ -132,11 +132,11 @@ internal fn branch_checks(
             lines.extend(&owed[0]);
             continue;
         }
-        let condition = operation.operands[0];
-        if !conditions.contains(&condition) {
+        let decider = Decider::of(&operation);
+        let Some(condition) = conditions.into_iter().find(&|c| c.decider == decider) else {
             return Result::Err(EmitError::HiddenCondition(operation.results[0]));
-        }
-        lines.push(`if ${names.get(&condition)}.data[0] {`);
+        };
+        lines.push(`if ${condition.spelled(&names, &mut symbols)?} {`);
         lines.extend(&indented(owed[0]));
         lines.push("} else {");
         lines.extend(&indented(owed[1]));

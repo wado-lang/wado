@@ -666,6 +666,16 @@ internal variant BodyStep {
     /// A graph of the model's, which the function computes within it.
     Inlined(InlinedGraph),
     Text(TextStep),
+    Moved(MovedAxis),
+}
+
+/// A tensor's first axis moved, where only checking what computes the tensor
+/// tells its rank.
+internal struct MovedAxis {
+    internal operand: String,
+    /// Where the axis goes, a negative place counted from the end.
+    internal to: i64,
+    internal result: String,
 }
 
 /// An operation of the host's on strings.
@@ -695,6 +705,7 @@ impl Applied for BodyStep {
                 read;
             },
             Text(step) => step.operands,
+            Moved({ operand, .. }) => [operand],
         };
     }
 
@@ -704,6 +715,7 @@ impl Applied for BodyStep {
             Held([name, _]) => [name],
             Inlined({ graph, .. }) => graph.outputs.into_iter().map(|vi| vi.name).collect(),
             Text(step) => [step.result],
+            Moved({ result, .. }) => [result],
         };
     }
 }
@@ -1045,6 +1057,14 @@ impl FunctionBody {
         let mut order: List<i64> = (0..<rank as i64).into_iter().filter(|a| a != from as i64).collect();
         order.insert(to, from as i64);
         return self.permuted(&x, order);
+    }
+
+    /// `x`, whose rank the build knows once it checks it, with its first axis
+    /// at `to`.
+    internal fn moved_first(&mut self, x: String, to: i64) -> String {
+        let result = `${self.prefix}/moved_${self.steps.len()}`;
+        self.steps.push(BodyStep::Moved(MovedAxis { operand: x, to, result }));
+        return result;
     }
 
     /// `x` with its axes in `order`.
@@ -1658,7 +1678,7 @@ impl FunctionBody {
             match step {
                 One(node) => nodes.push(node),
                 Held([name, k]) => constants[name] = k,
-                Inlined(_) | Text(_) => unreachable(),
+                Inlined(_) | Text(_) | Moved(_) => unreachable(),
             }
         }
         return Graph::<Node> {

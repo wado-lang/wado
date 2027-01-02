@@ -2,6 +2,7 @@
 //! them.
 
 use { HashMap } from "core:collections";
+use { PlacedExperts } from "./experts.wado";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./symbols.wado";
 use {
     ComputedOp,
@@ -23,7 +24,7 @@ use {
     Reduction,
     RightMatrix,
 } from "../core.wado";
-use { Elements, settled } from "../graph.wado";
+use { Elements, Known, settled } from "../graph.wado";
 use { BACKEND_PARAM } from "../idents.wado";
 use { Checked, range_bounds } from "../infer.wado";
 use { Poly } from "../poly.wado";
@@ -39,39 +40,60 @@ internal struct Lifted {
     internal values: HashMap<String, String> = HashMap::new(),
 }
 
-/// What one operation's call reads of each tensor: its shape and element as
-/// `checked` holds them, and its expression as `exprs` does, save where
-/// `lifted` gives one in their place.
+/// What one operation's call reads of each of its operands and results: its
+/// shape, its element, what the build knows of it, and its expression. It holds
+/// no other tensor's, since each operation copies what it holds.
 internal struct Tensors {
-    internal checked: Checked,
-    internal exprs: Operands,
-    internal lifted: Lifted = Lifted {},
+    shapes: HashMap<String, Shape> = HashMap::new(),
+    elements: HashMap<String, ElementKind> = HashMap::new(),
+    known: HashMap<String, Known> = HashMap::new(),
+    values: HashMap<String, String> = HashMap::new(),
+    /// Where a pooled `QMoE` reads its experts.
+    experts: Option<PlacedExperts>,
 }
 
 impl Tensors {
+    /// The tensors of `operation` as `checked` and `exprs` hold them, save where
+    /// `lifted` gives a shape or an expression in their place.
+    internal fn of(operation: &CoreNode, checked: &Checked, exprs: &Operands, lifted: &Lifted) -> Tensors {
+        let mut tensors = Tensors { experts: exprs.experts.get(operation.results[0]) };
+        for let names of [operation.operands, operation.results] {
+            for let t of names {
+                if let Some(shape) = lifted.shapes.get(t) {
+                    tensors.shapes[t] = shape;
+                } else if let Some(shape) = checked.shapes.get(t) {
+                    tensors.shapes[t] = shape;
+                }
+                if let Some(element) = checked.elements.get(t) {
+                    tensors.elements[t] = element;
+                }
+                if let Some(k) = checked.known.get(t) {
+                    tensors.known[t] = k;
+                }
+                if let Some(value) = lifted.values.get(t) {
+                    tensors.values[t] = value;
+                } else if let Some(value) = exprs.values.get(t) {
+                    tensors.values[t] = value;
+                }
+            }
+        }
+        return tensors;
+    }
+
     fn shape(&self, tensor: &String) -> Shape {
-        return match self.lifted.shapes.get(tensor) {
-            Some(shape) => shape,
-            null => self.checked.shapes[tensor],
-        };
+        return self.shapes[tensor];
     }
 
     fn element(&self, tensor: &String) -> ElementKind {
-        return self.checked.elements[tensor];
+        return self.elements[tensor];
     }
 
     fn reference(&self, tensor: &String) -> String {
-        return match self.lifted.values.get(tensor) {
-            Some(value) => `&${value}`,
-            null => self.exprs.reference(&tensor),
-        };
+        return `&${self.value(&tensor)}`;
     }
 
     fn value(&self, tensor: &String) -> String {
-        return match self.lifted.values.get(tensor) {
-            Some(value) => value,
-            null => self.exprs.value(&tensor),
-        };
+        return self.values[tensor];
     }
 
     /// `tensor` as the `i64` indices a gather takes, converted from an `i32`.
@@ -188,7 +210,7 @@ internal fn typed_call(
         },
         _::Range => {
             let [start, _, delta] = settled(
-                range_bounds(&operation.origin, &operation.operands, &tensors.checked.known),
+                range_bounds(&operation.origin, &operation.operands, &tensors.known),
             );
             let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
             let call = `range_i64::<${BACKEND_PARAM}, ${axes}>(&mut backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
@@ -733,7 +755,7 @@ fn zero_point_blocks(operation: &CoreNode, w: &PackedWeight, tensors: &Tensors) 
 fn built_experts(operation: &CoreNode, m: &ExpertMixture, tensors: &Tensors) -> String {
     let element = tensors.element(&operation.results[0]);
     let [options, q] = [m.options, m.q];
-    let placed = tensors.exprs.experts.get(operation.results[0]);
+    let placed = tensors.experts;
     let shape_of = |at: i32| tensors.shape(&operation.operands[at]);
     let [slots, step] = match &placed {
         Some(p) => [p.slots, `${p.step}`],
