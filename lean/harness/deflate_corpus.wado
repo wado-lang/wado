@@ -185,9 +185,13 @@ fn push_split_answer(out: &mut ByteList, rng: &mut Xoshiro256pp, format: Format,
     push_header(&mut out, &no_header);
 }
 
+/// The case of `Strategy` that `code` counts from 0.
+fn strategy_of(code: i32) -> Strategy {
+    return ([Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy>)[code];
+}
+
 fn random_strategy(rng: &mut Xoshiro256pp) -> Strategy {
-    let strategies: List<Strategy> = [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed];
-    return strategies[rng.random_range(0..<strategies.len())];
+    return strategy_of(rng.random_range(0..<4));
 }
 
 /// What a `DeflateStream` with a window of 2^`window_bits` returns for
@@ -277,7 +281,7 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
         let format = ([Format::Raw, Format::Zlib, Format::Gzip] as List<Format>)[format_code];
         let level = rng.random_range(0..=9);
         let strategy_code = rng.random_range(0..<4);
-        let strategy = ([Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy>)[strategy_code];
+        let strategy = strategy_of(strategy_code);
         let plain = plain_input(&mut rng);
         let header = random_header(&mut rng);
 

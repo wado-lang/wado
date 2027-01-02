@@ -927,14 +927,14 @@ them, and `decode` hands them back to the caller.
 
 ### Speed
 
-`mise run lean-oracle-deflate 2 1000` on 11.5 MB of input:
+`mise run lean-oracle-deflate 2 1000` on 11.0 MB of input:
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
-| `core:deflate` deflate, `-O2` | 27 MB/s  |
-| `core:deflate` inflate, `-O2` | 201 MB/s |
-| Lean decoder (spec) inflate   | 25 MB/s  |
-| Lean Adler-32 and CRC-32      | 117 MB/s |
+| `core:deflate` deflate, `-O2` | 22 MB/s  |
+| `core:deflate` inflate, `-O2` | 177 MB/s |
+| Lean decoder (spec) inflate   | 22 MB/s  |
+| Lean Adler-32 and CRC-32      | 113 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
