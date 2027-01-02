@@ -55,6 +55,20 @@ impl Axis {
         };
     }
 
+    /// The axis where each symbol `lengths` holds is what it holds. A merge
+    /// keeps no part that is then 1, as a regrouping at those lengths does not.
+    pub fn given(&self, lengths: &HashMap<String, i64>) -> Axis {
+        let extent = self.extent.given(&lengths);
+        if self.parts.is_empty() {
+            return Axis { ..self, extent };
+        }
+        let [parts, units] = parts_given(&self.parts, &lengths);
+        if parts.is_empty() {
+            return units[units.len() - 1];
+        }
+        return if parts.len() == 1 { parts[0] } else { Axis::merged(parts, extent) };
+    }
+
     /// The extent of an axis the caller has already shown static.
     pub fn static_extent(&self) -> i32 {
         let Static(e) = self.extent else {
@@ -62,6 +76,25 @@ impl Axis {
         };
         return e;
     }
+}
+
+/// A merge's `parts` where each symbol `lengths` holds is what it holds: those
+/// still longer than 1, each with the ones ahead of it that are not as its
+/// units, and the ones after the last.
+fn parts_given(parts: &List<Axis>, lengths: &HashMap<String, i64>) -> [List<Axis>, List<Axis>] {
+    let mut longer: List<Axis> = [];
+    let mut units: List<Axis> = [];
+    for let part of parts {
+        units.extend(&part.units);
+        let own = Axis { ..part.given(&lengths), units: [] };
+        if own.extent.is_one() {
+            units.push(own);
+            continue;
+        }
+        longer.push(Axis { ..own, units });
+        units = [];
+    }
+    return [longer, units];
 }
 
 /// What the meetings say of one class of axes, kept at its root.
@@ -127,6 +160,44 @@ impl Axes {
             return null;
         };
         return Option::Some(first);
+    }
+
+    /// Read every axis the solver holds where each symbol `lengths` holds is
+    /// what it holds. A class whose merge keeps one part is that part's.
+    pub fn fix(&mut self, lengths: &HashMap<String, i64>) {
+        for let word of self.declared.keys() {
+            self.declared[word] = self.declared[word].given(&lengths);
+        }
+        for let root of self.classes.keys() {
+            // A class joined ahead of this one is gone.
+            let Some(class) = self.classes.get(root) else {
+                continue;
+            };
+            if class.parts.is_empty() {
+                continue;
+            }
+            let merged = self.read(&Axis { name: root, extent: Extent::Static(1) });
+            let [parts, units] = parts_given(&merged.parts, &lengths);
+            if parts.len() > 1 {
+                self.classes[root].parts = parts;
+                continue;
+            }
+            self.classes[root].parts = [];
+            let only = if parts.is_empty() { units[units.len() - 1] } else { parts[0] };
+            self.join(&root, &self.find(&only.name));
+        }
+    }
+
+    /// These with the classes `within` minted since it was a copy of them, and
+    /// none of what its meetings made of the ones already here.
+    pub fn with_classes_of(&self, within: &Axes) -> Axes {
+        let mut all = Axes { ..self, next: within.next, declarations: within.declarations };
+        for let [root, class] of within.classes.entries() {
+            if class.serial >= self.next {
+                all.classes[root] = class;
+            }
+        }
+        return all;
     }
 
     /// The root of `name`'s class.

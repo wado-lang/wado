@@ -1,7 +1,7 @@
 //! Expression resolution (literals, identifiers, field access, index,
 //! if-expressions, match, cast, struct/tuple literals, etc.).
 
-use super::sig::AssocConstSig;
+use super::sig::{AssocConstSig, HandsOver};
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{self, AstId, Condition, Expr, IfExpr, LabeledBlockExpr, Literal, MatchArm};
@@ -19,7 +19,8 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::call::{CaseSite, DefaultCallee, DefaultsAt, slot_type_bindings};
 use super::coercion::{
-    OpenStructLiteral, is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order,
+    OpenStructLiteral, is_fractional_target, is_number_target, is_numeric_literal_expr,
+    is_numeric_literal_target, range_endpoint_order,
 };
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::infer_hole::WrittenHole;
@@ -718,7 +719,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 | Expr::StaticMethodCall(_)
         ) {
             self.solve_call_rows(expr);
-            if self.annotate_ctx.iterable != Some(ast_id) && self.walk_lends(expr).is_some() {
+            if self.annotate_ctx.iterable != Some(ast_id) && self.called_walk(expr).is_some() {
                 let span = expr.span();
                 let _ = self.emit(TypeError::WalkOutsideFor { span });
             }
@@ -1099,10 +1100,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The type a cast to `target` gives its operand where the operand is a
     /// numeric literal, bare or negated, that can take one: an integer literal
-    /// any numeric type, a float literal any float type. A newtype target
-    /// gives its representation, and `char` gives `u8`. A byte literal is a
-    /// `u8` of its own, so `None`.
+    /// any numeric type, a float literal any float type, and either
+    /// `NumberLiteral`. A newtype target gives its representation, and `char`
+    /// gives `u8`. A byte literal cast to a number is a `u8` of its own, so
+    /// `None`.
     fn cast_literal_type(&self, operand: &Expr, target: TypeId) -> Option<TypeId> {
+        let tt = self.tysys.type_table.borrow();
+        let head = tt.representation_head(target);
+        if tt.is_number_literal(head) {
+            return is_numeric_literal_expr(operand).then_some(head);
+        }
         let lit = match operand {
             Expr::Literal(lit) => lit,
             Expr::Unary(unary) => negated_literal(unary)?,
@@ -1112,13 +1119,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return None;
         };
         let integer = !defaults_to_float(repr);
-        let tt = self.tysys.type_table.borrow();
-        let head = tt.representation_head(target);
         if head == TypeTable::CHAR {
             return integer.then_some(TypeTable::U8);
         }
-        let float_target = tt.is_float(head) || tt.is_half(head);
-        (is_numeric_literal_target(&tt, head) && (integer || float_target)).then_some(head)
+        let is_number = if integer {
+            is_number_target(&tt, head)
+        } else {
+            is_fractional_target(&tt, head)
+        };
+        is_number.then_some(head)
     }
 
     /// Parse an integer literal, reporting a malformed or wider-than-`u128`
@@ -1398,7 +1407,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 [] | [_] => None,
             }
             && self
-                .lookup_function_signature(&ident.name, receiver.as_ref(), None, Some(ident.id))
+                .lookup_function_signature(
+                    &ident.name,
+                    receiver.as_ref(),
+                    None,
+                    Some(ident.id),
+                    None,
+                )
                 .is_some()
         {
             let _ = self.emit(TypeError::CallableAsValue {
@@ -1702,10 +1717,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .expect("the decl pass records every free function's signature")
             .clone();
 
-        if sig.decl.lends.is_some() {
+        let called_only = match sig.decl.hands_over() {
+            HandsOver::Returned => None,
+            HandsOver::Lent => Some(CallableKind::Projection),
+            HandsOver::Each => Some(CallableKind::Walk),
+        };
+        if let Some(callable) = called_only {
             let _ = self.emit(TypeError::CallableAsValue {
                 name: ident.name.clone(),
-                callable: CallableKind::Projection,
+                callable,
                 span: ident.span,
             });
             return TypeTable::ERROR;

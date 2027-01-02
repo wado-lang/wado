@@ -43,6 +43,7 @@
 - [Diagnostics](./spec-diagnostics.md)
 - [Testing](./spec-testing.md)
 - [Profile-Guided Optimization](./spec-pgo.md)
+- [Toolchain Requirements](./spec-toolchain.md)
 
 ## Wado Evolution Proposals
 

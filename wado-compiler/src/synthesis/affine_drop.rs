@@ -26,7 +26,6 @@ use crate::name::{
     DROP_GLUE_PREFIX, capture_copy_name, checked_function_name, drop_glue_name, is_contract_holder,
     minted_name,
 };
-use crate::package::Package;
 use crate::synthesis::cm_binding::resource_drop_call;
 use crate::synthesis::common;
 use crate::synthesis::common::{
@@ -147,7 +146,7 @@ struct Cx<'a> {
 /// drops, in whose module it goes.
 struct DropGlue {
     called: IndexMap<String, TypeId>,
-    /// The glue that exists already, from elaborating before monomorphization.
+    /// The glue that an earlier elaboration built.
     prebuilt: IndexSet<String>,
 }
 
@@ -544,61 +543,6 @@ impl TirRefVisitor for PatternBindings<'_> {
     }
 }
 
-/// Elaborate the drops of every function in the project.
-pub fn elaborate_affine_drops(project: &mut Package) {
-    let Some(type_table) = project
-        .tir_modules
-        .values()
-        .next()
-        .map(|m| m.type_table.clone())
-    else {
-        return;
-    };
-    let struct_fields: StructFields = project
-        .tir_modules
-        .values()
-        .flat_map(|module| tir::struct_fields(&module.structs))
-        .collect();
-    let drop_impls = drop_impls(
-        project.tir_modules.iter().flat_map(|(source, module)| {
-            module.functions.iter().map(|func| (source.clone(), func))
-        }),
-        &type_table.borrow(),
-    );
-    let answers = TypeMemo::default();
-    let affine_types = AffineTypes {
-        tt: &type_table,
-        reg: &project.cm_interface_registry,
-        struct_fields: &struct_fields,
-        drop_impls: &drop_impls,
-        answers: &answers,
-    };
-
-    let mut glue = DropGlue {
-        called: IndexMap::default(),
-        prebuilt: IndexSet::default(),
-    };
-    // A generic body is elaborated once per instance, where its types are
-    // known: see `elaborate_instance_drops`.
-    for module in project.tir_modules.values() {
-        for func_rc in &module.functions {
-            if func_rc.borrow().is_template() {
-                continue;
-            }
-            elaborate_function(&mut func_rc.borrow_mut(), affine_types, &mut glue);
-        }
-    }
-    let glue_functions = build_called_glue(affine_types, &mut glue);
-    for function in glue_functions {
-        project
-            .tir_modules
-            .get_mut(&function.module_source)
-            .expect("the module of a type a body drops is loaded")
-            .functions
-            .push(Rc::new(RefCell::new(function)));
-    }
-}
-
 /// What monomorphization takes out of a [`FlatPackage`] that elaborating its
 /// instances still reads.
 pub struct Generics {
@@ -647,19 +591,22 @@ fn with_flat_affine_types<R>(
     })
 }
 
-/// Elaborate the drops of every instance among `flat.functions` from `first`
-/// on, a generic body whose types are now known (WEP: Affine Types).
-pub fn elaborate_instance_drops(flat: &mut FlatPackage, first: usize, generics: &Generics) {
+/// Elaborate the drops of the functions of `flat` from `first` on, the ones
+/// ahead of it elaborated already. Every type is known by now, a generic body's
+/// included (WEP: Affine Types). `WithHandler` has desugared, so a handler held
+/// by value drops after the `with` restores the handler it shadowed, on every
+/// path out.
+pub fn elaborate_affine_drops(flat: &mut FlatPackage, first: usize, generics: &Generics) {
     let glue_functions = with_flat_affine_types(flat, generics, |affine_types| {
-        elaborate_instances(flat, first, affine_types)
+        elaborate_functions(flat, first, affine_types)
     });
     flat.functions
         .extend(glue_functions.into_iter().map(|f| Rc::new(RefCell::new(f))));
 }
 
-/// Elaborate the instances `elaborate_instance_drops` names, returning the
-/// glue they call that does not exist yet.
-fn elaborate_instances(
+/// Elaborate the functions `elaborate_affine_drops` names, returning the glue
+/// they call that does not exist yet.
+fn elaborate_functions(
     flat: &FlatPackage,
     first: usize,
     affine_types: AffineTypes,
@@ -674,7 +621,8 @@ fn elaborate_instances(
             .collect(),
     };
     for func_rc in &flat.functions[first..] {
-        if func_rc.borrow().monomorph_info.is_none() {
+        // Synthesis writes what a CM binding does with each handle it holds.
+        if func_rc.borrow().is_cm_binding {
             continue;
         }
         elaborate_function(&mut func_rc.borrow_mut(), affine_types, &mut glue);
@@ -1607,8 +1555,16 @@ fn elab_target_body(block: &mut TirBlock, label: Option<String>, tail: Tail, cx:
     cx.targets.pop();
 }
 
-/// Elaborate the `body` of the walk loop binding `lent`.
+/// Elaborate the `body` of the walk loop binding `lent`, which each turn owns
+/// where the walk gives its elements away.
 fn elab_walk_body(body: &mut TirBlock, lent: u32, cx: &mut Cx) {
+    let element = &cx.locals[(lent - cx.local_base) as usize];
+    let given = cx.carries_affine(element.type_id).then(|| Live {
+        local: lent,
+        name: element.name.clone(),
+        type_id: element.type_id,
+        origin: Origin::Bound,
+    });
     let broken = cx.open_scope(Vec::new());
     cx.scopes[broken].walk = Some(lent);
     cx.targets.push(BreakTarget {
@@ -1616,7 +1572,13 @@ fn elab_walk_body(body: &mut TirBlock, lent: u32, cx: &mut Cx) {
         broken,
         continued: broken + 1,
     });
-    elab_scope(body, Vec::new(), ScopeKind::Iteration, Tail::Discarded, cx);
+    elab_scope(
+        body,
+        given.into_iter().collect(),
+        ScopeKind::Iteration,
+        Tail::Discarded,
+        cx,
+    );
     cx.targets.pop();
     cx.scopes.pop();
 }
@@ -1802,13 +1764,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
         }
 
         TirStmtKind::VariadicForOf { .. } => {
-            // Type-pack `for` expansion is resolved post-monomorphize; leave its
-            // body untouched (it holds no affine value in practice).
-            let mut stmt = stmt;
-            if let TirStmtKind::VariadicForOf { iterable, .. } = &mut stmt.kind {
-                elab_expr(iterable, true, cx);
-            }
-            out.push(stmt);
+            unreachable!("monomorphization expands a walk over a pack")
         }
     }
 }
@@ -1936,12 +1892,14 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         TirExprKind::Unary { expr: inner, .. }
         | TirExprKind::Convert { expr: inner, .. }
         | TirExprKind::Reinterpret { expr: inner }
-        | TirExprKind::TupleZip { expr: inner }
         | TirExprKind::TupleLen { expr: inner } => {
             elab_expr(inner, consuming, cx);
         }
-        TirExprKind::TupleSpread { .. } => {
-            unreachable!("instantiating a generic body expands every spread before drops")
+        TirExprKind::TupleSpread { .. }
+        | TirExprKind::TupleZip { .. }
+        | TirExprKind::TypePackExpansion { .. }
+        | TirExprKind::VariadicTupleComprehension { .. } => {
+            unreachable!("monomorphization expands a pack before drops")
         }
         // A payload cannot be emptied on its own, so taking it moves the
         // variant it is read from.
@@ -2064,13 +2022,6 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
             if let Some(payload) = payload {
                 elab_expr(payload, true, cx);
             }
-        }
-        TirExprKind::TypePackExpansion { call_expr, .. } => {
-            elab_expansion(call_expr, cx);
-        }
-        TirExprKind::VariadicTupleComprehension { iterable, body, .. } => {
-            elab_expr(iterable, true, cx);
-            elab_expansion(body, cx);
         }
         TirExprKind::GlobalVarGet { .. } => {}
 
@@ -2894,31 +2845,6 @@ fn zero_object(value: TirExpr, cx: &Cx) -> Vec<TirStmt> {
             Vec::new()
         }
     }
-}
-
-/// Elaborate `expr`, expanded once per pack element, as an owner of its own:
-/// what it declares (its temporaries) drops once its value is computed.
-fn elab_expansion(expr: &mut TirExpr, cx: &mut Cx) {
-    let depth = cx.open_scope(Vec::new());
-    cx.owners.push(Owner::Scope(depth));
-    let first_declaration = cx.declarations.len();
-    elab_expr(expr, true, cx);
-    cx.owners.pop();
-    let scope = cx.scopes.pop().expect("pushed above");
-    let lives: Vec<Live> = scope.lives.into_iter().rev().collect();
-    let drops = drop_lives(&lives, cx);
-    append_expr_drops(expr, drops, cx);
-    let declarations = cx.declarations.split_off(first_declaration);
-    if declarations.is_empty() {
-        return;
-    }
-    if !matches!(expr.kind, TirExprKind::Block(_)) {
-        wrap_in_block(expr, |value| vec![expr_stmt(value)]);
-    }
-    let TirExprKind::Block(block) = &mut expr.kind else {
-        unreachable!("wrapped above");
-    };
-    block.stmts.splice(0..0, declarations);
 }
 
 /// Replace `expr` with a block of the same type, built from its value.

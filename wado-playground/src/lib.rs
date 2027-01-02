@@ -9,6 +9,9 @@
 //!   spells `-O1`), freeing both input buffers, and returns
 //!   an owned result buffer `[status:u32 LE][len:u32 LE][payload…]` — `status 1`
 //!   payload is the component Wasm, `status 0` payload is UTF-8 diagnostics.
+//! - `wado_doc(ptr, len)` documents the module, freeing the input, and returns a
+//!   result buffer as `wado_compile` does, whose `status 1` payload is the
+//!   page's Markdown, not yet formatted by Marl.
 //! - `wado_free(ptr, len)` releases a buffer (result buffers: `len == 8 + payload`).
 //!
 //! While compiling, the wrapper calls the host-supplied import `wado_phase(ptr,
@@ -36,10 +39,12 @@ use wado_compiler::compiler_host::{
     CompilerHost, Diagnostic, GeneratorRequest, GeneratorResponse, GeneratorRunnerError,
     InMemoryCompilerHost, ModuleDir, ProbeRequest, SourceError, SourceReader,
 };
+use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::remote::Integrity;
 use wado_compiler::{
     Code, CompilerOptions, DependencyIndex, LogLevel, OptLevel, Severity, compile_with_options,
 };
+use wado_doc::{analyze, extract_doc, render_markdown};
 use wado_lsp::Engine;
 use wado_lsp::host::install_dev_stdlib;
 use wado_lsp::server::dispatch::{Lifecycle, dispatch};
@@ -208,6 +213,9 @@ fn parse_opt_level(name: &str) -> Option<OptLevel> {
     }
 }
 
+/// The path the page's source is compiled and documented under.
+const ENTRY: &str = "playground.wado";
+
 /// Compiler options shared by the browser entry point and the tests, so the
 /// playground and its coverage stay in lockstep. `report_phases` raises the log
 /// level to `Debug` to turn on the per-phase `SpanStart` stream; when a caller
@@ -239,10 +247,11 @@ pub extern "C" fn wado_alloc(len: usize) -> *mut u8 {
     unsafe { alloc(layout(len)) }
 }
 
-/// Free a buffer previously returned by [`wado_alloc`] or [`wado_compile`].
+/// Free a buffer previously returned by [`wado_alloc`], [`wado_compile`] or
+/// [`wado_doc`].
 ///
 /// # Safety
-/// `ptr` must come from [`wado_alloc`]/[`wado_compile`] and `len` must be the
+/// `ptr` must come from one of those and `len` must be the
 /// exact length it was allocated with (for a result buffer, `8 + payload_len`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wado_free(ptr: *mut u8, len: usize) {
@@ -293,20 +302,47 @@ pub unsafe extern "C" fn wado_compile(
     let fut = compile_with_options(
         &source,
         &host,
-        Some("playground.wado"),
+        Some(ENTRY),
         playground_options(opt_level, report_phases != 0),
     );
     if let Ok(result) = block_on(fut) {
         encode(1, &result.wasm)
     } else {
-        let text = host
-            .diagnostics()
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("\n");
-        encode(0, text.as_bytes())
+        encode_failure(&host.diagnostics())
     }
+}
+
+/// Document the module whose UTF-8 source is at `ptr..ptr+len`, consuming
+/// (freeing) the buffer. Answers its public page as Markdown.
+///
+/// # Safety
+/// The buffer must be one previously returned by [`wado_alloc`] and filled
+/// with `len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wado_doc(ptr: *mut u8, len: usize) -> *const u8 {
+    let source = unsafe { take_text(ptr, len) };
+    install_dev_stdlib();
+    let host = InMemoryCompilerHost::new();
+    let analysis = analyze(
+        &source,
+        &host,
+        || host.has_errors(),
+        Some(ENTRY),
+        InvocationIndex::new(),
+    );
+    match block_on(analysis) {
+        Some(sem) => {
+            let page = extract_doc(&source, "playground", false, &sem);
+            encode(1, render_markdown(&page, 0).as_bytes())
+        }
+        None => encode_failure(&host.diagnostics()),
+    }
+}
+
+/// The result buffer of a failure: the diagnostics, one per line.
+fn encode_failure(diagnostics: &[Diagnostic]) -> *const u8 {
+    let lines: Vec<String> = diagnostics.iter().map(ToString::to_string).collect();
+    encode(0, lines.join("\n").as_bytes())
 }
 
 /// Allocate and fill an owned `[status:u32 LE][len:u32 LE][payload…]` buffer.
@@ -433,11 +469,6 @@ mod tests {
     /// alloc → compile → free path the browser uses. `report_phases` mirrors the
     /// ABI flag that gates the progress stream.
     fn compile_str_at(src: &str, opt_level: &str, report_phases: u32) -> (u32, Vec<u8>) {
-        let filled = |text: &str| {
-            let ptr = wado_alloc(text.len());
-            unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), ptr, text.len()) };
-            ptr
-        };
         let (src_ptr, level_ptr) = (filled(src), filled(opt_level));
 
         let out = unsafe {
@@ -449,6 +480,23 @@ mod tests {
                 report_phases,
             )
         };
+        take_result(out)
+    }
+
+    fn doc_str(src: &str) -> (u32, String) {
+        let (status, payload) = take_result(unsafe { wado_doc(filled(src), src.len()) });
+        (status, String::from_utf8(payload).unwrap())
+    }
+
+    /// `text` in a buffer the ABI takes.
+    fn filled(text: &str) -> *mut u8 {
+        let ptr = wado_alloc(text.len());
+        unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), ptr, text.len()) };
+        ptr
+    }
+
+    /// The status and payload of a result buffer, which is freed.
+    fn take_result(out: *const u8) -> (u32, Vec<u8>) {
         let header = unsafe { std::slice::from_raw_parts(out, 8) };
         let status = u32::from_le_bytes(header[0..4].try_into().unwrap());
         let plen = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
@@ -460,6 +508,24 @@ mod tests {
     /// Compile with progress reporting on — the browser's usual path.
     fn compile_str(src: &str) -> (u32, Vec<u8>) {
         compile_str_at(src, "O1", 1)
+    }
+
+    #[test]
+    fn documents_a_module() {
+        let (status, markdown) =
+            doc_str("//! Demo.\n\n/// Halves.\npub fn half(n: i32) -> i32 { return n / 2; }\n");
+        assert_eq!(status, 1, "{markdown}");
+        assert_eq!(
+            markdown,
+            "# playground\n\nDemo.\n\n## Functions\n\n### `pub fn half(n: i32) -> i32`\n\nHalves.\n"
+        );
+    }
+
+    #[test]
+    fn a_program_with_an_error_has_diagnostics_for_documentation() {
+        let (status, text) = doc_str("pub fn f() -> i32 { return \"\"; }\n");
+        assert_eq!(status, 0);
+        assert!(text.contains("playground.wado"), "{text}");
     }
 
     /// Each level compiles, and the level asked for is the one applied: `O0`

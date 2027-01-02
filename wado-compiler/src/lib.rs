@@ -37,7 +37,6 @@ pub(crate) mod demanded_imports;
 pub(crate) mod dependency_snapshot;
 pub mod developer;
 pub(crate) mod divergence;
-pub mod doc;
 pub mod effect_check;
 pub mod elaborator;
 pub mod entry_name;
@@ -359,12 +358,11 @@ fn refuse_instances<H: CompilerHost>(
     if refused { Err(Bail) } else { Ok(()) }
 }
 
-/// Bind the `#[cm]` calls a generic body holds, now that `mono` made their
-/// payloads concrete. An installed handler claims a call before the CM binding
-/// does. The helpers that binding mints call generics of their own, whose new
-/// instances hold `#[cm]` calls in turn (a stream lift's `List<R>::push` drops
-/// an `R`), so binding and instantiating repeat until an instantiation adds
-/// nothing.
+/// Bind the `#[cm]` calls of every function, now that `mono` made their payloads
+/// concrete. An installed handler claims a call before the CM binding does. The
+/// helpers that binding mints call generics of their own, whose new instances
+/// hold `#[cm]` calls in turn (a stream lift's `List<R>::push` drops an `R`), so
+/// binding and instantiating repeat until an instantiation adds nothing.
 fn bind_monomorphized<H: CompilerHost>(
     flat: &mut FlatPackage,
     mono: &mut Monomorphization,
@@ -373,12 +371,11 @@ fn bind_monomorphized<H: CompilerHost>(
     let mut unbound = 0;
     loop {
         // Ahead of the rewrites: both consume the pristine `#[cm]` call shape
-        // the scan matches, which a fresh instance still carries.
-        let validated =
-            synthesis::cm_binding::reject_unresolvable_payloads_monomorphized(flat, unbound)
-                .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
-        synthesis::effect_dispatch::rewrite_resource_calls_monomorphized(flat, unbound);
-        synthesis::cm_binding::rewrite_async_primitives_monomorphized(flat, &validated, unbound);
+        // the scan matches.
+        let validated = synthesis::cm_binding::reject_unresolvable_payloads(flat, unbound)
+            .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
+        synthesis::effect_dispatch::rewrite_instantiated_calls(flat, unbound);
+        synthesis::cm_binding::rewrite_async_primitives(flat, &validated, unbound);
         let bound = flat.functions.len();
         mono.resume(flat);
         refuse_instances(mono.refused_templates(), logger)?;
@@ -2749,6 +2746,8 @@ fn build_after_load<H: CompilerHost>(
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
+        synthesis::cm_binding::reject_template_payloads(&flat)
+            .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
         let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole.clone());
         refuse_instances(mono.refused_templates(), logger)?;
         #[cfg(debug_assertions)]

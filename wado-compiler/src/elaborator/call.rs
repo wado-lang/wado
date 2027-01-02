@@ -2153,7 +2153,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: PathCall<'_>,
         callee_site: Option<AstId>,
         effect_op: Option<&EffectOperation>,
-        pretyped_args: Option<Vec<TypeId>>,
+        mut pretyped_args: Option<Vec<TypeId>>,
         ctx: &mut FunctionContext,
     ) -> ControlFlow<TypeId, ResolvedArgs> {
         let PathCall {
@@ -2169,13 +2169,65 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ..
         } = receivers;
         // First, determine expected parameter types to handle coercion.
-        let signature = self.lookup_function_signature(
-            effective_name,
-            static_method_receiver.as_ref().or(prefix_receiver.as_ref()),
-            effect_op,
-            callee_site,
-        );
+        let receiver = static_method_receiver.as_ref().or(prefix_receiver.as_ref());
+        let mut signature =
+            self.lookup_function_signature(effective_name, receiver, effect_op, callee_site, None);
         let type_args = self.resolve_turbofish_args(&call.type_args);
+        // Literal preselect on a static call's arguments (WEP 2026-07-31
+        // phase 4): see `resolve_static_method_call` — same rule, for the
+        // `Wrapper::from(42)` spelling that arrives as a plain call.
+        if let Some(receiver) = static_method_receiver {
+            let (_, method_name) = effective_name
+                .rsplit_once("::")
+                .expect("a receiver comes with a qualified name");
+            let preselected = self.preselect_static_args(
+                StaticReceiver {
+                    expected_return: expected_type,
+                    ..StaticReceiver::of(receiver)
+                },
+                method_name,
+                &call.args,
+                call.span,
+                ctx,
+            );
+            if matches!(preselected, PreselectedArg::Reported) {
+                return ControlFlow::Break(TypeTable::ERROR);
+            }
+            if signature.is_none() {
+                if let Some(picked) = preselected.picked() {
+                    signature = self.lookup_function_signature(
+                        effective_name,
+                        Some(receiver),
+                        effect_op,
+                        callee_site,
+                        Some((&picked, expected_type)),
+                    );
+                    // Several impls declare the picked list, told apart by
+                    // their result.
+                    if signature.is_none() && pretyped_args.is_none() {
+                        pretyped_args = Some(
+                            self.resolve_args_against_params(&call.args, ctx, &picked, None, None),
+                        );
+                    }
+                } else if pretyped_args.is_none() && !call.args.is_empty() {
+                    let lookup = self.resolve_static_callee(StaticQuery {
+                        expected_return: expected_type,
+                        ..StaticQuery::of(receiver, method_name)
+                    });
+                    let site = ArgsSite {
+                        args: &call.args,
+                        type_args: type_args.clone(),
+                        span: call.span,
+                        name: effective_name,
+                        expected_type,
+                        receiver: StaticArgsReceiver::Param,
+                        self_type: self.static_receiver_instance(receiver),
+                    };
+                    pretyped_args =
+                        self.type_overloaded_args(&lookup, method_name, &[], site, ctx)?;
+                }
+            }
+        }
         self.resolve_args_against(
             signature,
             ArgsSite {
@@ -2201,7 +2253,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         signature: Option<CalleeSignature>,
         site: ArgsSite<'_>,
-        mut pretyped_args: Option<Vec<TypeId>>,
+        pretyped_args: Option<Vec<TypeId>>,
         ctx: &mut FunctionContext,
     ) -> ControlFlow<TypeId, ResolvedArgs> {
         let ArgsSite {
@@ -2339,48 +2391,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }),
             _ => None,
         };
-
-        // Literal preselect on a static call's arguments (WEP 2026-07-31
-        // phase 4): see `resolve_static_method_call` — same rule, for the
-        // `Wrapper::from(42)` spelling that arrives as a plain call.
-        if let Some((receiver, method_name)) = static_method_receiver.map(static_method) {
-            let preselected = self.preselect_static_args(
-                StaticReceiver {
-                    expected_return: expected_type,
-                    ..StaticReceiver::of(receiver)
-                },
-                method_name,
-                raw_args,
-                span,
-                ctx,
-            );
-            if matches!(preselected, PreselectedArg::Reported) {
-                return ControlFlow::Break(TypeTable::ERROR);
-            }
-            // A known signature's parameters are this call's variables, which
-            // the picked impl's own rigid ones would drop.
-            if !signature_known {
-                if let Some(picked) = preselected.picked() {
-                    PreselectedArg::shape(&mut param_types, &picked);
-                } else if pretyped_args.is_none() && !raw_args.is_empty() {
-                    let lookup = self.resolve_static_callee(StaticQuery {
-                        expected_return: expected_type,
-                        ..StaticQuery::of(receiver, method_name)
-                    });
-                    let site = ArgsSite {
-                        args: raw_args,
-                        type_args: type_args.clone(),
-                        span,
-                        name: effective_name,
-                        expected_type,
-                        receiver: StaticArgsReceiver::Param,
-                        self_type: self.static_receiver_instance(receiver),
-                    };
-                    pretyped_args =
-                        self.type_overloaded_args(&lookup, method_name, &[], site, ctx)?;
-                }
-            }
-        }
 
         // Resolve arguments with coercion awareness
         let mut args: Vec<TypeId> = match pretyped_args {
@@ -2985,7 +2995,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// an argument's expected type only once its slots are instantiated, and a
     /// rigid slot is opaque — a literal checked against one can only be
     /// rejected. Written qualified, an instance method's receiver is one of the
-    /// parameters, since the call writes it as the first argument.
+    /// parameters, since the call writes it as the first argument. `picked` is
+    /// [`Self::sig_before_args`]'s.
     ///
     /// `None` is a callee this lookup could not find, which an empty parameter
     /// list does not say: a callee declaring no parameters has a count to check
@@ -3000,6 +3011,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: Option<&ReceiverId>,
         effect_op: Option<&EffectOperation>,
         callee_site: Option<ast::AstId>,
+        picked: Option<(&[TypeId], Option<TypeId>)>,
     ) -> Option<CalleeSignature> {
         if let Some(op) = effect_op {
             let decl = &self.effect_operation_sig(op).decl;
@@ -3038,9 +3050,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let owner = link.as_ref().map_or(key, ReceiverId::key);
                 // The selection first: the name's only declaration may be one
                 // the spelled instance has not.
-                let sig = self.sig_before_args(receiver, method_name).or_else(|| {
-                    self.static_call_sig_or_inherited(owner, method_name, SigChoice::Unique, &[])
-                });
+                let sig = self
+                    .sig_before_args(receiver, method_name, picked)
+                    .or_else(|| {
+                        self.static_call_sig_or_inherited(
+                            owner,
+                            method_name,
+                            SigChoice::Unique,
+                            &[],
+                        )
+                    });
                 if let Some(sig) = sig {
                     // Naming a newtype that takes no arguments, or one whose
                     // arguments the call knows (`Self`), writes the instance

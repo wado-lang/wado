@@ -180,6 +180,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-lsp/` — the language service engine, also compiled to Wasm for the browser.
 - `wado-playground/` — the browser playground: the compiler and `wado-lsp` in one `wasm32-unknown-unknown` module behind a small C ABI, and the page that drives it.
 - `wado-vscode/` — the VS Code extension.
+- `wado-doc/` — a module's documentation: its DOM, extracted from the source and its analysis, and the Markdown rendered from it. `wado doc` and the playground share it.
 - `wado-from-idl/` — generates the `wasi:*` and `core:kiln` stdlib modules from WIT, and `package-web`'s DOM bindings from WebIDL.
 - `wado-manifest/` — `wado.toml` / `wado.lock` parsing, validation, and dependency resolution.
 - `wado-path-pattern/` — Wado's path patterns, which the manifest, the CLI's filters and a path-scoped `internal(…)` take.
@@ -191,7 +192,8 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
-- `package-crypto-ecdsa/` — ECDSA signatures over P-256 with SHA-256, with deterministic nonces. Deprecated, and kept for services that accept nothing else.
+- `package-crypto-ascon/` — authenticated encryption with Ascon-AEAD128, which draws its own nonces.
+- `package-crypto-ecdsa/` — ECDSA signatures over P-384 with SHA-384, with deterministic nonces.
 - `package-eddy/` — a code review bot in Wado, on the Anthropic API for now; later, models of several providers review a change by exchanging opinions. Its docs and research live in this repository.
 - `package-firebrand/` — searches Rust and Wado declarations by name, owner, signature and doc comment, exactly or fuzzily, for a coding agent to call instead of grep.
 - `package-gale/` — a parser generator compatible with ANTLR4 (`.g4`) in Wado.
@@ -201,6 +203,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-gale-rust/` — a Rust parser, built with `package-gale` from the grammars-v4 grammar, and the repository's Rust corpus checks.
 - `package-gale-typescript/` — a TypeScript parser, built with `package-gale` from the grammars-v4 grammar.
 - `package-grog/` — a Protocol Buffers compiler in Wado: a `.proto` becomes Wado declarations, and the runtime library encodes them.
+- `package-html/` — reads HTML into the tree a browser makes of it.
 - `package-imager/` — decodes PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images, and encodes PNG.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
 - `package-jwt/` — JSON Web Tokens over JWS Compact, signed and verified by keys that name their own algorithm.

@@ -1654,6 +1654,10 @@ as negating it does.
 
 ##### `pub fn try_from(value: i16) -> Result<i8, ConvertError>`
 
+#### `impl From<NumberLiteral> for i8`
+
+##### `fn from(literal: NumberLiteral) -> i8`
+
 #### `impl ToBytes for i8`
 
 ##### `fn to_bits_u64(&self) -> u64`
@@ -1778,6 +1782,10 @@ as negating it does.
 #### `impl TryFrom<i32> for i16`
 
 ##### `pub fn try_from(value: i32) -> Result<i16, ConvertError>`
+
+#### `impl From<NumberLiteral> for i16`
+
+##### `fn from(literal: NumberLiteral) -> i16`
 
 #### `impl ToBytes for i16`
 
@@ -1923,6 +1931,10 @@ Counts the number of set bits (population count).
 #### `impl TryFrom<i64> for i32`
 
 ##### `pub fn try_from(value: i64) -> Result<i32, ConvertError>`
+
+#### `impl From<NumberLiteral> for i32`
+
+##### `fn from(literal: NumberLiteral) -> i32`
 
 #### `impl ToBytes for i32`
 
@@ -2081,6 +2093,10 @@ Counts the number of set bits (population count).
 
 ##### `pub fn try_from(value: i128) -> Result<i64, ConvertError>`
 
+#### `impl From<NumberLiteral> for i64`
+
+##### `fn from(literal: NumberLiteral) -> i64`
+
 #### `impl ToBytes for i64`
 
 ##### `fn to_bits_u64(&self) -> u64`
@@ -2235,6 +2251,10 @@ Checks that two bytes are an ASCII case-insensitive match.
 
 ##### `pub fn try_from(value: u16) -> Result<u8, ConvertError>`
 
+#### `impl From<NumberLiteral> for u8`
+
+##### `fn from(literal: NumberLiteral) -> u8`
+
 #### `impl ToBytes for u8`
 
 ##### `fn to_bits_u64(&self) -> u64`
@@ -2346,6 +2366,10 @@ The negation modulo 2^16: `0` for `0`, `MAX - self + 1` otherwise.
 #### `impl TryFrom<u32> for u16`
 
 ##### `pub fn try_from(value: u32) -> Result<u16, ConvertError>`
+
+#### `impl From<NumberLiteral> for u16`
+
+##### `fn from(literal: NumberLiteral) -> u16`
 
 #### `impl ToBytes for u16`
 
@@ -2470,6 +2494,10 @@ The negation modulo 2^32: `0` for `0`, `MAX - self + 1` otherwise.
 #### `impl TryFrom<u64> for u32`
 
 ##### `pub fn try_from(value: u64) -> Result<u32, ConvertError>`
+
+#### `impl From<NumberLiteral> for u32`
+
+##### `fn from(literal: NumberLiteral) -> u32`
 
 #### `impl ToBytes for u32`
 
@@ -2598,6 +2626,10 @@ The negation modulo 2^64: `0` for `0`, `MAX - self + 1` otherwise.
 #### `impl TryFrom<i128> for u64`
 
 ##### `pub fn try_from(value: i128) -> Result<u64, ConvertError>`
+
+#### `impl From<NumberLiteral> for u64`
+
+##### `fn from(literal: NumberLiteral) -> u64`
 
 #### `impl ToBytes for u64`
 
@@ -2961,6 +2993,10 @@ Creates an f32 from its bit representation.
 #### `impl TryFrom<u128> for f32`
 
 ##### `pub fn try_from(value: u128) -> Result<f32, ConvertError>`
+
+#### `impl From<NumberLiteral> for f32`
+
+##### `fn from(literal: NumberLiteral) -> f32`
 
 #### `impl ToBytes for f32`
 
@@ -3335,6 +3371,10 @@ Creates an f64 from its bit representation.
 
 ##### `pub fn try_from(value: u128) -> Result<f64, ConvertError>`
 
+#### `impl From<NumberLiteral> for f64`
+
+##### `fn from(literal: NumberLiteral) -> f64`
+
 #### `impl ToBytes for f64`
 
 ##### `fn to_bits_u64(&self) -> u64`
@@ -3480,6 +3520,10 @@ IEEE 754's `>=`, on the values widened to f32.
 
 ##### `pub fn inspect(&self, f: &mut Formatter)`
 
+#### `impl From<NumberLiteral> for f16`
+
+##### `fn from(literal: NumberLiteral) -> f16`
+
 #### `impl ToBytes for f16`
 
 ##### `fn to_bits_u64(&self) -> u64`
@@ -3614,6 +3658,10 @@ IEEE 754's `>=`, on the values widened to f32.
 #### `impl Inspect for bf16`
 
 ##### `pub fn inspect(&self, f: &mut Formatter)`
+
+#### `impl From<NumberLiteral> for bf16`
+
+##### `fn from(literal: NumberLiteral) -> bf16`
 
 #### `impl ToBytes for bf16`
 
@@ -4703,6 +4751,26 @@ Not through `div_rem`: `MIN % -1` is 0, though `MIN / -1` overflows.
 #### `impl Step for i128`
 
 ##### `fn next_step(&self) -> Option<i128>`
+
+### `pub struct NumberLiteral`
+
+A numeric literal, as its text.
+
+The text is a leading `-` where the literal is negated, then its digits
+without `_`. A literal written with no `.` and no exponent is its value in
+decimal, whatever radix spelled it: `0xFF` is `255`. Any other keeps its
+spelling, so `1.50` and `1.5` stay apart.
+
+A type takes a literal by implementing `From<NumberLiteral>`.
+
+It derives no trait, `Eq` and `Ord` among them: texts compare as no number
+does. Convert the literals to one type and compare those.
+
+_Fields are private._
+
+#### `pub fn as_str_slice(&self) -> StrSlice`
+
+The text.
 
 ### `pub struct Utf8Error`
 
@@ -6298,7 +6366,7 @@ returned, which owns handles only a lift reaches.
 
 ## Variants
 
-### `pub variant Option<T>`
+### `pub variant Option<affine T>`
 
 Optional value - either None or Some(T). The derived order puts None first,
 as Rust's does.
@@ -6355,7 +6423,7 @@ Converts to a Result, mapping None to `Err(err)`.
 
 ##### `pub fn default() -> Option<T>`
 
-### `pub variant Result<T, E>`
+### `pub variant Result<affine T, affine E>`
 
 Result type - either Ok(T) or Err(E)
 

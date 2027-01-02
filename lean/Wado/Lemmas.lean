@@ -890,6 +890,24 @@ theorem Touched.widen {a w a' w' : Nat} {m1 m2 : Mem} (h : Touched a w m1 m2) (h
   obtain ⟨a1, a2, a3, a4, a5, aj⟩ := h
   exact ⟨a1, a2, a3, a4, a5, fun j hj => aj j (by omega)⟩
 
+theorem bytes_ext {x y : ByteArray} (hs : x.size = y.size) (h : ∀ j, j < x.size → x[j]! = y[j]!) : x = y := by
+  apply ByteArray.ext
+  apply Array.ext hs
+  intro i hi hi'
+  have hx : i < x.size := hi
+  have hy : i < y.size := hi'
+  have := h i hx
+  rw [getElem!_pos x i hx, getElem!_pos y i hy] at this
+  exact this
+
+/-- A write of no bytes changes nothing. -/
+theorem Touched.zero {a : Nat} {m m' : Mem} (h : Touched a 0 m m') : m' = m := by
+  obtain ⟨h1, h2, h3, h4, h5, hj⟩ := h
+  have hb := bytes_ext h1 fun j _ => (hj j (by omega)).1
+  have hw := bytes_ext h2 fun j _ => (hj j (by omega)).2
+  cases m; cases m'
+  simp_all
+
 theorem Stored.touched {a w n : Nat} {mem mem' : Mem} (hs : Stored a w n mem mem') : Touched a w mem mem' := by
   obtain ⟨h1, h2, h3, h4, h5, hj⟩ := hs
   refine ⟨h1, h2, h3, h4, h5, fun j hn => ?_⟩

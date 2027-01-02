@@ -166,7 +166,7 @@ theorem Fed.short {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List 
   obtain ⟨data, _, _, _, D, O, run, _, hP, _, _, _, hS, hL⟩ := h
   have := hS .empty
   rw [ByteArray.append_empty, hst] at this
-  rcases hL with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsh⟩ | ⟨pos, _, hc, hrun, _, hlt, _, hnr, -⟩
+  rcases hL with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsh, -⟩ | ⟨pos, _, hc, hrun, _, hlt, _, hnr, -⟩
   · cases hr : run .empty with
     | ok _ st' => exact absurd hr (hsh st')
     | error _ _ => rw [hr] at this; cases this
@@ -335,18 +335,18 @@ past `fb`, which holds eight bytes for each byte the stream's output may hold
 once the call returns. `fb` is itself at least those
 eight bytes per byte, the room `keep_window` asks of the output's base. -/
 def Room (w F : Nat) (S : Run) (fb T : Nat) (P p : ByteArray) (m : Nat) : Prop :=
-  0 < p.size ∧ p.size < 2 ^ 30 ∧ m < 2 ^ 31 ∧
+  p.size < 2 ^ 30 ∧ m < 2 ^ 31 ∧
     2 * (fb + 4 * T + 1024) + 8 * (peak w S P p m + 273) + 1024 < 2 ^ 32 ∧ 8 * (peak w S P p m + 273) ≤ fb ∧
     2 * ((P ++ p).size * 8 + 2 ^ 16) < F
 
 /-- `Room` under a window holds under any narrower one. -/
 theorem Room.win {w W F fb T m : Nat} {S : Run} {P p : ByteArray} (h : Room W F S fb T P p m) (hw : w ≤ W) :
     Room w F S fb T P p m := by
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+  obtain ⟨h2, h3, h4, h5, h6⟩ := h
   have hp : peak w S P p m ≤ peak W S P p m := by unfold peak; omega
-  exact ⟨h1, h2, h3, room_mono hp h4, keep_base h5 hp, h6⟩
+  exact ⟨h2, h3, room_mono hp h4, keep_base h5 hp, h6⟩
 
-/-- A call of `update` on a nonempty `input` leaves a fed stream as `FedOut`
+/-- A call of `update` on `input` leaves a fed stream as `FedOut`
 says, where `Room` holds of it. -/
 theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat}
     {P Y input : ByteArray} {z : IS} {mem : Mem} {more F : Nat}
@@ -358,7 +358,7 @@ theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List
         { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
         .ok (res, mem') ∧
       FedOut fmt S (Fed fmt S w E Q fb T) P Y input more res mem' := by
-  obtain ⟨hn0, -, hmore, hrm, hpk, hFd⟩ := hroom
+  obtain ⟨-, hmore, hrm, hpk, hFd⟩ := hroom
   obtain ⟨data, c, o, mx, D, O, run, kept, hPD, hYO, hk2, oq, hrun, hPa⟩ := h
   have hsz : (data ++ input).size ≤ (P ++ input).size := by
     simp only [hPD, ByteArray.size_append]; omega
@@ -368,7 +368,7 @@ theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List
     rw [specOut, hrun, out_shift, ByteArray.size_append]
   have hal : min (allowed kept.size more) (specOut S (P ++ input) - O.size) ≤ peak w S P input more := by
     unfold allowed peak; omega
-  obtain ⟨res, mem', e, hco⟩ := update_ok (L := specOut S (P ++ input) - O.size) r a0 hd hb0 hr hn0
+  obtain ⟨res, mem', e, hco⟩ := update_ok (L := specOut S (P ++ input) - O.size) r a0 hd hb0 hr
     hT hT' hPa oq hw15 hmore (by omega) (room_mono hal hrm) (keep_base hpk hal) hFd' hFo
     (by omega)
   exact ⟨res, mem', e, CallOut.fed hpx hPD hYO hk2 hw15 (Outq.allow oq kept.size more (by omega)) (fun j _ _ => hrun _)
@@ -626,7 +626,7 @@ theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok
     (fun {P Y z mem p m} hz hrm => by
       obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) hpx hz hw15 hT hT' p.data
-        (fun j hj => by rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl) (by have := hrm.2.1; omega) (by simp) hrm
+        (fun j hj => by rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl) (by have := hrm.1; omega) (by simp) hrm
         hFo
       rw [Nat.zero_add] at e
       exact ⟨res, mem', e, hfo⟩)

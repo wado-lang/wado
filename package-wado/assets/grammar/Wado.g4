@@ -234,7 +234,7 @@ identifier
     ;
 
 // A declared or type name. The compiler lexes `resume` and `yield` as names and
-// refuses each only once bound; it is `resume value;` or `yield place;` only
+// refuses each only once bound; it is `resume value;` or `yield value;` only
 // where a statement begins, and `yield` marks a walk's result.
 name
     : IDENTIFIER
@@ -283,7 +283,7 @@ returnType
 // Only a declared function is a walk: a `fn` type and a closure are not.
 declaredResult
     : returnType
-    | '->' 'yield' '&' 'mut'? typeRef
+    | '->' 'yield' typeRef
     ;
 
 withClause

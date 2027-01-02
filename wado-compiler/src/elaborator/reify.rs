@@ -58,7 +58,7 @@ use crate::divergence;
 use crate::elaborator::assert::{MOVED, NOT_EVALUATED};
 use crate::elaborator::call::{RECEIVER, omits_a_default};
 use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields};
-use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
+use crate::elaborator::float_literal::{FloatFormat, float_literal_bits, number_literal_text};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
     BodyFacts, CaptureEntry, CaptureMode, CoercionKind, DeclaredAttrs, DefaultHolderSig,
@@ -2802,11 +2802,11 @@ impl<'a> Reify<'a> {
         let recorded_type = self.value_type(expr.id(), expected_type, is_null);
         let span = expr.span();
 
-        // Replay an i128 / u128 numeric-literal coercion: annotate
+        // Replay a numeric literal's coercion to a struct: annotate
         // recorded it on `sem.types.coercions`, and unlike every other
         // `NumericLiteral` coercion (which only retags the literal's
-        // type) the 128-bit structs need an explicit constructor call.
-        if let Some(tir) = self.try_reify_int128_coercion(expr) {
+        // type) a struct has to be built.
+        if let Some(tir) = self.try_reify_struct_number_coercion(expr) {
             return tir;
         }
 
@@ -3890,13 +3890,14 @@ impl<'a> Reify<'a> {
     /// `for let v of walk() { body }` as a [`TirStmtKind::WalkLoop`].
     fn reify_walk_for_of(&mut self, for_of: &ast::ForOfStmt, ctx: &mut FunctionContext) -> TirStmt {
         let span = for_of.span;
-        let place = self.reify_expr(&for_of.iterable, ctx, None);
-        let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: call,
-        } = place.kind
-        else {
-            unreachable!("a call of a walk is the place it lends")
+        let element = self.reify_expr(&for_of.iterable, ctx, None);
+        // A call that lends is the place it lends; one that gives is the value.
+        let call = match element.kind {
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: call,
+            } => *call,
+            _ => element,
         };
         let type_id = call.type_id;
         let mut frame = ctx.enter_loop();
@@ -3909,10 +3910,10 @@ impl<'a> Reify<'a> {
         } else {
             let name = minted_name("lent", scope.fresh_serial());
             let lent = scope.add_local(name.clone(), type_id, false, None);
-            let read = local_ref(lent, &name, type_id);
+            let read = local_ref(lent, &name, type_id).moved();
             (lent, turn_of(for_of, pattern, read, body))
         };
-        TirStmt::new(walk_loop(*call, lent, Box::new(body)), span)
+        TirStmt::new(walk_loop(call, lent, Box::new(body)), span)
     }
 
     /// `for let v of &mut c` walked by index, as `for let v of &c` is through
@@ -8522,18 +8523,22 @@ impl<'a> Reify<'a> {
         TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, ident.span)
     }
 
-    /// Replay an `i128` / `u128` numeric-literal coercion recorded by annotate,
-    /// returning `None` for every other shape. The 128-bit types are prelude
-    /// structs, so the value is materialized by a constructor call; every other
-    /// `NumericLiteral` coercion is free, the literal already carrying its
-    /// coerced type.
-    fn try_reify_int128_coercion(&self, expr: &ast::Expr) -> Option<TirExpr> {
+    /// Replay a numeric-literal coercion to `i128`, `u128` or `NumberLiteral`
+    /// recorded by annotate, returning `None` for every other shape. These are
+    /// prelude structs, so the value is built: a 128-bit one by a constructor
+    /// call, and a `NumberLiteral` from its text. Every other `NumericLiteral`
+    /// coercion is free, the literal already carrying its coerced type.
+    fn try_reify_struct_number_coercion(&self, expr: &ast::Expr) -> Option<TirExpr> {
         let choice = self.ann_coercions(expr.id())?;
         if choice.kind != CoercionKind::NumericLiteral {
             return None;
         }
         let target_type = choice.target_type;
-        let item = self.tysys.type_table.borrow().wide_int_item(target_type)?;
+        let is_number_literal = (self.tysys.type_table.borrow()).is_number_literal(target_type);
+        let wide = self.tysys.type_table.borrow().wide_int_item(target_type);
+        if !is_number_literal && wide.is_none() {
+            return None;
+        }
 
         // Every shape the coercion admits, the negated `-NUM` among them, whose
         // coercion is keyed on the enclosing `Unary` node. Reading the one
@@ -8544,6 +8549,11 @@ impl<'a> Reify<'a> {
         let repr = match literal.kind {
             NumericLiteralKind::Number(repr) => repr.to_string(),
             NumericLiteralKind::Byte(raw) => unescape_byte(raw).ok()?.to_string(),
+        };
+
+        let Some(item) = wide else {
+            let text = number_literal_text(&repr, negated)?;
+            return Some(self.number_literal(text, target_type, expr.span()));
         };
 
         let parse_result = if item == CompilerItem::U128 {
@@ -8561,6 +8571,23 @@ impl<'a> Reify<'a> {
             &self.tysys.type_table.borrow(),
             expr.span(),
         ))
+    }
+
+    /// The `NumberLiteral` holding `text`.
+    fn number_literal(&self, text: String, type_id: TypeId, span: Span) -> TirExpr {
+        let mut tt = self.tysys.type_table.borrow_mut();
+        let string_type = tt.make_compiler_struct(CompilerItem::String);
+        TirExpr::new(
+            TirExprKind::StructLiteral {
+                struct_type: type_id,
+                fields: vec![TirStructField {
+                    value: TirExpr::new(TirExprKind::StringLiteral(text), string_type, span),
+                    field_index: 0,
+                }],
+            },
+            type_id,
+            span,
+        )
     }
 
     /// What a location literal at `span` reads: in a default, the site that
@@ -10746,7 +10773,7 @@ fn yield_each_of(func: &mut TirFunction, mut call: TirExpr) -> TirStmtKind {
     };
     let lent = frame.alloc(name.clone(), type_id, false);
     let read = TirExprKind::Local { index: lent, name };
-    let turn = yield_of(TirExpr::new(read, type_id, span));
+    let turn = yield_of(TirExpr::new(read, type_id, span).moved());
     TirStmtKind::WalkLoop {
         call,
         lent,

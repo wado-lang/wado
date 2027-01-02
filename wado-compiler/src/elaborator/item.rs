@@ -1644,7 +1644,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .types
             .decl_affine_params
             .insert(func.id, affine_params);
-        if ctx.delivers == ReturnKeyword::Return && func.lends().is_some() {
+        if ctx.delivers == ReturnKeyword::Return && func.yields() {
             ctx.delivers = ReturnKeyword::Yield;
             ctx.walks = func.walks;
         }
@@ -3164,6 +3164,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 function: func.name.clone(),
                 position: "return type".to_string(),
                 reference: scope.tysys.type_table.borrow().name(reference),
+                span: func.span,
+            });
+        }
+        if crosses_cm_boundary && func.walks {
+            let _ = scope.emit(TypeError::WalkAtCmBoundary {
+                function: func.name.clone(),
                 span: func.span,
             });
         }

@@ -2175,7 +2175,7 @@ let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
   data whose shape no struct can state; `from_value` decodes one into a type,
   `merge` layers one over another
 - [`core:base64`](./stdlib-core-base64.md) — base64 encoding and decoding
-- [`core:digest`](./stdlib-core-digest.md) — cryptographic hashes and HMAC (SHA-256)
+- [`core:digest`](./stdlib-core-digest.md) — cryptographic hashes and HMAC (SHA-256, SHA-384)
 - [`core:deflate`](./stdlib-core-deflate.md) — DEFLATE compression, raw or in
   the zlib and gzip formats
 - [`core:simd`](./stdlib-core-simd.md) — Wasm 128-bit SIMD, incl. Relaxed SIMD
@@ -2205,7 +2205,8 @@ let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
 - [`core:icu`](./stdlib-core-icu.md) — Unicode character properties, as code
   point ranges or per character; `Locale`, whose methods map case
   (`tr.uppercase(s)`); `Collator`, which compares strings the way a locale
-  sorts them; and `graphemes`, a string's user-perceived characters
+  sorts them; `graphemes`, a string's user-perceived characters; and the
+  normalization forms, such as `nfc`
 - [`core:kiln`](./stdlib-core-kiln.md) — Kiln IDL host bindings
 - [`core:benchmark`](./stdlib-core-benchmark.md) — benchmark timing/throughput utilities
 - [`core:fuel`](./stdlib-core-fuel.md) — `measure`, the fuel (Wasm instructions,

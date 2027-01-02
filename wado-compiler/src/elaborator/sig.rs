@@ -248,7 +248,8 @@ pub(crate) struct DeclSig {
     /// projection writes on it, since a call of one is a place. `None` when the
     /// declaration declares no return type.
     pub(crate) return_type: Option<TypeId>,
-    /// How a projection lends its result. `None` for a function that returns.
+    /// How a projection, or a walk, lends what it yields. `None` where the
+    /// caller is given a value.
     pub(crate) lends: Option<RefKind>,
     /// Whether it is a walk, which only a `for` calls.
     pub(crate) walks: bool,
@@ -277,6 +278,19 @@ pub(crate) fn call_type(
         .and(written)
         .and_then(|written| table.referent(written))
         .or(written)
+}
+
+/// The type of what a callee hands over, where a call of it has the type `call`
+/// and it lends as `lends` says: what [`call_type`] was given.
+pub(crate) fn handed_over_type(
+    call: TypeId,
+    lends: Option<RefKind>,
+    table: &RefCell<TypeTable>,
+) -> TypeId {
+    match lends {
+        Some(kind) => table.borrow_mut().make_ref_of(kind, call),
+        None => call,
+    }
 }
 
 /// The effect parameters `params` declare, `_` among them.
@@ -794,7 +808,7 @@ impl DeclSig {
 
     pub(crate) fn hands_over(&self) -> HandsOver {
         match self.lends {
-            Some(_) if self.walks => HandsOver::Each,
+            _ if self.walks => HandsOver::Each,
             Some(_) => HandsOver::Lent,
             None => HandsOver::Returned,
         }
@@ -802,11 +816,8 @@ impl DeclSig {
 
     /// The return type as the declaration writes it, `()` where it writes none.
     pub(crate) fn written_return(&self, type_table: &RefCell<TypeTable>) -> TypeId {
-        let ty = self.return_type.unwrap_or(TypeTable::UNIT);
-        match self.lends {
-            Some(kind) => type_table.borrow_mut().make_ref_of(kind, ty),
-            None => ty,
-        }
+        let call = self.return_type.unwrap_or(TypeTable::UNIT);
+        handed_over_type(call, self.lends, type_table)
     }
 
     /// Fill the signature's slots with `type_args`, positionally.

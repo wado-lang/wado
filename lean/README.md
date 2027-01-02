@@ -470,26 +470,33 @@ toolchain that the libraries the task builds import, those included.
   up to 2^15 and decodes on into the body from the same buffer, under the
   window the header sets (`hdrWin`). A header the spec does not read fails, with
   an error other than `TruncatedDeflateData`. `decode_parts_header_short`: on
-  fewer than two bytes, the stream pauses as it was.
+  fewer than two bytes, a zlib stream or a gzip member before its header pauses
+  as it was (`read_header_short`).
 - `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
   translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
   the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
-  (`PausedT`), copies those bytes and the next piece, a nonempty one, into the
-  stream's staging array, grown only where its block is too small, and decodes
-  on from the stop. It pauses again on all the input so far, ends where
+  (`PausedT`), copies those bytes and the next piece into the stream's staging
+  array, grown only where its block is too small, and decodes on from the
+  stop. It pauses again on all the input so far, ends where
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
   (`Bad`, `PieceOut`). Each way, the stream keeps the staging array beside the
   output (`OutS`). Where it pauses, it keeps at most `unreadBits / 8` bytes
   unread (`Live.unread`): the stop lies within a dynamic block's header, a
   symbol, or a stored block's header of the input's end (`Near`). So a call
-  stages at most `stageMax` bytes, those and a piece of at most 64 KiB.
+  stages at most `stageMax` bytes, those and a piece of at most 64 KiB. Each
+  paused predicate also records that the stream has staged bytes or has been
+  fed none, so a piece may be empty: a raw stream fed none, given an empty
+  piece, pauses as it was (`decode_piece_fresh`, from `decode_parts_body_empty`,
+  which `decode_body_empty` and `decode_blocks_empty` give).
 - `TranslatedInflatePiece.decode_piece_header`: `decode_piece` on a zlib stream
   paused before its header with the bytes it holds kept unread (`PausedH`)
   copies those bytes and the next piece into the staging array and reads the header
   from them. It pauses again where the two hold fewer than the header's two
   bytes, fails on a header the spec does not read, and past one it reads
-  decodes on into the body as `PieceOut` says (`PieceOutH`).
+  decodes on into the body as `PieceOut` says (`PieceOutH`). Fed none and
+  given an empty piece, a zlib stream or a gzip member pauses as it was
+  (`decode_piece_header_empty`).
 - `TranslatedInflateWindow.keep_window_ok`: `Output::keep_window` keeps only
   the output's last `keptOf` bytes, the window a match may still reach back
   into. `Live.keep`: the stream paused (`Live`: `Paused` or `PausedT`) on
@@ -497,7 +504,7 @@ toolchain that the libraries the task builds import, those included.
   dropped put back (`Result.prepend`). `Live.shift`: likewise past the input
   the stream has consumed (`Result.unshift`).
 - `TranslatedInflateUpdate.update_ok`: one call of the translated
-  `InflateStream::update` on a nonempty input, from a raw or zlib stream paused
+  `InflateStream::update` on any input, from a raw or zlib stream paused
   with its output at 0, lets the output grow by `max_output`, decodes the input
   in pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the
   window (`CallOut`). It pauses on all the input, ends where the spec's blocks
@@ -509,15 +516,15 @@ toolchain that the libraries the task builds import, those included.
   the input. The frontier's base, at least those eight
   bytes per byte, stays where the stream opened it, since `keep_window` keeps
   the output's block.
-- `TranslatedInflateHeader.update_header_ok`: one call of `update` on a
-  nonempty input, from a zlib stream paused before its header, reads the header
+- `TranslatedInflateHeader.update_header_ok`: one call of `update` on any
+  input, from a zlib stream paused before its header, reads the header
   in its first pass, then goes as `update_ok` does under the window the header
   sets (`CallOutH`). The first pass holds the header's two bytes whenever the
   stream and the input hold them together, since a piece from byte 0 is 1024
   bytes or the whole input. Short of them, the call returns nothing and pauses
   again.
-- `TranslatedInflateGzipLoop.update_gzip_ok`: one call of `update` on a
-  nonempty input, from a gzip member paused in its header (`PausedG`), reads
+- `TranslatedInflateGzipLoop.update_gzip_ok`: one call of `update` on any
+  input, from a gzip member paused in its header (`PausedG`), reads
   on in the header as the scan of all the input so far goes on (`gloop`), over
   as many of its passes as the header takes. The call pauses again where the
   scan pauses, fails where it fails, and past the header it goes on into the
@@ -538,7 +545,7 @@ toolchain that the libraries the task builds import, those included.
   allows, and never with `TruncatedDeflateData` (`Fails`). Where the spec ends
   a stream within all the pieces, and each call's `max_output` allows all it
   writes, no call fails and the calls end the stream. It needs every piece
-  nonempty and under 2^30 bytes, `T` at least `stageMax` and below 2^30, and
+  under 2^30 bytes, empty ones included, `T` at least `stageMax` and below 2^30, and
   each call to fit
   under 4 GiB past one frontier base `fb` (`Room`, for every call: `Fits`).
   `Room` counts the staging array, sized by `T`, and eight bytes for each byte
@@ -564,8 +571,11 @@ toolchain that the libraries the task builds import, those included.
   the stream allows. In its header a member is `PausedG`, past it `Fed`
   (`FedG`). Where the calls end the member, none failing, all they returned is
   what `gzipAt` writes from all the pieces. Where `gzipAt` decodes all the
-  pieces, and each call's `max_output` allows all it writes, no call fails and
-  the calls end the member, under a `window_bits` of 15.
+  pieces under the window the stream allows, and each call's `max_output`
+  allows all it writes, no call fails and the calls end the member.
+  `TranslatedInflateGzip.gzipAt_widens`: where `gzipAt` decodes a member under
+  a window of at most 32 KiB, it decodes it the same under 32 KiB. So under a
+  `window_bits` of 15 this covers every member the spec decodes.
   `TranslatedInflateGzipScan.gloop_whole`: a header the spec reads within the
   input, the scan reads whole.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
@@ -918,10 +928,10 @@ them, and `decode` hands them back to the caller.
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
-| `core:deflate` deflate, `-O2` | 38 MB/s  |
-| `core:deflate` inflate, `-O2` | 223 MB/s |
-| Lean decoder (spec) inflate   | 31 MB/s  |
-| Lean Adler-32 and CRC-32      | 138 MB/s |
+| `core:deflate` deflate, `-O2` | 27 MB/s  |
+| `core:deflate` inflate, `-O2` | 201 MB/s |
+| Lean decoder (spec) inflate   | 25 MB/s  |
+| Lean Adler-32 and CRC-32      | 117 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.

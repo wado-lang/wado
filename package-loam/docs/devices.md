@@ -330,6 +330,8 @@ each symbolic axis whether it can promise that, at build time:
   the generator refuses the lengths it reads.
 - A length the graph owes equal to a sum with a refused length is refused
   too, since its capacity would not match the refused length's exact extent.
+- A length an `If` compares with a number, where its then branch is checked at
+  that number, is refused, since the branch holds at no capacity.
 - Any other operation that reads across a padded axis, such as a split of it
   into axes it never lines up with, makes the generator refuse to pad that
   axis. It then compiles one program per length of that axis, and `loam dump`
@@ -365,10 +367,10 @@ The generated module takes them so:
   lengths. A graph with a cache passes it to `compute` too, as the next
   section says.
 
-An `If` whose condition the shape class decides is chosen when the graph is
-built. One whose condition depends on a value is a `case` with both branches
-on PJRT. On WebGPU one on an input takes its branch on the host, and any other
-reads its condition back and runs the branch it names.
+An `If` on an input, or on whether two lengths are equal, takes its branch on
+the host, and the program recorded holds that branch alone. Any other is a
+`case` with both branches on PJRT, and on WebGPU reads its condition back and
+runs the branch it names.
 
 ### The cache is a buffer of fixed capacity, written in place
 

@@ -277,11 +277,11 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(110)
 
 type "functype//core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<f32>::lowered$cold0$dae[self,width,$v_3]" = fn(i32);  // TypeId(111)
 
-type "functype//core:linear/$field_ref$core:linear/LinearArray<u8>$i32$sroa[v.len]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(112)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:linear/Block>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(112)
 
-type "functype//core:linear/$field_ref$core:linear/LinearArray<f32>$i32$sroa[v.len]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(113)
+type "functype//core:linear/$field_ref$core:linear/LinearArray<u8>$i32$sroa[v.len]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(113)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:linear/Block>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(114)
+type "functype//core:linear/$field_ref$core:linear/LinearArray<f32>$i32$sroa[v.len]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(114)
 
 type "functype//core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered$finish$sroa[frame.$carried_1]" = fn(ref "core:linear//core:prelude/slice.wado/Slice<u8>^core:linear/ListArg<u8>::lowered$frame");  // TypeId(115)
 
@@ -1792,6 +1792,11 @@ i32::MAX / width: "), used: 19 }), struct.new "core:prelude/string.wado//String"
     unreachable;
 }
 
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:linear/Block>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Block"), used: 5 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
 fn "core:linear/$field_ref$core:linear/LinearArray<u8>$i32$sroa[v.len]"(v, index) {
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: v };
@@ -1806,11 +1811,6 @@ fn "core:linear/$field_ref$core:linear/LinearArray<f32>$i32$sroa[v.len]"(v, inde
     } else {
         unreachable;
     });
-}
-
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:linear/Block>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Block"), used: 5 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
 fn "core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered$finish$sroa[frame.$carried_1]"(frame) {

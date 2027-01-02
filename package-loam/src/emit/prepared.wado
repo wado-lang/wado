@@ -19,9 +19,11 @@ use { ExpertPlan } from "./experts.wado";
 use { Literals, graph_literals, kept_literals } from "./literals.wado";
 use {
     Carrier,
+    Decider,
     EmitError,
     Grown,
     GrownLength,
+    HeldCondition,
     Names,
     UnmappedDtype,
     capacity_key,
@@ -63,7 +65,7 @@ internal struct Prepared {
     internal kept: List<String>,
     internal grown: List<GrownLength>,
     internal padded: List<String>,
-    internal conditions: List<String>,
+    internal conditions: List<HeldCondition>,
     internal experts: ExpertPlan,
 }
 
@@ -111,7 +113,11 @@ impl Prepared {
         let grown = grown_lengths(&checked, &crossing, &carriers)?;
         let padded = padded_symbols(&graph, &checked, &carriers);
         let inputs: List<String> = crossing.taken(&graph).into_iter().map(|vi| vi.name).collect();
-        let conditions = held_conditions(&graph, &checked, &inputs);
+        let mut conditions: List<HeldCondition> = [];
+        let mut fields = NameRegistry::new();
+        for let [decider, condition] of deciders(&graph, &checked, &inputs, &carriers).entries() {
+            conditions.push(HeldCondition { decider, field: fields.fresh(names.get(&condition), condition) });
+        }
         return Result::Ok(
             Prepared { axes, literals, crossing, carriers, names, kept, grown, padded, conditions, experts },
         );
@@ -297,24 +303,34 @@ fn grown_lengths(
 /// The value the graph owes `symbol` to be, where it owes it to equal a sum
 /// of the other inputs' lengths: `symbol` once in a slack owed to be 0,
 /// beside no grown length. A branch owes it where it runs, and a branch that
-/// reads no past owes it nothing, so each scope that solves it must agree.
+/// reads no past owes it nothing, so the value is one that each scope that
+/// solves it finds at the lengths it fixes.
 fn owed_value(checked: &Checked, symbol: &String, grown: &List<Grown>) -> Option<Poly> {
-    let mut value: Option<Poly> = null;
-    for let owed of scopes_owed(&checked) {
-        let Some(found) = solved_in(&owed, &symbol, &grown) else {
-            continue;
-        };
-        if let Some(v) = value && v != found {
-            return null;
+    let mut found: List<[Poly, HashMap<String, i64>]> = [];
+    for let scope of scopes_owed(&checked) {
+        if let Some(value) = solved_in(&scope.owed, &symbol, &grown) {
+            found.push([value, scope.fixed]);
         }
-        value = Option::Some(found);
     }
-    return value;
+    for let [value, _] of &found {
+        if found.into_iter().all(&|other| value.given(&other.1) == Option::Some(other.0)) {
+            return Option::Some(value);
+        }
+    }
+    return null;
+}
+
+/// What a scope owes, and the lengths it fixes.
+internal struct ScopeOwed {
+    internal owed: List<Condition>,
+    internal fixed: HashMap<String, i64>,
 }
 
 /// What `checked` owes and what each region in it owes, scope by scope.
-internal fn scopes_owed(checked: &Checked) -> List<List<Condition>> {
-    let mut all: List<List<Condition>> = [checked.owed];
+internal fn scopes_owed(checked: &Checked) -> List<ScopeOwed> {
+    let mut all: List<ScopeOwed> = [
+        { owed: checked.owed, fixed: checked.fixed },
+    ];
     for let scopes of checked.regions.values() {
         for let within of scopes {
             all.extend(&scopes_owed(&within));
@@ -379,22 +395,33 @@ impl Crossing {
     }
 }
 
-/// Each input among `inputs` some `If` in `graph` branches on, in the order
-/// the `If`s come.
-fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<String>) -> List<String> {
-    let mut found: List<String> = [];
+/// What decides each `If` in `graph` the host can, in the order the `If`s come,
+/// with the first condition it decides: one of `inputs`, or lengths `carriers`
+/// bind.
+fn deciders(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    inputs: &List<String>,
+    carriers: &List<Carrier>,
+) -> HashMap<Decider, String> {
+    let mut found: HashMap<Decider, String> = HashMap::new();
     for let operation of &graph.nodes {
-        if operation.op matches { _::If } {
-            let condition = operation.operands[0];
-            if inputs.contains(&condition) && !found.contains(&condition) {
-                found.push(condition);
+        if operation.op matches { If(_) } {
+            let decider = Decider::of(&operation);
+            let on_host = match &decider {
+                Input(c) => inputs.contains(&c),
+                Lengths(p) => p
+                    .symbols()
+                    .into_iter()
+                    .all(&|s| carriers.into_iter().any(&|c| c.solved.symbol == s)),
+            };
+            if on_host {
+                found.try_insert(decider, operation.operands[0]);
             }
         }
         for let region of regions(&operation, &checked) {
-            for let c of held_conditions(&region.graph, &region.checked, &inputs) {
-                if !found.contains(&c) {
-                    found.push(c);
-                }
+            for let [decider, condition] of deciders(&region.graph, &region.checked, &inputs, &carriers).entries() {
+                found.try_insert(decider, condition);
             }
         }
     }

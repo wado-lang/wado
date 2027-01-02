@@ -1140,9 +1140,7 @@ impl<'a> Unparser<'a> {
         self.output.push_str(&f.name);
         self.unparse_generic_params(&f.type_params);
         self.delimited_params(&f.params, f.params_span, |s| {
-            if let Some(ret) = &f.return_type
-                && !ret.is_unit()
-            {
+            if let Some(ret) = f.printed_result() {
                 s.output.push_str(" -> ");
                 s.emit_kw_if(f.walks, "yield ");
                 s.unparse_type(ret);
@@ -4209,9 +4207,7 @@ pub fn unparse_function_signature_into(f: &Function, output: &mut String) {
     output.push_str(&f.name);
     unparse_generic_params_into(&f.type_params, output);
     delimited_into("(", ")", &f.params, output, unparse_param_into);
-    if let Some(ret) = &f.return_type
-        && !ret.is_unit()
-    {
+    if let Some(ret) = f.printed_result() {
         output.push_str(" -> ");
         emit_kw_if_into(f.walks, "yield ", output);
         unparse_type_into(ret, output);

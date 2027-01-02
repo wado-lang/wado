@@ -792,7 +792,8 @@ theorem grun_gzipAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : TranslatedI
     · cases hD
     simp only [trLen] at hq
     rw [← Zlib.Resume.inflateRun_rest] at h
-    rw [gzipAt_run x 0 hH hi, Zlib.Window.inflateRun_widens hW h]
+    refine gzipAt_widens hW ?_
+    rw [gzipAt_run x 0 hH hi, h]
     simp only [trRes, chkOf] at hck
     by_cases h1 : crc32 st.out = UInt32.ofNat (lev x ((st.pos + 7) / 8) 4)
     · by_cases h2 : UInt32.ofNat st.out.size = UInt32.ofNat (lev x ((st.pos + 7) / 8 + 4) 4)
@@ -822,17 +823,17 @@ theorem grun_settled (W : Nat) (x y : ByteArray) (e : Error) (s : Zlib.State) (h
   · rw [hset (by rw [hx]; intro g q e; cases e), hx] at h'
     cases h'
 
-/-- Where the spec's gzip member at byte 0 of `x` decodes, `grun` under its
-window ends on `x` with what it wrote and the trailer past it whole and
+/-- Where the spec's gzip member at byte 0 of `x` decodes under a window `W`,
+`grun` under `W` ends on `x` with what it wrote and the trailer past it whole and
 checking. -/
-theorem gzipAt_grun {x out : ByteArray} {n : Nat} (h : gzipAt x 0 = .ok (out, n)) :
-    ∃ st, grun 32768 x = .ok () st ∧ st.out = out ∧ TrOk .Gzip x st := by
+theorem gzipAt_grun {x out : ByteArray} {W n : Nat} (h : gzipAt x 0 W = .ok (out, n)) :
+    ∃ st, grun W x = .ok () st ∧ st.out = out ∧ TrOk .Gzip x st := by
   rcases hh : gzipHeader x 0 with e | ⟨hd, i⟩
   · simp [gzipAt, gzipHeaderEnd_eq, hh, bind, Except.bind] at h
   have hi : i ≤ x.size := Nat.le_of_not_lt fun hlt =>
     gzipAt_past x 0 (fun hd' i' h' => by rw [hh] at h'; cases h'; exact hlt) _ h
   rw [gzipAt_run x 0 hh hi] at h
-  rcases hR : inflateRun x i with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
+  rcases hR : inflateRun x i W with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
   obtain ⟨h1, h2, h3⟩ := tail_ok x st.out _ _ h
   have h8 := TranslatedDecompress.u32le_end h2
   rw [u32le_ok x _ (by omega), Except.ok.injEq] at h1 h2

@@ -9,7 +9,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
-import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
+import { CASES, DOC_CASE, documentsExpected, producesExpected, runOptions } from "./test-cases.mjs";
 import { SHIMS } from "./shims/map.js";
 import { OPT_LEVELS } from "./run-options.js";
 
@@ -35,7 +35,7 @@ URL.createObjectURL = (blob) => `data:text/javascript;base64,${Buffer.from(sourc
 // the bundle stubs node:fs out; without `process` it fetches them instead.
 delete globalThis.process;
 
-const { run, compile, transpileToModule } = await import(pathToFileURL(join(WEB, "playground.js")).href);
+const { run, doc, compile, transpileToModule } = await import(pathToFileURL(join(WEB, "playground.js")).href);
 const examples = JSON.parse(await readFile(join(WEB, "examples.json"), "utf8"));
 
 let failed = 0;
@@ -55,6 +55,16 @@ for (const c of CASES) {
     return JSON.stringify(out);
   });
 }
+await check("doc", async () => {
+  const out = await doc(DOC_CASE.src);
+  if (!documentsExpected(out)) throw new Error(JSON.stringify(out));
+  return `${out.markdown.length}B Markdown, ${out.html.length}B HTML`;
+});
+await check("doc refuses a program with an error", async () => {
+  const error = await doc(`pub fn f() -> i32 { return ""; }`).then(() => null, (e) => e);
+  if (!error?.message.includes("playground.wado")) throw new Error(`not refused: ${error}`);
+  return error.message;
+});
 for (const [key, bad] of [
   ["files", { "./in.txt": "x" }],
   ["files", null],

@@ -15,10 +15,10 @@ So a new algorithm arrives as a new key type, and a key type can only ever
 verify with itself.
 
 An asymmetric algorithm has two key types, and each implements one half.
-`P256PrivateKey` signs and `P256PublicKey` verifies, so a verifier cannot be
-handed the key that signs. `crypto-ecdsa`'s keys are `ES256`'s key types as they
-are: a P-256 key there signs with SHA-256 and nothing else, which is what
-RFC 7518 §3.4 calls `ES256`.
+`P384PrivateKey` signs and `P384PublicKey` verifies, so a verifier cannot be
+handed the key that signs. `crypto-ecdsa`'s keys are `ES384`'s key types as they
+are: a P-384 key there signs with SHA-384 and nothing else, which is what
+RFC 7518 §3.4 calls `ES384`.
 
 ## Algorithms Are a Trait, Not an Enum
 
@@ -141,4 +141,4 @@ cannot feed the parser without the key.
   deterministic nonce (RFC 6979): a repeated nonce discloses the key, and
   randomness is an effect a signer may not have.
 - Bring published vectors, malformed inputs among them. `HS256` has RFC 7515
-  A.1's, and `ES256` A.3's.
+  A.1's. `ES384` has RFC 6979 A.2.6's and Project Wycheproof's.

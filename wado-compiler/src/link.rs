@@ -10,7 +10,9 @@ use crate::hashmap::IndexMap;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
-use crate::tir::{BuiltinDeclarations, TirFunction};
+use crate::tir::BuiltinDeclarations;
+#[cfg(debug_assertions)]
+use crate::tir::TirFunction;
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan;
 
@@ -85,7 +87,7 @@ pub fn link(package: Package) -> FlatPackage {
         entry_module_source: package.entry_module_source,
         type_table,
         interner: package.interner,
-        resource_wrappers: package.resource_wrappers,
+        dispatch_wrappers: package.dispatch_wrappers,
         handler_slots: package.handler_slots,
         functions,
         structs,

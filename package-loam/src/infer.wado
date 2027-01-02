@@ -7,9 +7,20 @@ use { Extent, solved } from "./extent.wado";
 use { module_names } from "./idents.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
 use { Axes, Axis, AxisConflict, Shape } from "./shape.wado";
-use { SliceBounds, axis_indices, count_of, fits, fold, in_width, known_polys, shape_of } from "./fold.wado";
+use {
+    SliceBounds,
+    axis_indices,
+    count_of,
+    fits,
+    fold,
+    in_width,
+    integer_polys,
+    known_polys,
+    shape_of,
+} from "./fold.wado";
 use {
     Dim,
+    Elements,
     Form,
     Graph,
     InPlace,
@@ -24,7 +35,7 @@ use {
     rank_apart,
 } from "./graph.wado";
 use { WrittenBody, function_body, stretched_operands } from "./function.wado";
-use { BodyStep, InlinedGraph } from "./function/body.wado";
+use { BodyStep, InlinedGraph, ints_holder } from "./function/body.wado";
 use {
     ATTENTION_FACTS,
     AttentionOperands,
@@ -264,9 +275,76 @@ pub struct Checked {
     pub regions: HashMap<String, List<Checked>> = HashMap::new(),
     /// Which axes the meetings made one, while stage 0 solves them.
     pub axes: Axes = Axes {},
+    /// Of a bool of one element the run computes from lengths alone, the
+    /// polynomial that is 0 exactly where it is true.
+    pub zero_where: HashMap<String, Poly> = HashMap::new(),
+    /// The lengths every run of the scope has, by their symbols: what the
+    /// conditions of the branches around it say.
+    pub fixed: HashMap<String, i64> = HashMap::new(),
 }
 
 impl Checked {
+    /// Fixes the length `symbol` at `n` in all the scope holds.
+    fn fix(&mut self, symbol: String, n: i64) {
+        self.fixed[symbol] = n;
+        let fixed = self.fixed;
+        for let name of self.shapes.keys() {
+            for let axis of &mut self.shapes[name].axes {
+                axis = axis.given(&fixed);
+            }
+        }
+        self.axes.fix(&fixed);
+        for let name of self.holders.keys() {
+            self.holders[name].extents = self.holders[name].extents.map(
+                &|extents| extents.into_iter().map(|e| e.map(&|e| e.given(&fixed))).collect(),
+            );
+        }
+        for let name of self.known.keys() {
+            let integers = match &self.known[name].elements {
+                Symbolic(values) => Option::Some(all_given(&values, &fixed)),
+                _ => null,
+            };
+            if let Some(values) = integers {
+                self.known[name].elements = Elements::integers(values);
+            }
+        }
+        for let name of self.lengths.keys() {
+            self.lengths[name] = all_given(&self.lengths[name], &fixed);
+        }
+        for let name of self.zero_where.keys() {
+            self.zero_where[name] = self.zero_where[name].given(&fixed).unwrap_or(self.zero_where[name]);
+        }
+        self.counts = all_given(&self.counts, &fixed).into_iter().filter(|c| c.as_constant() matches { null }).collect();
+    }
+
+    /// Whether the scope, a region of `around`, runs at a length `around` leaves
+    /// open. What holds of it then need not hold around it.
+    internal fn fixes_more(&self, around: &Checked) -> bool {
+        return self.fixed.len() > around.fixed.len();
+    }
+
+    /// Write each axis the scope and its regions hold as `axes` reads it.
+    fn settle(&mut self, axes: &Axes) {
+        for let name of self.shapes.keys() {
+            self.shapes[name] = axes.read_shape(&self.shapes[name]);
+        }
+        for let output of self.regions.keys() {
+            for let within of &mut self.regions[output] {
+                within.settle(&axes);
+            }
+        }
+    }
+
+    /// The polynomial that is 0 exactly where `condition`, a bool of one
+    /// element, is true, a constant one where the build knows it, or `None`
+    /// where more than lengths decide it.
+    fn decided(&self, condition: &String) -> Option<Poly> {
+        if let Some({ elements: Bools(v), .. }) = self.known.get(condition) {
+            return Option::Some(Poly::constant(if v[0] { 0 } else { 1 }));
+        }
+        return self.zero_where.get(condition);
+    }
+
     /// Whether the scope holds a value named `name`.
     fn defines(&self, name: &String) -> bool {
         return self.shapes.contains_key(name) || self.known.contains_key(name) || self.holders.contains_key(name);
@@ -275,7 +353,22 @@ impl Checked {
     /// The shape of each operand of `operation`, `None` for one that has none,
     /// such as a holder.
     fn operand_shapes(&self, operation: &CoreNode<CoreOp>) -> List<Option<Shape>> {
-        return operation.operands.into_iter().map(|x| self.shapes.get(x)).collect();
+        // A closure would copy the scope it reads.
+        let mut shapes: List<Option<Shape>> = [];
+        for let x of &operation.operands {
+            shapes.push(self.shapes.get(x));
+        }
+        return shapes;
+    }
+
+    /// The element of each operand of `operation`, `None` where no kernel holds
+    /// it.
+    fn operand_elements(&self, operation: &CoreNode<CoreOp>) -> List<Option<ElementKind>> {
+        let mut elements: List<Option<ElementKind>> = [];
+        for let x of &operation.operands {
+            elements.push(self.elements.get(x));
+        }
+        return elements;
     }
 
     /// ONNX's name for the element `tensor` holds, where the build knows it.
@@ -290,6 +383,16 @@ impl Checked {
     pub fn element_type(&self, tensor: &String) -> String {
         return if self.texts.contains(tensor) { "String" } else { `${self.elements[tensor]}` };
     }
+}
+
+/// Each of `values` where each symbol `lengths` holds is what it holds, itself
+/// where it then has no value.
+fn all_given(values: &List<Poly>, lengths: &HashMap<String, i64>) -> List<Poly> {
+    let mut given: List<Poly> = [];
+    for let p of values {
+        given.push(p.given(&lengths).unwrap_or(p));
+    }
+    return given;
 }
 
 /// Where each axis a scope names first took its name, and each region's, keyed
@@ -435,7 +538,7 @@ internal fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -
     for let operation of graph.nodes {
         let output = operation.results[0];
         let op = match operation.op {
-            _::If => RunOp::If,
+            If(decided) => RunOp::If(decided),
             Scan(states) => RunOp::Scan(states),
             Host(h) => RunOp::Host(h),
             Attention(options) => RunOp::Attention(options),
@@ -463,7 +566,7 @@ fn lifted(graph: &Graph<CoreNode<RunOp>>) -> Graph<CoreNode<CoreOp>> {
             match operation.op {
                 Computed(c) => CoreOp::Computed(c),
                 Attention(options) => CoreOp::Attention(options),
-                _::If => CoreOp::If,
+                If(decided) => CoreOp::If(decided),
                 Scan(states) => CoreOp::Scan(states),
                 Host(h) => CoreOp::Host(h),
             },
@@ -877,6 +980,20 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
                 core.push(operation);
                 continue;
             },
+            Moved({ operand, to, result }) => {
+                let rank = computed_shape(&operand, &mut scope)?.rank();
+                let to = axis_indices(&[to], rank).map_err(&|reason| refusal(&node, reason))?[0];
+                let mut order: List<i64> = (1..<rank as i64).into_iter().collect();
+                order.insert(to, 0);
+                Node {
+                    op: _::Transpose,
+                    outputs: [result],
+                    inputs: [operand],
+                    attrs: [ints_holder("perm", &order)],
+                    is_core: true,
+                    written_for: Option::Some(node.origin()),
+                };
+            },
             One(written) => Node { ..written, written_for: Option::Some(node.origin()) },
         };
         if !written.is_core {
@@ -885,7 +1002,7 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
         }
         admitted(&written, &scope)?;
         if written.op == OnnxOp::If {
-            core.push(branched(&written, &mut scope)?);
+            core.extend(&branched(&written, &mut scope, &graph)?);
             continue;
         }
         if written.op == OnnxOp::Scan {
@@ -936,6 +1053,20 @@ fn held_constant(name: String, k: Known, origin: &Origin, scope: &mut Checked) -
     return Result::Ok(constant);
 }
 
+/// `graph`'s constants as operations of `node`, which writes the graph out.
+fn written_constants(
+    graph: &Graph<Node>,
+    node: &Node,
+    scope: &mut Checked,
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let origin = node.origin();
+    let mut core: List<CoreNode<CoreOp>> = [];
+    for let [name, k] of graph.constants.entries() {
+        core.push(held_constant(name, k, &origin, &mut scope)?);
+    }
+    return Result::Ok(core);
+}
+
 /// The core operations of `inlined`, which the body of `node` runs among its own,
 /// `around` being the graph that holds the node.
 fn checked_inline(
@@ -946,11 +1077,7 @@ fn checked_inline(
 ) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let { graph, operand } = inlined;
     assert graph.initializers.is_empty();
-    let origin = node.origin();
-    let mut core: List<CoreNode<CoreOp>> = [];
-    for let [name, k] of graph.constants.entries() {
-        core.push(held_constant(name, k, &origin, &mut scope)?);
-    }
+    let mut core = written_constants(&graph, &node, &mut scope)?;
     let [x, y] = [graph.inputs[0], graph.outputs[0]];
     let handed = Node {
         op: _::Identity,
@@ -1037,8 +1164,8 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
         no_texts(&site, &operation.operands, &scope)?;
     }
     match &operation.op {
-        _::If => {
-            return rebranched(&operation, &mut scope);
+        If(decided) => {
+            return rebranched(&operation, &decided, &mut scope);
         },
         Scan(states) => {
             return rescanned(&operation, states, &mut scope);
@@ -1062,6 +1189,9 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             let results = typed_results(&operation, &op, &mut scope)?;
             hold_results(&operation, results, &mut scope)?;
             let output = operation.results[0];
+            if op matches { Compare(_::Eq) } && let Some(apart) = lengths_apart(&operation.operands, &scope.known) {
+                scope.zero_where[output] = apart;
+            }
             let keeps_numbers = match &op {
                 Concat(_) | Reshape(_) | Carry(_) => true,
                 Convert(to) => to matches { _::I64 | _::I32 },
@@ -1069,7 +1199,7 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             };
             if keeps_numbers
                 && scope.shapes[output].rank() <= 1
-                && operation.operands.into_iter().all(&|x| scope.elements.get(x) matches { Some(_::I64 | _::I32) }) {
+                && scope.operand_elements(&operation).into_iter().all(&|e| e matches { Some(_::I64 | _::I32) }) {
                 scope.joined[output] = operation.operands;
             }
         },
@@ -1286,11 +1416,14 @@ fn typed_results(
 ) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
     let origin = operation.origin;
     let shapes = scope.operand_shapes(&operation);
-    let elements: List<Option<ElementKind>> = operation.operands.into_iter().map(|x| scope.elements.get(x)).collect();
+    let elements = scope.operand_elements(&operation);
     let operand = |index: i32| shapes[index].unwrap();
     let element = |index: i32| elements[index];
     let computes = op.facts().computes;
-    let shared = computes.map(&|c| shared_element(&origin, &operation.operands, &scope.elements, c));
+    let shared = match computes {
+        Some(c) => Option::Some(shared_element(&origin, &operation.operands, &scope.elements, c)),
+        null => null,
+    };
     let computed = || shared.unwrap();
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
         &origin,
@@ -1540,6 +1673,14 @@ fn typed_results(
     ]);
 }
 
+/// How far apart `operands`, two integers the lengths decide, are. `None` where
+/// they are anything else.
+fn lengths_apart(operands: &List<String>, known: &HashMap<String, Known>) -> Option<Poly> {
+    let a = integer_polys(&known.get(operands[0])?.elements)?;
+    let b = integer_polys(&known.get(operands[1])?.elements)?;
+    return if a.len() == 1 && b.len() == 1 { a[0].try_sub(&b[0]) } else { null };
+}
+
 /// The one element `operands` share where the build knows theirs, one that
 /// `computes` admits; `origin` computes in it.
 fn shared_element(
@@ -1570,38 +1711,102 @@ fn shared_element(
     return Result::Ok(element);
 }
 
-/// An `If` as its core operation, each branch checked in a scope of its own.
-fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
+/// The core operations of an `If`: the branch it takes, where the build knows
+/// it, and otherwise one operation, each branch checked in a scope of its own.
+fn branched(node: &Node, scope: &mut Checked, around: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
     materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
     branch_condition(&node, &node.inputs[0], &scope)?;
-    let [then_branch, then_scope] = checked_branch(&node, "then_branch", &scope)?;
-    // The branches and the graph around them solve one set of classes, so a
-    // weight a branch reads is named as the graph holds it.
-    scope.axes = then_scope.axes;
-    let [else_branch, else_scope] = checked_branch(&node, "else_branch", &scope)?;
-    scope.axes = else_scope.axes;
+    let decided = scope.decided(&node.inputs[0]);
+    if let Some(p) = decided && let Some(apart) = p.as_constant() {
+        return taken_branch(&node, if apart == 0 { "then_branch" } else { "else_branch" }, &mut scope, &around);
+    }
+    let then_graph = branch_of(&node, "then_branch")?;
+    let else_graph = branch_of(&node, "else_branch")?;
+    let mut then_scope = then_region(&scope, &decided);
+    let then_branch = checked_graph(then_graph, &mut then_scope)?;
+    scope.axes = axes_past(&mut then_scope, &scope);
+    let mut else_scope = region_scope(&scope);
+    let else_branch = checked_graph(else_graph, &mut else_scope)?;
+    scope.axes = axes_past(&mut else_scope, &scope);
     let regions: List<Graph<CoreNode<CoreOp>>> = [then_branch, else_branch];
     joined_branches(&node, &node.outputs, &regions, [then_scope, else_scope], &mut scope)?;
-    return Result::Ok(CoreNode {
-        op: CoreOp::If,
-        operands: node.inputs,
-        results: node.outputs,
-        origin: node.origin(),
-        regions,
-    });
+    return Result::Ok([
+        CoreNode {
+            op: CoreOp::If(decided),
+            operands: node.inputs,
+            results: node.outputs,
+            origin: node.origin(),
+            regions,
+        },
+    ]);
 }
 
-/// `branched` for an `If` already in core operations.
-fn rebranched(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
+/// `branched` for an `If` already in core operations, its condition `decided`
+/// as `CoreOp::If` holds it.
+fn rebranched(operation: &CoreNode<CoreOp>, decided: &Option<Poly>, scope: &mut Checked) -> Result<(), InferError> {
     let origin = operation.origin;
     let condition = operation.operands[0];
     materialize(&condition, &scope.known, &mut scope.shapes, &mut scope.axes)?;
     branch_condition(&origin, &condition, &scope)?;
-    let then_scope = rechecked_region(&operation.regions[0], &scope)?;
-    scope.axes = then_scope.axes;
-    let else_scope = rechecked_region(&operation.regions[1], &scope)?;
-    scope.axes = else_scope.axes;
+    let mut then_scope = then_region(&scope, &decided);
+    rechecked_graph(&operation.regions[0], &mut then_scope)?;
+    scope.axes = axes_past(&mut then_scope, &scope);
+    let mut else_scope = region_scope(&scope);
+    rechecked_graph(&operation.regions[1], &mut else_scope)?;
+    scope.axes = axes_past(&mut else_scope, &scope);
     return joined_branches(&origin, &operation.results, &operation.regions, [then_scope, else_scope], &mut scope);
+}
+
+/// The scope an `If`'s then branch is checked in: where its condition asks
+/// whether one length is a number, the branch runs at that number alone.
+fn then_region(scope: &Checked, decided: &Option<Poly>) -> Checked {
+    let mut inner = region_scope(&scope);
+    if let Some(p) = decided && let Some([symbol, n]) = p.root() {
+        inner.fix(symbol, n);
+    }
+    return inner;
+}
+
+/// The axes of the scope `around` a region checked in `inner`, once it is. The
+/// two solve one set of classes, so a weight the region reads is named as the
+/// graph holds it. What a region of fixed lengths solved holds at those lengths
+/// alone, so it is written into that region's shapes and stays there.
+fn axes_past(inner: &mut Checked, around: &Checked) -> Axes {
+    inner.axes.depth -= 1;
+    let solved = inner.axes;
+    if !inner.fixes_more(&around) {
+        return solved;
+    }
+    inner.settle(&solved);
+    return around.axes.with_classes_of(&solved);
+}
+
+/// The core operations of the branch `attr` of `node`, which every run takes,
+/// written out in the graph `around`. The other branch need not hold.
+fn taken_branch(
+    node: &Node,
+    attr: String,
+    scope: &mut Checked,
+    around: &Graph<Node>,
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let graph = branch_of(&node, attr)?.named_under(&`${node.name()}/${attr}`);
+    let mut core = written_constants(&graph, &node, &mut scope)?;
+    for let own of &graph.nodes {
+        core.extend(&checked_node(&own, &mut scope, &around)?);
+    }
+    for let [i, vi] of graph.outputs.into_iter().enumerate() {
+        let handed = Node {
+            op: _::Identity,
+            outputs: [node.outputs[i]],
+            inputs: [vi.name],
+            attrs: [],
+        };
+        core.extend(&checked_node(&handed, &mut scope, &around)?);
+        let before = scope.owed.len();
+        close_declared(&ValueInfo { ..vi, name: node.outputs[i] }, &mut scope)?;
+        owe_with_last(&mut core, &scope.owed[before..<scope.owed.len()].to_list(), &scope.known);
+    }
+    return Result::Ok(core);
 }
 
 /// Each of an `If`'s `results` the axes both branches give it. An axis the two
@@ -1643,11 +1848,12 @@ fn joined_branches<L: Located>(
                 scope.axes.read(&t.axes[j]),
                 scope.axes.read(&e.axes[j]),
             ];
-            let extent = owed_alike(&a.extent, &then_scope.owed, &b.extent, &else_scope.owed).unwrap_or(
+            let extent = owed_alike(&a.extent, &then_scope, &b.extent, &else_scope).unwrap_or(
                 Extent::symbol(&`${output}[${j}]`),
             );
+            // The else branch's, whose parts no fixed length cut.
             axes.push(if a.name == b.name {
-                Axis { ..a, extent };
+                Axis { ..b, extent };
             } else {
                 new_axis(&output, j, extent, &mut scope.axes);
             });
@@ -1661,18 +1867,18 @@ fn joined_branches<L: Located>(
     return Result::Ok(());
 }
 
-/// One length that `a`, where `a_owed` holds, and `b`, where `b_owed` holds,
-/// both are: either of them, or either moved by an equality its branch owes.
-/// A branch owes its equalities wherever it runs, so the output takes that
-/// length from either.
-fn owed_alike(a: &Extent, a_owed: &List<Condition>, b: &Extent, b_owed: &List<Condition>) -> Option<Extent> {
+/// One length that `a` of the branch checked in `of_a`, and `b` of that in
+/// `of_b`, both are: either of them, or either moved by an equality its branch
+/// owes. A branch owes its equalities, and has its fixed lengths, wherever it
+/// runs, so the output takes that length from either.
+fn owed_alike(a: &Extent, of_a: &Checked, b: &Extent, of_b: &Checked) -> Option<Extent> {
     let [x, y] = [
         a.poly(),
         b.poly(),
     ];
     let [x_ties, y_ties] = [
-        equalities(&a_owed),
-        equalities(&b_owed),
+        equalities(&of_a.owed),
+        equalities(&of_b.owed),
     ];
     let mut candidates: List<Poly> = [x, y];
     for let [length, ties] of [
@@ -1686,7 +1892,10 @@ fn owed_alike(a: &Extent, a_owed: &List<Condition>, b: &Extent, b_owed: &List<Co
         }
     }
     for let c of candidates {
-        if owed_equal(&x, &c, &x_ties) && owed_equal(&y, &c, &y_ties) {
+        if let Some(in_a) = c.given(&of_a.fixed)
+            && let Some(in_b) = c.given(&of_b.fixed)
+            && owed_equal(&x, &in_a, &x_ties)
+            && owed_equal(&y, &in_b, &y_ties) {
             return Extent::of(c);
         }
     }
@@ -1704,10 +1913,16 @@ fn owed_equal(a: &Poly, b: &Poly, ties: &List<Poly>) -> bool {
 
 /// Give `scope` the shape `branch` read each of `scope`'s constants under, so
 /// the constant is spelled once around the branches. It is one tensor, so where
-/// `scope` holds it already, the two shapes meet.
+/// `scope` holds it already, the two shapes meet. The axes it met at lengths
+/// `branch` fixes are not its own, so it takes new ones.
 fn hoist_constants<L: Located>(node: &L, scope: &mut Checked, branch: &Checked) -> Result<(), InferError> {
+    let at_fixed = branch.fixes_more(&scope);
     for let [name, shape] of branch.shapes.entries() {
         if !scope.known.contains_key(name) {
+            continue;
+        }
+        if at_fixed {
+            materialize(&name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
             continue;
         }
         let Some(outer) = scope.shapes.get(name) else {
@@ -1757,9 +1972,8 @@ fn region_of(node: &Node, attr: String) -> Result<Graph<Node>, InferError> {
     return Result::Ok(graph);
 }
 
-/// The graph an `If` attribute holds, checked in a copy of `scope` that owes
-/// nothing yet.
-fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<CoreNode<CoreOp>>, Checked], InferError> {
+/// The graph an `If` attribute holds, as the operator defines a branch.
+fn branch_of(node: &Node, attr: String) -> Result<Graph<Node>, InferError> {
     let graph = region_of(&node, attr)?;
     if !graph.inputs.is_empty() {
         return Result::Err(refusal(&node, `${attr} declares inputs, and a branch reads only the scope around it`));
@@ -1770,18 +1984,7 @@ fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<C
             `${attr} gives ${graph.outputs.len()} outputs, and the node names ${node.outputs.len()}`,
         ));
     }
-    let mut inner = region_scope(&scope);
-    let checked = checked_graph(graph, &mut inner)?;
-    inner.axes.depth -= 1;
-    return Result::Ok([checked, inner]);
-}
-
-/// The scope an already checked region, `graph`, is checked in again.
-fn rechecked_region(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<Checked, InferError> {
-    let mut inner = region_scope(&scope);
-    rechecked_graph(&graph, &mut inner)?;
-    inner.axes.depth -= 1;
-    return Result::Ok(inner);
+    return Result::Ok(graph);
 }
 
 /// A `Scan` its function wrote over first axes, forward, as its core operation,
