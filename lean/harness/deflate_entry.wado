@@ -2,7 +2,7 @@
 //! only functions with no type parameters.
 //!
 //! What these reach is all of `core:deflate` that is translated, and so all that
-//! `checks/` and `proofs/` can speak of. `DeflateStream` is outside it.
+//! `checks/` and `proofs/` can speak of.
 
 use {
     adler32_combine,
@@ -12,6 +12,7 @@ use {
     decompress,
     Decoded,
     DeflateError,
+    DeflateStream,
     Format,
     InflateStream,
 } from "core:deflate";
@@ -80,4 +81,28 @@ test {
     let decoded = decode_list(&stream, Format::Zlib, i32::MAX).unwrap();
     assert decoded.output == input;
     assert decoded.rest.len() == 1;
+}
+
+/// What a `DeflateStream` writes of `input` handed to `update` in pieces of
+/// the lengths `cuts` lists, then the rest in one, with a `flush` after each
+/// piece `flushes` marks, then `finish`.
+pub fn deflate_pieces(input: &ByteList, format: Format, level: i32, cuts: &List<i32>, flushes: &List<bool>) -> ByteList {
+    let mut stream = DeflateStream::new(format, level);
+    let mut output: ByteList = [];
+    let mut at = 0;
+    let mut k = 0;
+    while at < input.len() {
+        let mut len = input.len() - at;
+        if k < cuts.len() && cuts[k] > 0 && cuts[k] < len {
+            len = cuts[k];
+        }
+        output.extend(&stream.update(input.slice(at, at + len) as ByteSlice));
+        if k < flushes.len() && flushes[k] {
+            output.extend(&stream.flush());
+        }
+        at += len;
+        k += 1;
+    }
+    output.extend(&stream.finish());
+    return output;
 }
