@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798883383068,
+  "lastUpdate": 1798884327161,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110673,6 +110673,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a5465486c5eb23ed7a705aedc4f8cdae8291560a"
         },
         "date": 1798883382308,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "12f5c9e1432846ad75807ce989697095c9b0489f",
+          "message": "Merge pull request #3508 from wado-lang/loam-qwen35-pjrt\n\nfeat(loam): run Qwen 3.5 0.8B's loop on the device, 13% faster on WebGPU",
+          "timestamp": "2027-01-02T08:55:24Z",
+          "tree_id": "a3f57842d7590d339139438f8cc55d552e5249d6",
+          "url": "https://github.com/wado-lang/wado/commit/12f5c9e1432846ad75807ce989697095c9b0489f"
+        },
+        "date": 1798884326495,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
