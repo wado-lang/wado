@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798851185531,
+  "lastUpdate": 1798853381110,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110101,6 +110101,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4f54a2d4857d84795765f2f6968819d18a4c691c"
         },
         "date": 1798851184643,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cf818de3c08d119e0fd6fa24cfadbf767f5453ae",
+          "message": "Merge pull request #3477 from wado-lang/gfx/number-literal\n\nfeat(stdlib): a type of any width or precision can take a numeric literal",
+          "timestamp": "2027-01-02T00:32:15Z",
+          "tree_id": "265807d4aa777eda6ff05099b07e83b27fa2989f",
+          "url": "https://github.com/wado-lang/wado/commit/cf818de3c08d119e0fd6fa24cfadbf767f5453ae"
+        },
+        "date": 1798853380345,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
