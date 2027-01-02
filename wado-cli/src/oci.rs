@@ -153,7 +153,7 @@ fn client(reference: &Reference) -> anyhow::Result<Client> {
         extra_root_certificates: root_certificates(),
         ..ClientConfig::default()
     };
-    Ok(Client::new(config))
+    Ok(Client::try_from(config)?)
 }
 
 /// What a credential helper prints for a host it holds nothing for. The Docker

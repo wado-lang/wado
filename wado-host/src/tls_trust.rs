@@ -93,6 +93,7 @@ pub fn trusted_certs() -> impl Iterator<Item = &'static CertificateDer<'static>>
 /// A reqwest client trusting [`trusted_certs`], so it reaches every host a
 /// guest's HTTPS reaches. A host that stops answering fails the fetch rather
 /// than hanging it.
+#[expect(clippy::disallowed_methods, reason = "the builder others start from")]
 pub fn reqwest_client() -> Result<reqwest::ClientBuilder, reqwest::Error> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
     const READ_TIMEOUT: Duration = Duration::from_secs(60);
@@ -215,9 +216,9 @@ mod tests {
         for cert in trusted_certs() {
             from_certs.add(cert.clone()).unwrap();
         }
-        for anchor in build_root_cert_store().roots {
+        for anchor in TLS_SERVER_ROOTS {
             assert_eq!(
-                from_certs.roots.contains(&anchor),
+                from_certs.roots.contains(anchor),
                 anchor.name_constraints.is_none(),
                 "{anchor:?}"
             );
