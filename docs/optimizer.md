@@ -85,9 +85,7 @@ like a pass, so `--compiler-skip-optimizer-pass` can turn it off.
 Call one function in place of several that are the same code, so lowering and
 every later pass visit it once. Instances of a template at types whose values
 hold the same data are, such as those that differ only in a type parameter no
-field uses. Functions that differ only in which of those they call are too. In a
-program that may inspect a closure, a call a closure makes stays apart, and so
-does a function used as a value, since `Inspect` shows the function by name. A
+field uses. Functions that differ only in which of those they call are too. A
 backtrace or a profile names the merged function after its first instance.
 `-O0` merges nothing.
 

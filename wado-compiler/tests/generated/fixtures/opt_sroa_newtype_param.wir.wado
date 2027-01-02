@@ -207,17 +207,17 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::wri
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", i32, i32, i32);  // TypeId(92)
 
-type "functype//core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]" = fn(f64, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(93)
+type "functype//core:prelude/primitive.wado/char::len_utf8$sroa[self.value]" = fn(char) -> i32;  // TypeId(93)
 
-type "functype//core:prelude/primitive.wado/char::len_utf8$sroa[self.value]" = fn(char) -> i32;  // TypeId(94)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(94)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(95)
+type "functype//core:prelude/traits.wado/./opt_sroa_newtype_param.wado/Meters^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(95)
 
-type "functype//core:prelude/traits.wado/./opt_sroa_newtype_param.wado/Meters^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(96)
+type "functype//core:prelude/traits.wado/./opt_sroa_newtype_param.wado/Seconds^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(96)
 
-type "functype//core:prelude/traits.wado/./opt_sroa_newtype_param.wado/Seconds^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(97)
+type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(97)
 
-type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(98)
+type "functype//core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]" = fn(f64, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(98)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$sroa[&mut(self.buf.repr)]" = fn(ref Array<u8>, i32, i32, char);  // TypeId(99)
 
@@ -1479,35 +1479,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right$sro
     };
 }
 
-fn "core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]"(self, precision, f) {
-    let $mv$$pattern_temp_0$0: bool;
-    let $mv$$pattern_temp_0$2: "core:prelude/fpfmt.wado//enum:SpecialKind";
-    let $mv$$pattern_temp_0$1: bool;
-    let self_18: i32;
-    let $mv$result$digits: u64;
-    multivalue_bind [$mv$$pattern_temp_0$0, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/check_special"(self);
-    if $mv$$pattern_temp_0$0 {
-        if ($mv$$pattern_temp_0$2 == 3) | ($mv$$pattern_temp_0$2 == 2) {
-            "core:prelude/numeric.wado/fmt_float_special"(f, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48), used: 1 });
-            return;
-        }
-        $mv$$pattern_temp_0$0 = f.buf.used;
-        "core:prelude/numeric.wado/fmt_float_sign"(f, $mv$$pattern_temp_0$1);
-        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 48);
-        if precision > 0 {
-            "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 46);
-            "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled"(f.buf, 48, precision);
-        }
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, $mv$$pattern_temp_0$0);
-        return;
-    }
-    multivalue_bind [$mv$result$digits, $mv$$pattern_temp_0$0, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/fixed_width_for_prec"(builtin::f64_abs(self), precision);
-    self_18 = f.buf.used;
-    "core:prelude/numeric.wado/fmt_float_sign"(f, $mv$$pattern_temp_0$1);
-    "core:prelude/fpfmt.wado/write_decimal_prec"(f.buf, $mv$result$digits, $mv$$pattern_temp_0$0, $mv$$pattern_temp_0$2, precision);
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, self_18);
-}
-
 fn "core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(self) {
     if self < 128 {
         return 1;
@@ -1569,6 +1540,35 @@ fn "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]"(self, f) {
         "core:prelude/fpfmt.wado/write_decimal"(f.buf, $mv$result$digits, $load_21, $mv$$pattern_temp_0$2);
     }
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, self_15);
+}
+
+fn "core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]"(self, precision, f) {
+    let $mv$$pattern_temp_0$0: bool;
+    let $mv$$pattern_temp_0$2: "core:prelude/fpfmt.wado//enum:SpecialKind";
+    let $mv$$pattern_temp_0$1: bool;
+    let self_18: i32;
+    let $mv$result$digits: u64;
+    multivalue_bind [$mv$$pattern_temp_0$0, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/check_special"(self);
+    if $mv$$pattern_temp_0$0 {
+        if ($mv$$pattern_temp_0$2 == 3) | ($mv$$pattern_temp_0$2 == 2) {
+            "core:prelude/numeric.wado/fmt_float_special"(f, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48), used: 1 });
+            return;
+        }
+        $mv$$pattern_temp_0$0 = f.buf.used;
+        "core:prelude/numeric.wado/fmt_float_sign"(f, $mv$$pattern_temp_0$1);
+        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 48);
+        if precision > 0 {
+            "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 46);
+            "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled"(f.buf, 48, precision);
+        }
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, $mv$$pattern_temp_0$0);
+        return;
+    }
+    multivalue_bind [$mv$result$digits, $mv$$pattern_temp_0$0, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/fixed_width_for_prec"(builtin::f64_abs(self), precision);
+    self_18 = f.buf.used;
+    "core:prelude/numeric.wado/fmt_float_sign"(f, $mv$$pattern_temp_0$1);
+    "core:prelude/fpfmt.wado/write_decimal_prec"(f.buf, $mv$result$digits, $mv$$pattern_temp_0$0, $mv$$pattern_temp_0$2, precision);
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, self_18);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$sroa[&mut(self.buf.repr)]"(self, at, n, c) {

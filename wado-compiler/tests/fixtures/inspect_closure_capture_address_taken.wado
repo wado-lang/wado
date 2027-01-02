@@ -12,14 +12,14 @@ fn make_adder(n: i32) -> fn(i32) -> i32 {
 }
 
 test "a captured parameter whose address is taken prints bare" {
-    assert `${make_adder(42):#?}` == "|z: i32| captures[n] (z + n)";
+    assert `${make_adder(42):#?}` == "|z: i32| z + n";
 }
 
 test "a captured local whose address is taken prints bare" {
     let m = 7;
     look(&m);
     let f = |x: i32| x + m;
-    assert `${f:#?}` == "|x: i32| captures[m] (x + m)";
+    assert `${f:#?}` == "|x: i32| x + m";
 }
 
 fn adder_of(r: &i32) -> fn(i32) -> i32 {
@@ -27,5 +27,5 @@ fn adder_of(r: &i32) -> fn(i32) -> i32 {
 }
 
 test "a captured lent name prints bare" {
-    assert `${adder_of(&5):#?}` == "|x: i32| captures[r] (x + r)";
+    assert `${adder_of(&5):#?}` == "|x: i32| x + r";
 }

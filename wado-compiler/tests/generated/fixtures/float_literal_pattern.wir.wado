@@ -393,9 +393,9 @@ type "functype//core:prelude/primitive.wado/char::len_utf8$sroa[self.value]" = f
 
 type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<f32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<f32>", ref "core:prelude/format.wado//Formatter");  // TypeId(172)
 
-type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<f64>", ref "core:prelude/format.wado//Formatter");  // TypeId(173)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_from$sroa[self.buf]" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(173)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_from$sroa[self.buf]" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(174)
+type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<f64>", ref "core:prelude/format.wado//Formatter");  // TypeId(174)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(175)
 
@@ -4626,6 +4626,36 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<f32>^core:prelude/t
     }
 }
 
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_from$sroa[self.buf]"($mv$self$repr, $mv$self$used, start_pos) {
+    let count: i32;
+    count = 0;
+    if start_pos >= 0 {
+        b603: block {
+            l604: loop {
+                break_if b603 start_pos >= $mv$self$used;
+                count = count + ((builtin::array_get_value<u8>($mv$self$repr, start_pos) & 192) != 128);
+                start_pos = start_pos + 1;
+                continue l604;
+            };
+        };
+    } else {
+        b605: block {
+            l606: loop {
+                break_if b605 start_pos >= $mv$self$used;
+                if @unlikely(0 > start_pos) {
+                    cold_path;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(start_pos, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:255"), used: 28 });
+                    unreachable;
+                }
+                count = count + ((builtin::array_get_value<u8>($mv$self$repr, start_pos) & 192) != 128);
+                start_pos = start_pos + 1;
+                continue l606;
+            };
+        };
+    }
+    return count;
+}
+
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
     let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
     let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
@@ -4642,36 +4672,6 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/t
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<f64>$sroa[payload.value]"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f64>$f64$sroa[v.value]"(self, 1).value, f);
     }
-}
-
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_from$sroa[self.buf]"($mv$self$repr, $mv$self$used, start_pos) {
-    let count: i32;
-    count = 0;
-    if start_pos >= 0 {
-        b605: block {
-            l606: loop {
-                break_if b605 start_pos >= $mv$self$used;
-                count = count + ((builtin::array_get_value<u8>($mv$self$repr, start_pos) & 192) != 128);
-                start_pos = start_pos + 1;
-                continue l606;
-            };
-        };
-    } else {
-        b607: block {
-            l608: loop {
-                break_if b607 start_pos >= $mv$self$used;
-                if @unlikely(0 > start_pos) {
-                    cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(start_pos, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:255"), used: 28 });
-                    unreachable;
-                }
-                count = count + ((builtin::array_get_value<u8>($mv$self$repr, start_pos) & 192) != 128);
-                start_pos = start_pos + 1;
-                continue l608;
-            };
-        };
-    }
-    return count;
 }
 
 export fn "./float_literal_pattern.wado/$cm_export__$test_0" as "$test_0"

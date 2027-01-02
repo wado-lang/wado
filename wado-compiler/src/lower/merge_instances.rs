@@ -12,8 +12,6 @@
 //!
 //! A span is part of a body, so only one written function's instances are
 //! grouped, and what a panic, a profile or a coverage report names stays right.
-//! Where the program may inspect a closure, a closure's callees are part of the
-//! body around it too: `Inspect` shows the closure as text, which spells them.
 
 use std::cell::{Ref, RefCell};
 use std::hash::{Hash, Hasher};
@@ -35,8 +33,7 @@ pub fn merge_instances(flat: &mut FlatPackage) {
     if !pass_dump::decides("lower/merge_instances") {
         return;
     }
-    let closures = Closures::of(&flat.functions);
-    let groups = group(&flat.functions, closures);
+    let groups = group(&flat.functions);
     let mut merged = 0;
     let mut firsts: IndexMap<ModuleSource, IndexMap<String, FunctionRef>> = IndexMap::default();
     for (index, &first) in groups.iter().enumerate() {
@@ -63,7 +60,7 @@ pub fn merge_instances(flat: &mut FlatPackage) {
     }
     // A merged function may be kept too, such as a type's bridge, so its body
     // is redirected like any other.
-    let mut redirect = Redirect { closures, firsts };
+    let mut redirect = Redirect { firsts };
     flat.visit_bodies_mut(&mut redirect);
     for global in &mut flat.globals {
         redirect.walk_global(global);
@@ -72,15 +69,11 @@ pub fn merge_instances(flat: &mut FlatPackage) {
 
 /// Points each call and function value at the first of its group.
 struct Redirect {
-    closures: Closures,
     firsts: IndexMap<ModuleSource, IndexMap<String, FunctionRef>>,
 }
 
 impl TirMutVisitor for Redirect {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        if self.closures.shows(expr) {
-            return;
-        }
         let first = (expr.kind.reached_function())
             .and_then(|(module_source, name)| self.firsts.get(module_source)?.get(name));
         if let Some(first) = first {
@@ -91,6 +84,7 @@ impl TirMutVisitor for Redirect {
                     name,
                     type_args: _,
                     template,
+                    text: _,
                 } => {
                     (**module_source).clone_from(&first.module_source);
                     name.clone_from(&first.name);
@@ -103,44 +97,12 @@ impl TirMutVisitor for Redirect {
     }
 }
 
-/// Whether the program may inspect a closure.
-#[derive(Clone, Copy)]
-enum Closures {
-    Shown,
-    Unseen,
-}
-
-impl Closures {
-    /// Inspecting a closure calls the `Inspect` stub of its function type.
-    fn of(functions: &[Rc<RefCell<TirFunction>>]) -> Self {
-        let inspects =
-            |func: &Rc<RefCell<TirFunction>>| func.borrow().fn_canonical_dispatch().is_some();
-        if functions.iter().any(inspects) {
-            Self::Shown
-        } else {
-            Self::Unseen
-        }
-    }
-
-    /// Whether `expr` is a closure the program may inspect. A function value
-    /// shows as a closure that calls the function.
-    fn shows(self, expr: &TirExpr) -> bool {
-        matches!(
-            (self, &expr.kind),
-            (
-                Self::Shown,
-                TirExprKind::Closure { .. } | TirExprKind::FuncRef { .. }
-            )
-        )
-    }
-}
-
 /// The first function that is the same code as each one, by position.
-fn group(functions: &[Rc<RefCell<TirFunction>>], closures: Closures) -> Vec<usize> {
-    let (buckets, callees) = scan(functions, closures);
+fn group(functions: &[Rc<RefCell<TirFunction>>]) -> Vec<usize> {
+    let (buckets, callees) = scan(functions);
     let mut groups: Vec<usize> = (0..functions.len()).collect();
     for bucket in buckets.values().filter(|bucket| bucket.len() > 1) {
-        group_bodies(functions, bucket, closures, &mut groups);
+        group_bodies(functions, bucket, &mut groups);
     }
     let mut grouped = 0;
     loop {
@@ -172,10 +134,7 @@ fn group(functions: &[Rc<RefCell<TirFunction>>], closures: Closures) -> Vec<usiz
 /// The functions that may be the same code, by a hash of it, and the functions
 /// each one calls, in order. Leaves out a function with no body, and one the
 /// host calls.
-fn scan(
-    functions: &[Rc<RefCell<TirFunction>>],
-    closures: Closures,
-) -> (IndexMap<u64, Vec<usize>>, Vec<Vec<usize>>) {
+fn scan(functions: &[Rc<RefCell<TirFunction>>]) -> (IndexMap<u64, Vec<usize>>, Vec<Vec<usize>>) {
     let functions: Vec<Ref<'_, TirFunction>> = functions.iter().map(|f| f.borrow()).collect();
     let numbers = (functions.iter().enumerate())
         .map(|(index, func)| ((&func.module_source, func.name.as_str()), index))
@@ -192,7 +151,6 @@ fn scan(
                 return Vec::new();
             };
             let mut scan = Scan {
-                closures,
                 hasher: FxHasher::default(),
                 numbers: &numbers,
                 outside: &mut outside,
@@ -210,7 +168,6 @@ fn scan(
 
 /// Reads off a body a hash of its nodes, and the functions it calls.
 struct Scan<'a, 'f> {
-    closures: Closures,
     hasher: FxHasher,
     numbers: &'a IndexMap<(&'f ModuleSource, &'f str), usize>,
     /// The callees with no function here, numbered past those that have one.
@@ -233,20 +190,13 @@ impl TirRefVisitor for Scan<'_, '_> {
             });
             self.callees.push(number);
         }
-        if !self.closures.shows(expr) {
-            self.walk_expr(expr);
-        }
+        self.walk_expr(expr);
     }
 }
 
 /// Point each function of `bucket` at the first whose body is equal apart from
 /// its callees, which stand outside the bodies while those are compared.
-fn group_bodies(
-    functions: &[Rc<RefCell<TirFunction>>],
-    bucket: &[usize],
-    closures: Closures,
-    groups: &mut [usize],
-) {
+fn group_bodies(functions: &[Rc<RefCell<TirFunction>>], bucket: &[usize], groups: &mut [usize]) {
     let vacant = FunctionRef {
         module_source: ModuleSource::builtin(),
         name: String::new(),
@@ -257,7 +207,7 @@ fn group_bodies(
     let taken: Vec<Vec<FunctionRef>> = (bucket.iter())
         .map(|&index| {
             let mut callees = Vec::new();
-            visit_callees(&functions[index], closures, |callee| {
+            visit_callees(&functions[index], |callee| {
                 callees.push(replace(callee, vacant.clone()));
             });
             callees
@@ -275,25 +225,20 @@ fn group_bodies(
     }
     for (&index, callees) in bucket.iter().zip(taken) {
         let mut callees = callees.into_iter();
-        visit_callees(&functions[index], closures, |callee| {
+        visit_callees(&functions[index], |callee| {
             *callee = callees.next().expect("a walk meets the calls it took from");
         });
     }
 }
 
-fn visit_callees(
-    func: &RefCell<TirFunction>,
-    closures: Closures,
-    visit: impl FnMut(&mut FunctionRef),
-) {
+fn visit_callees(func: &RefCell<TirFunction>, visit: impl FnMut(&mut FunctionRef)) {
     if let Some(body) = &mut func.borrow_mut().body {
-        Callees { closures, visit }.visit_block(body);
+        Callees { visit }.visit_block(body);
     }
 }
 
-/// Visits the callee of each call outside a closure the program may inspect.
+/// Visits the callee of each call.
 struct Callees<F> {
-    closures: Closures,
     visit: F,
 }
 
@@ -302,9 +247,7 @@ impl<F: FnMut(&mut FunctionRef)> TirMutVisitor for Callees<F> {
         if let TirExprKind::Call { func, .. } = &mut expr.kind {
             (self.visit)(func);
         }
-        if !self.closures.shows(expr) {
-            self.walk_expr(expr);
-        }
+        self.walk_expr(expr);
     }
 }
 

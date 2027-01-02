@@ -13,8 +13,8 @@ use crate::hashmap::IndexSet;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{minted_name, minted_what};
 use crate::tir::{
-    EffectRef, FunctionKind, InlineHint, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction,
-    TirLocal, TirParam, TirStmt, TypeId, field_access,
+    ClosureText, EffectRef, FunctionKind, InlineHint, TirBinaryOp, TirBlock, TirExpr, TirExprKind,
+    TirFunction, TirLocal, TirParam, TirStmt, TypeId, field_access,
 };
 use crate::type_table::TypeTable;
 
@@ -1189,8 +1189,9 @@ impl<'a> AdapterBuilder<'a> {
 
     /// A `FuncRef` to a function this adapter synthesizes beside itself.
     fn func_ref(&self, name: String, fn_type: TypeId) -> TirExpr {
+        let text = ClosureText::minted(&self.lower_ctx.type_table.borrow(), fn_type);
         TirExpr::new(
-            TirExprKind::func_ref(self.home.clone(), name, Vec::new(), None),
+            TirExprKind::func_ref(self.home.clone(), name, Vec::new(), None, text),
             fn_type,
             synth_span(),
         )

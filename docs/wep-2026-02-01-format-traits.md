@@ -104,10 +104,13 @@ pub trait UpperHex  { fn fmt_upper_hex(&self, f: &mut Formatter); }
 pub trait LowerExp  { fn fmt_lower_exp(&self, f: &mut Formatter); }
 pub trait UpperExp  { fn fmt_upper_exp(&self, f: &mut Formatter); }
 
-internal trait Inspect { fn inspect(&self, f: &mut Formatter); }
+pub trait Inspect {
+    fn inspect(&self, f: &mut Formatter);
+    fn inspect_as_operand(&self, f: &mut Formatter) { self.inspect(&mut f); }
+}
 ```
 
-`Inspect` is `internal` — it is the compiler's dispatch target for `?`, and the
+`Inspect` is the compiler's dispatch target for `?`, and the
 stdlib's own impls are what a program normally reaches. A `T: Inspect` bound is
 accepted and always holds, since the trait is total over every type, and a type
 may write an `impl Inspect` to override the derived one. See

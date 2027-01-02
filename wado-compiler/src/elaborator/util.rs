@@ -23,7 +23,6 @@ use crate::tir::{
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
-use crate::unparse::unparse_instance_pattern;
 
 /// Why the integer literal `repr` of `magnitude`, negated where `negated`, is no
 /// value of `target_type`. Every base checks the numeric range, annotated or cast.
@@ -347,8 +346,7 @@ pub(crate) fn lower_instance_pattern(
             },
             SettledPattern::Float(range) => {
                 let locals = reserve_float_pattern_locals(scrutinee, type_table, add_local);
-                let shown = unparse_instance_pattern(pattern);
-                float_range_narrow(&range, &locals, shown, type_table, span)
+                float_range_narrow(&range, &locals, type_table, span)
             }
         },
     )
@@ -393,7 +391,6 @@ pub(super) fn reserve_float_pattern_locals(
 fn float_range_narrow(
     range: &FloatRange,
     locals: &FloatPatternLocals,
-    shown: String,
     type_table: &TypeTable,
     span: Span,
 ) -> TirPattern {
@@ -502,7 +499,6 @@ fn float_range_narrow(
         local_index: locals.scrutinee,
         type_id: float_type,
         test: Box::new(test),
-        shown,
     }
 }
 

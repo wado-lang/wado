@@ -1,5 +1,6 @@
 // A path scope written inside a template's hole belongs to the module, as
-// everything else the hole holds does.
+// everything else the hole holds does. The text an `assert` or a closure shows
+// elides its paths.
 
 fn label() -> String {
     return `${(|| {
@@ -10,4 +11,19 @@ fn label() -> String {
 
 test {
     assert label() == "1";
+}
+
+test "inside an assert" {
+    assert (|| {
+        struct Local { internal("./internal_path_scope_in_interpolation.wado") v: i32 }
+        return Local { v: 1 }.v;
+    })() == 1;
+}
+
+test "inspect of a closure" {
+    let f = || {
+        struct Local { internal("./internal_path_scope_in_interpolation.wado") v: i32 }
+        return 1;
+    };
+    assert `${f:#?}`.contains("internal(…) v: i32");
 }
