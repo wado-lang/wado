@@ -1,0 +1,23 @@
+// `resume` hands over one value, so a handler method is no walk.
+
+interface Counter {
+    fn next() -> i32;
+}
+
+struct Three { n: i32 }
+
+impl Counter for Three {
+    fn next(&mut self) -> yield i32 {
+        resume self.n;
+    }
+}
+
+export fn run() {
+    let mut three = Three { n: 3 };
+    with Counter => &mut three do {
+        assert Counter::next() == 3;
+    };
+}
+
+__DATA__
+{"compile_error": ":10:8: analysis error: method `next` yields each result, but `Counter` returns it"}

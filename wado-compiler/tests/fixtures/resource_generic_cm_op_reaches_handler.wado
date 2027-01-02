@@ -1,0 +1,29 @@
+// The handler installed for `Counter<i32>` answers `Counter::<i32>::value`
+// ahead of the import the operation binds.
+use { println, Stdout } from "core:cli";
+
+#[cm("example:demo/counter", linearity = "unrestricted", repr = "externref")]
+resource Counter<T> {
+    #[cm("example:demo/counter#value")]
+    fn value() -> i32;
+}
+
+struct Fixed {
+    n: i32,
+}
+
+impl Counter<i32> for Fixed {
+    fn value(&self) -> i32 {
+        resume self.n;
+    }
+}
+
+export fn run() with Stdout {
+    let mut fixed = Fixed { n: 7 };
+    with Counter<i32> => &mut fixed do {
+        println(`${Counter::<i32>::value()}`);
+    }
+}
+
+__DATA__
+{"stdout": "7\n"}

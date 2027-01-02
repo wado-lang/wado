@@ -49,8 +49,8 @@ theorem pass_head (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = In
   rw [parts_header input _ r rfl]
   have hfz : ((hz z0 p .Header w).format == .Zlib) = false := by simp only [hz, hf]; rfl
   by_cases hs : data.size < p + 4
-  · simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, Bool.false_eq_true, ↓reduceIte,
-      take_u32_short (input := input) (hz z0 p .Header w) (t := p) rfl he hp hs hds, pure_bind, nextPart]
+  · rw [read_header_short (input := input) (hz z0 p .Header w) (t := p) rfl he hp (by rw [hfz]; exact hs) hds]
+    simp only [pure_bind, nextPart]
     exact Reads.of_returns (Returns.pure _ _ _) (by simp only [PassRes, gpass, hs, ↓reduceIte]; rfl)
   · obtain ⟨y, hy, hok, hbad⟩ := read_header_gzip (F := F) hpi hil (hz z0 p .Header w) (t := p) hf rfl he
       (by omega) hds

@@ -188,31 +188,31 @@ type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(45)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(46)
 
-type "functype//core:prelude/async.wado/$cm_future_write_core:prelude/string.wado/String" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/async.wado//FutureWrite<core:prelude/string.wado/String>";  // TypeId(47)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(47)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(48)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(48)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(49)
+type "functype//core:prelude/string.wado/encode_char" = fn(ref Array<u8>, i32, u32) -> i32;  // TypeId(49)
 
-type "functype//core:prelude/string.wado/encode_char" = fn(ref Array<u8>, i32, u32) -> i32;  // TypeId(50)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(50)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(51)
+type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(51)
 
-type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(52)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(52)
 
-type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(53)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(53)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(54)
+type "functype//core:rt/assert_slot" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(54)
 
-type "functype//core:rt/assert_slot" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(55)
+type "functype//core:rt/unreachable" = fn();  // TypeId(55)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(56)
+type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(56)
 
-type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(57)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/take_written<u8>" = fn(ref null "core:prelude/async.wado//CopyBuffer", ref "core:prelude/list.wado//List<u8>") -> [ref "core:prelude/list.wado//List<u8>", "core:prelude/async.wado//enum:CopyResult"];  // TypeId(57)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/take_written<u8>" = fn(ref null "core:prelude/async.wado//CopyBuffer", ref "core:prelude/list.wado//List<u8>") -> [ref "core:prelude/list.wado//List<u8>", "core:prelude/async.wado//enum:CopyResult"];  // TypeId(58)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/take_written<i32>" = fn(ref null "core:prelude/async.wado//CopyBuffer", ref "core:prelude/list.wado//List<i32>") -> [ref "core:prelude/list.wado//List<i32>", "core:prelude/async.wado//enum:CopyResult"];  // TypeId(58)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/take_written<i32>" = fn(ref null "core:prelude/async.wado//CopyBuffer", ref "core:prelude/list.wado//List<i32>") -> [ref "core:prelude/list.wado//List<i32>", "core:prelude/async.wado//enum:CopyResult"];  // TypeId(59)
+type "functype//core:prelude/async.wado/$cm_future_write_core:prelude/string.wado/String" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/async.wado//FutureWrite<core:prelude/string.wado/String>";  // TypeId(59)
 
 type "functype//core:prelude/async.wado/$cm_stream_write_i32" = fn(i32, ref "core:prelude/list.wado//List<i32>") -> ref null "core:prelude/async.wado//StartedWrite<i32>";  // TypeId(60)
 
@@ -550,65 +550,20 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
     return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
-fn "core:prelude/async.wado/$cm_future_write_core:prelude/string.wado/String"(handle, value) {
-    let self_9: i32;
-    let ptr_2: i32;
-    let ptr_8: i32;
-    let $rest: ref null "core:prelude/string.wado//String";
-    let $packed: i64;
-    ptr_2 = "mem/realloc"(0, 0, 4, 8);
-    ptr_8 = "mem/realloc"(0, 0, 1, local.tee self_9(value.used));
-    "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(value.repr, ptr_8, self_9);
-    builtin::store_i32(ptr_2, builtin::i32_wrap_i64(local.tee $packed(builtin::i64_extend_i32_u(ptr_8) | (builtin::i64_extend_i32_s(self_9) << 32_i64))));
-    builtin::store_i32(ptr_2 + 4, builtin::i32_wrap_i64($packed >> 32_i64));
-    if local.tee self_9("wasi/future-write:val-string"(handle, ptr_2)) == -1 {
-    } else {
-        drop("mem/realloc"(ptr_2, 8, 4, 0));
-        "wasi/future-drop-writable:val-string"(handle);
-    }
-    $rest = ref.null none;
-    if (self_9 & 15) == 1 {
-        $rest = value;
-    }
-    return struct.new "core:prelude/async.wado//FutureWrite<core:prelude/string.wado/String>" { rest: $rest, result: $inline_cm_future_write_result_4: block -> "core:prelude/async.wado//enum:FutureWriteResult" {
-        if self_9 == -1 {
-            break $inline_cm_future_write_result_4: 2;
-        }
-        if local.tee handle((if local.tee handle(self_9 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-            0;
-        } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-            1;
-        } else if @likely(handle == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-            2;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        })) == 0 -> "core:prelude/async.wado//enum:FutureWriteResult" {
-            0;
-        } else if @likely(handle == 1) -> "core:prelude/async.wado//enum:FutureWriteResult" {
-            1;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        }
-        break $inline_cm_future_write_result_4;
-    } };
-}
-
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
     let tens: i32;
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-    b24: block {
-        l25: loop {
-            break_if b24 (digit_count - offset) < 2;
+    b16: block {
+        l17: loop {
+            break_if b16 (digit_count - offset) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l25;
+            continue l17;
         };
     };
     if digit_count > offset {
@@ -705,35 +660,35 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b49: block {
-        l50: loop {
-            break_if b49 i > $licm_arith_9;
+    b41: block {
+        l42: loop {
+            break_if b41 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
-            continue l50;
+            continue l42;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
-    b52: block {
-        l53: loop {
-            break_if b52 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b44: block {
+        l45: loop {
+            break_if b44 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l53;
+            continue l45;
         };
     };
-    b54: block {
-        l55: loop {
-            break_if b54 i >= len;
+    b46: block {
+        l47: loop {
+            break_if b46 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l55;
+            continue l47;
         };
     };
 }
@@ -860,6 +815,51 @@ fn "core:prelude/async.wado/core:prelude/async.wado/take_written<i32>"(buffer, d
         select i32(packed_2 == 1, 1, 2);
     });
     return data, packed_2;
+}
+
+fn "core:prelude/async.wado/$cm_future_write_core:prelude/string.wado/String"(handle, value) {
+    let self_9: i32;
+    let ptr_2: i32;
+    let ptr_8: i32;
+    let $rest: ref null "core:prelude/string.wado//String";
+    let $packed: i64;
+    ptr_2 = "mem/realloc"(0, 0, 4, 8);
+    ptr_8 = "mem/realloc"(0, 0, 1, local.tee self_9(value.used));
+    "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(value.repr, ptr_8, self_9);
+    builtin::store_i32(ptr_2, builtin::i32_wrap_i64(local.tee $packed(builtin::i64_extend_i32_u(ptr_8) | (builtin::i64_extend_i32_s(self_9) << 32_i64))));
+    builtin::store_i32(ptr_2 + 4, builtin::i32_wrap_i64($packed >> 32_i64));
+    if local.tee self_9("wasi/future-write:val-string"(handle, ptr_2)) == -1 {
+    } else {
+        drop("mem/realloc"(ptr_2, 8, 4, 0));
+        "wasi/future-drop-writable:val-string"(handle);
+    }
+    $rest = ref.null none;
+    if (self_9 & 15) == 1 {
+        $rest = value;
+    }
+    return struct.new "core:prelude/async.wado//FutureWrite<core:prelude/string.wado/String>" { rest: $rest, result: $inline_cm_future_write_result_4: block -> "core:prelude/async.wado//enum:FutureWriteResult" {
+        if self_9 == -1 {
+            break $inline_cm_future_write_result_4: 2;
+        }
+        if local.tee handle((if local.tee handle(self_9 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            0;
+        } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            1;
+        } else if @likely(handle == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            2;
+        } else {
+            "core:rt/unreachable"();
+            unreachable;
+        })) == 0 -> "core:prelude/async.wado//enum:FutureWriteResult" {
+            0;
+        } else if @likely(handle == 1) -> "core:prelude/async.wado//enum:FutureWriteResult" {
+            1;
+        } else {
+            "core:rt/unreachable"();
+            unreachable;
+        }
+        break $inline_cm_future_write_result_4;
+    } };
 }
 
 fn "core:prelude/async.wado/$cm_stream_write_i32"(handle, data) {

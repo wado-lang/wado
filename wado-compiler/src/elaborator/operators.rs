@@ -2070,7 +2070,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         let operand = self.bounded_operand(container)?;
         let key_class = self.synthesize_arg_class(&index.index, ctx);
-        if matches!(key_class, ArgClass::IntLit | ArgClass::FloatLit) {
+        if key_class.leaves_width_open() {
             let candidates = KeyedAccess::Read
                 .serving()
                 .iter()

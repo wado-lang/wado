@@ -2205,7 +2205,8 @@ let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
 - [`core:icu`](./stdlib-core-icu.md) — Unicode character properties, as code
   point ranges or per character; `Locale`, whose methods map case
   (`tr.uppercase(s)`); `Collator`, which compares strings the way a locale
-  sorts them; and `graphemes`, a string's user-perceived characters
+  sorts them; `graphemes`, a string's user-perceived characters; and the
+  normalization forms, such as `nfc`
 - [`core:kiln`](./stdlib-core-kiln.md) — Kiln IDL host bindings
 - [`core:benchmark`](./stdlib-core-benchmark.md) — benchmark timing/throughput utilities
 - [`core:fuel`](./stdlib-core-fuel.md) — `measure`, the fuel (Wasm instructions,

@@ -4,8 +4,9 @@
 
 # core:icu
 
-Unicode character properties, locale-aware collation and case mapping, and
-grapheme segmentation, from the ICU4X component bundled with the toolchain.
+Unicode character properties, locale-aware collation and case mapping,
+grapheme segmentation and normalization, from the ICU4X component bundled
+with the toolchain.
 
 A property value is an enum case of its property (`Script::Latin`), and a
 program carries the data of the properties it names and no others, except
@@ -34,6 +35,7 @@ words.sort_by(&|a, b| swedish.compare(a, b));
 assert words == ["a", "z", "ö"];
 
 assert grapheme_count("🇯🇵") == 1;
+assert nfc("e\u{301}") == "é";
 ```
 
 ## Functions
@@ -82,6 +84,30 @@ a character class matches caselessly, one character at a time.
 Both lists hold inclusive ranges. `set` may come in any order, overlap or
 touch; the answer comes lowest first with no two ranges touching, the shape
 `ranges(p)` answers.
+
+### `pub fn nfc(text: String) -> String`
+
+`text` in Normalization Form C (UAX #15): each character and its marks
+composed where Unicode composes them.
+
+### `pub fn nfd(text: String) -> String`
+
+`text` in Normalization Form D (UAX #15): each character decomposed, its
+marks in canonical order.
+
+### `pub fn nfkc(text: String) -> String`
+
+`text` in Normalization Form KC (UAX #15): NFC, and each compatibility
+character such as `ﬁ` as what it stands for.
+
+### `pub fn nfkd(text: String) -> String`
+
+`text` in Normalization Form KD (UAX #15): NFD, and each compatibility
+character such as `ﬁ` as what it stands for.
+
+### `pub fn is_nfc(text: String) -> bool`
+
+Whether `text` is in Normalization Form C.
 
 ### `pub fn graphemes(text: String) -> Graphemes`
 

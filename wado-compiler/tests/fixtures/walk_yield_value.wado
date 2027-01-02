@@ -1,0 +1,159 @@
+// A walk whose result is `yield T` hands each element over: the body of the
+// loop has a value of its own.
+
+struct Point { x: i32, y: i32 }
+
+fn count_to(n: i32) -> yield i32 {
+    for let mut i = 1; i <= n; i += 1 { yield i; }
+}
+
+fn words() -> yield String {
+    yield "a";
+    yield `b${1}`;
+}
+
+test "a value is the body's own" {
+    let mut sum = 0;
+    for let n of count_to(4) { sum += n; }
+    assert sum == 10;
+    let mut text = "";
+    for let mut w of words() { w.push_str("!"); text.push_str(w); }
+    assert text == "a!b1!";
+}
+
+fn twice(p: &Point) -> yield Point {
+    yield p;
+    yield p;
+}
+
+test "a write into an element reaches nothing else" {
+    let p = Point { x: 1, y: 2 };
+    let mut seen = 0;
+    for let mut q of twice(&p) { q.x += 10; seen += q.x; }
+    assert seen == 22;
+    assert p.x == 1;
+}
+
+fn pairs(n: i32) -> yield [i32, String] {
+    for let i of count_to(n) { yield [i, `${i}`]; }
+}
+
+test "a pattern takes an element apart" {
+    let mut text = "";
+    for let [n, s] of pairs(3) { text.push_str(`${n * 2}${s};`); }
+    assert text == "21;42;63;";
+    let mut sum = 0;
+    for let { x, .. } of twice(&Point { x: 4, y: 0 }) { sum += x; }
+    assert sum == 8;
+}
+
+fn until(n: i32, stop: i32) -> yield i32 {
+    for let i of count_to(n) {
+        if i == stop { return; }
+        yield i;
+    }
+}
+
+test "a jump and a bare return" {
+    let mut seen: List<i32> = [];
+    for let i of until(9, 6) {
+        if i == 2 { continue; }
+        if i == 5 { break; }
+        seen.push(i);
+    }
+    assert seen == [1, 3, 4];
+}
+
+trait Each with _ {
+    type Item;
+    fn each(&self) -> yield Self::Item;
+}
+
+struct Upto { n: i32 }
+
+impl Each for Upto {
+    type Item = i64;
+    fn each(&self) -> yield i64 {
+        for let i of count_to(self.n) { yield i as i64; }
+    }
+}
+
+struct Mapped<W, F> { inner: W, f: F }
+
+impl<W: Each, U, F: fn(W::Item) -> U> Each for Mapped<W, F> {
+    type Item = U;
+    fn each(&self) -> yield U with _ {
+        for let x of self.inner.each() { yield (self.f)(x); }
+    }
+}
+
+fn collected<W: Each>(w: &W) -> List<W::Item> with _ {
+    let mut out: List<W::Item> = [];
+    for let x of w.each() { out.push(x); }
+    return out;
+}
+
+test "through a trait, an adapter and a bound" {
+    let wide: List<i64> = [1, 2, 3];
+    assert collected(&Upto { n: 3 }) == wide;
+    assert collected(&Mapped { inner: Upto { n: 2 }, f: |x: i64| `<${x}>` }) == ["<1>", "<2>"];
+}
+
+fn checked(n: i32) -> yield Option<i32>
+    contract n > 0
+{
+    yield null;
+    yield Some(n);
+}
+
+test "a contract hands the elements on" {
+    let mut seen: List<Option<i32>> = [];
+    for let o of checked(3) { seen.push(o); }
+    for let o of vouched checked(4) { seen.push(o); }
+    assert seen == [null, Some(3), null, Some(4)];
+}
+
+fn lent(xs: &List<Point>) -> yield &Point {
+    for let x of xs { yield &x; }
+}
+
+fn kept(xs: &List<Point>) -> yield Point {
+    for let p of lent(&xs) { if p.x > 1 { yield p; } }
+}
+
+fn prefixes(s: String) -> yield String {
+    let mut prefix = "";
+    for let c of s.chars() {
+        prefix.push(c);
+        yield prefix;
+    }
+}
+
+test "an element stays as it was yielded" {
+    let mut all: List<String> = [];
+    for let p of prefixes("abc") { all.push(p); }
+    assert all == ["a", "ab", "abc"];
+}
+
+test "over a walk that lends" {
+    let xs: List<Point> = [Point { x: 1, y: 1 }, Point { x: 2, y: 2 }, Point { x: 3, y: 3 }];
+    let mut sum = 0;
+    for let p of kept(&xs) { sum += p.y; }
+    assert sum == 5;
+}
+
+fn beats(n: i32) -> yield () {
+    for let _ of count_to(n) { yield (); }
+}
+
+fn adders(n: i32) -> yield fn(i32) -> i32 {
+    yield |x| x + n;
+    yield |x| x * n;
+}
+
+test "an element of any type" {
+    let mut n = 0;
+    for let _ of beats(3) { n += 1; }
+    for let f of adders(5) { n = f(n); }
+    assert n == 40;
+}

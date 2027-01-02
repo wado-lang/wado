@@ -19,7 +19,6 @@ use crate::name::CmChannelHelper::{
     StreamReadValue, StreamWrite,
 };
 use crate::name::{LocalMethodName, minted_name};
-use crate::package::Package;
 use crate::tir::{
     CallArg, FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ResolvedType,
     TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam,
@@ -36,11 +35,11 @@ use crate::synthesis::common::{
     option_some, return_stmt, rt_call, struct_literal, synth_span, synthesized_call,
 };
 
+use super::synthesize_lift;
 use super::types::{
     CmStdlibNames, LiftContext, LowerContext, binary_add, cm_item_of_type, cm_layout_i32,
     type_id_to_ast_type,
 };
-use super::{entry_type_table, synthesize_lift};
 use crate::ast;
 use crate::ast::{GenericType, Visibility};
 use crate::component_model::{
@@ -51,9 +50,7 @@ use crate::flat_package::FlatPackage;
 use crate::synthesis::cm_binding::lower::{
     buffer_bytes, synthesize_lower_list_to_buffer, synthesize_lower_wasi_type_to_memory,
 };
-use crate::synthesis::cm_binding::{
-    PayloadsValidated, future_stream_payload_site, receiver_payload,
-};
+use crate::synthesis::cm_binding::{PayloadsValidated, receiver_payload};
 
 /// CM async built-ins (`stream-read`, `stream-write`, `future-read`, …)
 /// pack their result as `(count << 4) | status`, with `-1` meaning BLOCKED.
@@ -108,18 +105,11 @@ fn is_blocked(result: TirExpr) -> TirExpr {
     )
 }
 
-/// Everything a per-key binding synthesizer needs from the [`Package`].
+/// Everything a per-key binding synthesizer needs from the [`FlatPackage`].
 struct SynthCtx<'a> {
     cm_interface_registry: &'a CmInterfaceRegistry,
     type_table: &'a RefCell<TypeTable>,
     interner: &'a RefCell<ModuleSourceInterner>,
-}
-
-/// Whether a CM async primitive call can be bound where it stands: a call in a
-/// generic body names its payload with a type parameter, and the helper it
-/// needs is minted per instance, after monomorphize.
-pub(super) fn payload_is_bindable(tt: &TypeTable, expr: &TirExpr) -> bool {
-    future_stream_payload_site(tt, expr).is_none_or(|(payload, _)| tt.is_concrete(payload))
 }
 
 /// Applies `find` to every expression, recording helper-name → key per match.
@@ -133,9 +123,7 @@ impl<K, F: Fn(&TypeTable, &TirExpr) -> Option<(String, K)>> TirRefVisitor
     for BindingFinder<'_, K, F>
 {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        if payload_is_bindable(self.tt, expr)
-            && let Some((name, key)) = (self.find)(self.tt, expr)
-        {
+        if let Some((name, key)) = (self.find)(self.tt, expr) {
             self.results.entry(name).or_insert(key);
         }
         self.walk_expr(expr);
@@ -148,10 +136,9 @@ fn helper_home() -> ModuleSource {
     ModuleSource::future_stream()
 }
 
-/// The bodies a binding pass walks and the state it synthesizes against. A
-/// `Package` and a `FlatPackage` both present it, so the passes run over either.
+/// The bodies a binding pass walks and the state it synthesizes against.
 pub(super) struct BindingSites<'a> {
-    /// Every function whose body holds a `#[cm]` call.
+    /// The functions to bind whose body holds a `#[cm]` call.
     pub functions: Vec<Rc<RefCell<TirFunction>>>,
     /// The package-wide type table every module shares.
     pub type_table: Rc<RefCell<TypeTable>>,
@@ -163,24 +150,9 @@ pub(super) struct BindingSites<'a> {
 }
 
 impl<'a> BindingSites<'a> {
-    fn from_package(project: &'a Package) -> Self {
-        let home = project.tir_modules.get(&helper_home());
-        Self {
-            existing: (home.into_iter().flat_map(|module| &module.functions))
-                .map(|f| f.borrow().name.clone())
-                .collect(),
-            functions: holding_cm_calls(
-                (project.tir_modules.values()).flat_map(|m| m.functions.iter()),
-            ),
-            type_table: entry_type_table(project),
-            cm_interface_registry: &project.cm_interface_registry,
-            interner: &project.interner,
-        }
-    }
-
     /// The functions of `flat` from `from` on, the ones ahead of it bound
     /// already.
-    fn from_flat(flat: &'a FlatPackage, from: usize) -> Self {
+    fn of(flat: &'a FlatPackage, from: usize) -> Self {
         let home = helper_home();
         Self {
             functions: holding_cm_calls(&flat.functions[from..]),
@@ -460,9 +432,7 @@ fn synthesize_stream_reads(sites: &BindingSites<'_>) -> Vec<Rc<RefCell<TirFuncti
 
 /// Generate the payload-parameterized helpers every `#[cm]` async primitive in
 /// `sites` needs, rewrite those calls onto them, and return the helpers for the
-/// caller to place. Runs twice over a compilation: once before monomorphize for
-/// the concrete bodies, once after it for the ones whose payload was still a
-/// type parameter.
+/// caller to place.
 fn rewrite_async_primitives_at(sites: &BindingSites<'_>) -> Vec<Rc<RefCell<TirFunction>>> {
     let mut generated = synthesize_record_stream_reads(sites);
     generated.extend(synthesize_future_reads(sites));
@@ -474,34 +444,14 @@ fn rewrite_async_primitives_at(sites: &BindingSites<'_>) -> Vec<Rc<RefCell<TirFu
     generated
 }
 
-/// Pre-monomorphize half: every body whose payloads are already concrete.
-/// Consumes the witness — these rewrites destroy the shape the scan matches.
-pub(super) fn rewrite_async_primitives(project: &mut Package, _validated: PayloadsValidated) {
-    let generated = rewrite_async_primitives_at(&BindingSites::from_package(project));
-    if generated.is_empty() {
-        return;
-    }
-    project
-        .tir_modules
-        .get_mut(&helper_home())
-        .expect("a `#[cm]` async call names a type of this module")
-        .functions
-        .extend(generated);
-}
-
-/// Post-monomorphize half: the bodies that were generic, where a `#[cm]` call's
-/// payload only became concrete when the instance was minted. The functions
-/// ahead of `from` were bound already. One validation answers for every run:
-/// what a later run binds, the helpers of a validated payload instantiated.
-pub fn rewrite_async_primitives_monomorphized(
+/// Bind the `#[cm]` async primitives of the functions from `from` on, the ones
+/// ahead of it bound already. The helpers go in [`helper_home`].
+pub fn rewrite_async_primitives(
     flat: &mut FlatPackage,
     _validated: &PayloadsValidated,
     from: usize,
 ) {
-    let generated = rewrite_async_primitives_at(&BindingSites::from_flat(flat, from));
-    // Link is what stamps a module source on a pre-monomorphize helper, by the
-    // module it was placed in. These arrive after it, so they carry the module
-    // themselves.
+    let generated = rewrite_async_primitives_at(&BindingSites::of(flat, from));
     for func in &generated {
         func.borrow_mut().module_source = helper_home();
     }
@@ -1658,11 +1608,6 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
         let Some(cm_name) = cm_name else {
             return;
         };
-        // Leave a generic body's call for the instances: its helper is keyed by
-        // the payload, which this site does not have yet.
-        if !payload_is_bindable(self.tt, expr) {
-            return;
-        }
 
         if matches!(cm_name.as_str(), "future-new" | "stream-new") {
             self.rewrite_cm_new(expr, cm_name == "future-new");

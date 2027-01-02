@@ -1,0 +1,23 @@
+// A `contract` clause on an `export async fn` checks the call, and the result
+// its body delivers still reaches the host and a Wado caller.
+
+use { println, Stdout } from "core:cli";
+
+export async fn run() -> Result<(), ()> with Stdout
+    contract ready(), "ready first"
+{
+    println("ran");
+    task return Result::<(), ()>::Ok(());
+    println(`twice ${twice(3)}`);
+}
+
+fn ready() -> bool { return true; }
+
+export async fn twice(n: i32) -> i32
+    contract n > 0, "n is positive"
+{
+    task return n * 2;
+}
+
+__DATA__
+{"stdout": "ran\ntwice 6\n"}

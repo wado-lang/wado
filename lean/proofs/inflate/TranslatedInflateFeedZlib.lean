@@ -170,7 +170,7 @@ theorem _root_.TranslatedInflatePiece.PausedH.mono {data : ByteArray} {Q : Nat} 
     {base base' T T' W : Nat} {E : List (Nat × Nat)} {z : IS} {mem : Mem} (h : PausedH data Q o base T W E z mem)
     (hb : base ≤ base') (hT : T ≤ T') (hT' : T' < 2 ^ 30) : PausedH data Q o base' T' W E z mem := by
   obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := h
-  exact ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15.mono hb hT hT'⟩
+  exact ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15.1.mono hb hT hT', h15.2⟩
 
 /-- A zlib stream that allows a window of `W`, fed `P` and returning `Y`, its
 frontier past `fb` and no call staging more than `T` bytes: paused before its
@@ -199,7 +199,7 @@ theorem FedZ.short {W : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y : ByteA
 theorem unshift_prepend_empty (r : Zlib.Result Unit) : Result.unshift .empty (Result.prepend .empty r) = r := by
   cases r <;> simp [Result.unshift, Result.prepend]
 
-/-- A call of `update` on a nonempty piece `p` keeps `FedZ` as `FedOut` says,
+/-- A call of `update` on a piece `p` keeps `FedZ` as `FedOut` says,
 where `Room` holds of it under the window `W`. -/
 theorem FedZ.update {W : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : ByteArray} {z : IS} {mem : Mem}
     {m F : Nat} (hW : W ≤ 2 ^ 15) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30) (hFo : 2 ^ 31 < F)
@@ -209,7 +209,7 @@ theorem FedZ.update {W : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : By
         { repr := p.data, start := Int32.ofNat 0, «end» := Int32.ofNat p.size } (Int32.ofNat m) mem F =
         .ok (res, mem') ∧
       FedOut .Zlib (zrun W) (FedZ W E Q fb T) P Y p m res mem' := by
-  obtain ⟨hn0, hp30, hm, hrm, hpk, hFd⟩ := hroom
+  obtain ⟨hp30, hm, hrm, hpk, hFd⟩ := hroom
   have hd : ∀ j, j < p.size → p.data[0 + j]! = p[j]! := fun j hj => by
     rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl
   have hb0 : 0 + p.size < 2 ^ 30 := by omega
@@ -217,7 +217,7 @@ theorem FedZ.update {W : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : By
   rcases h with ⟨rfl, o, mx, oq, hP⟩ | ⟨h2, hh, hF⟩
   · have hal : min (allowed 0 m) (specOut (zrun W) (P ++ p)) ≤ peak W (zrun W) P p m := by
       unfold allowed peak; omega
-    obtain ⟨⟨res, z'⟩, mem', e, hco⟩ := update_header_ok (L := specOut (zrun W) (P ++ p)) p.data 0 hd hb0 hr0 hn0
+    obtain ⟨⟨res, z'⟩, mem', e, hco⟩ := update_header_ok (L := specOut (zrun W) (P ++ p)) p.data 0 hd hb0 hr0
       hT hT' hP oq hm (by unfold specOut; rw [zrun_state]; exact Nat.le_refl _) (room_mono hal hrm)
       (keep_base hpk hal) hFd hFo
     rw [Nat.zero_add] at e
@@ -248,7 +248,7 @@ theorem FedZ.update {W : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : By
         rw [zrest, hdrWin_append _ _ _ (by omega), ByteArray.append_assoc]
   · have hw : hdrWin P W ≤ W := Nat.min_le_right _ _
     obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) (zrun_pre W) hF (Nat.le_trans hw hW) hT hT' p.data hd hb0
-      hr0 (Room.win ⟨hn0, hp30, hm, hrm, hpk, hFd⟩ hw) hFo
+      hr0 (Room.win ⟨hp30, hm, hrm, hpk, hFd⟩ hw) hFo
     rw [Nat.zero_add] at e
     refine ⟨res, mem', e, FedOut.imp (fun hF' => .inr ⟨?_, ?_, ?_⟩) hfo⟩
     · simp only [ByteArray.size_append]; omega

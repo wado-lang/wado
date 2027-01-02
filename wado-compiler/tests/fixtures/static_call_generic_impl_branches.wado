@@ -1,0 +1,37 @@
+// A static call whose argument branches selects an impl for a type parameter
+// beside another impl, and the branches settle that parameter.
+
+trait Marked with () { fn mark(&self) -> String; }
+
+impl Marked for i32 {
+    fn mark(&self) -> String { return `marked ${self}`; }
+}
+
+struct Label { text: String }
+
+impl From<String> for Label {
+    fn from(value: String) -> Self { return Label { text: value }; }
+}
+
+impl<T: Marked> From<T> for Label {
+    fn from(value: T) -> Self { return Label { text: value.mark() }; }
+}
+
+impl<T: Marked> From<List<T>> for Label {
+    fn from(value: List<T>) -> Self { return Label { text: `first ${value[0].mark()}` }; }
+}
+
+type Tag = Label;
+
+test "if and match" {
+    let first = #line > 0;
+    let three = 1 + 2;
+    let listed: List<i32> = [4];
+    assert Label::from(if first { three } else { 1 }).text == "marked 3";
+    assert Label::from(if first { 1 } else { 2 }).text == "marked 1";
+    assert Label::from(match first { true => three, false => 1 }).text == "marked 3";
+    assert Label::from(if first { "a" } else { "b" }).text == "a";
+    assert Label::from(if first { listed } else { listed }).text == "first marked 4";
+    assert From::<i32, Self = Label>::from(if first { three } else { 1 }).text == "marked 3";
+    assert Tag::from(if first { three } else { 1 }).text == "marked 3";
+}
