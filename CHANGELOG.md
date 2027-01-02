@@ -1,5 +1,40 @@
 # Changelog
 
+## [v0.0.61](https://github.com/wado-lang/wado/compare/v0.0.60...v0.0.61) - 2027-01-02
+
+- feat(loam)!: run Gemma 4 E2B, its weights packed in 2, 4 and 8 bits by @gfx in https://github.com/wado-lang/wado/pull/3462
+- perf(hooks): rebuild in 2.5 minutes instead of 9 after a small compiler edit by @gfx in https://github.com/wado-lang/wado/pull/3464
+- fix(compiler): a rejected static argument is named by its own type, not its newtype's base by @gfx in https://github.com/wado-lang/wado/pull/3465
+- chore(deps): Bump the npm group across 2 directories with 3 updates by @dependabot[bot] in https://github.com/wado-lang/wado/pull/3467
+- chore: windrow 0.1.6 reads the 227 source files /distill was skipping by @gfx in https://github.com/wado-lang/wado/pull/3471
+- refactor(compiler): asking a builtin for its signature fails at once instead of answering "no parameters, returns unit" by @gfx in https://github.com/wado-lang/wado/pull/3466
+- chore(deps): Bump the github-actions group across 3 directories with 5 updates by @dependabot[bot] in https://github.com/wado-lang/wado/pull/3468
+- feat(deflate): an InflateStream takes no memory once its calls are no larger, and the proofs cover any number of calls by @gfx in https://github.com/wado-lang/wado/pull/3473
+- feat(compiler)!: one rule says where a path ends by @gfx in https://github.com/wado-lang/wado/pull/3474
+- chore(deps): Bump the cargo group across 2 directories with 16 updates by @dependabot[bot] in https://github.com/wado-lang/wado/pull/3469
+- feat(jwt)!: refuse tokens for another audience or type, held to every MUST of the RFCs by @gfx in https://github.com/wado-lang/wado/pull/3472
+- feat(lean): prove streamed inflate for streams of any length by @gfx in https://github.com/wado-lang/wado/pull/3480
+- feat(compiler)!: `&`, `&mut` and `move` never copy, at any optimization level by @gfx in https://github.com/wado-lang/wado/pull/3478
+- feat(host): make TLS key exchange quantum-resistant by @gfx in https://github.com/wado-lang/wado/pull/3479
+- feat(xml): read XML 1.0 documents, as a tree or as events by @gfx in https://github.com/wado-lang/wado/pull/3476
+- perf(loam)!: Gemma 4 E2B on WebGPU runs 43% faster than onnxruntime by @gfx in https://github.com/wado-lang/wado/pull/3481
+- fix(xml): name the right line of an error where lines end in a lone CR by @gfx in https://github.com/wado-lang/wado/pull/3484
+- perf(compiler): Loam's operator tests compile in 13% less CPU and 10% less memory by @gfx in https://github.com/wado-lang/wado/pull/3483
+- docs: bugs in references and closures are fixed like any other by @gfx in https://github.com/wado-lang/wado/pull/3482
+- feat(compiler): a `-> yield T` function hands each value to a `for` body by @gfx in https://github.com/wado-lang/wado/pull/3485
+- refactor(compiler): elaborate drops in one pass, after monomorphization, instead of two by @gfx in https://github.com/wado-lang/wado/pull/3486
+- feat(lean): prove core:deflate streaming holds for empty update calls by @gfx in https://github.com/wado-lang/wado/pull/3487
+- docs(skills): title a pull request by its change and then its gain, so the changelog says what was done by @gfx in https://github.com/wado-lang/wado/pull/3488
+- feat(lean): prove gzip streaming ends with no call failing under any window_bits by @gfx in https://github.com/wado-lang/wado/pull/3490
+- feat(stdlib): a type of any width or precision can take a numeric literal by @gfx in https://github.com/wado-lang/wado/pull/3477
+- feat(loam): Qwen 3.5 0.8B's decoder builds, and picks onnxruntime's tokens on WebGPU by @gfx in https://github.com/wado-lang/wado/pull/3492
+- feat(html): read any HTML into the tree a browser makes of it by @gfx in https://github.com/wado-lang/wado/pull/3489
+- docs(lean): list the core:deflate functions no proof covers, and state that proofs let the code under proof change by @gfx in https://github.com/wado-lang/wado/pull/3495
+- feat(loam): import Qwen 3.5's tokenizer, giving the ids Hugging Face's gives by @gfx in https://github.com/wado-lang/wado/pull/3494
+- feat!: add Ascon-AEAD128 authenticated encryption, with no nonce for a caller to misuse by @gfx in https://github.com/wado-lang/wado/pull/3496
+- feat: release wado for Linux as static musl binaries, which run on any distribution by @gfx in https://github.com/wado-lang/wado/pull/3493
+- feat(playground): show a module's documentation in the browser, as the page wado doc writes by @gfx in https://github.com/wado-lang/wado/pull/3498
+
 ## [v0.0.60](https://github.com/wado-lang/wado/compare/v0.0.59...v0.0.60) - 2027-01-01
 
 - feat(lean): prove update decodes a gzip member fed in any split as gzipAt does by @gfx in https://github.com/wado-lang/wado/pull/3451
