@@ -1107,6 +1107,23 @@ test "decode: a decimal fraction (RFC 8949 §3.4.4)" {
     assert fails_with::<NumberLiteral>("c4 82 1b 7fffffffffffffff 01", Overflow);
 }
 
+test "decode: a decimal fraction cut short" {
+    for let item of ["", "c4", "c4 82", "c4 82 01", "c4 82 01 c2", "c4 82 01 c2 42 01"] as List<String> {
+        assert fails_with::<NumberLiteral>(item, Eof), item;
+        assert fails_with::<Value>(item, Eof), item;
+    }
+    assert fails_with::<NumberLiteral>("c2 42 01", Eof);
+}
+
+test "round-trip: a mantissa and a bignum of any length" {
+    let wide: NumberLiteral = -1234567890123456789012345678901234567890123.5;
+    assert `${from_bytes::<NumberLiteral>(to_bytes(&wide, _::Exact).unwrap()).unwrap()}` == `${wide}`;
+    let positive: NumberLiteral = 1234567890123456789012345678901234567890123.5;
+    assert `${from_bytes::<NumberLiteral>(to_bytes(&positive, _::Exact).unwrap()).unwrap()}` == `${positive}`;
+    // One more than the bytes hold carries into a new group of digits.
+    assert `${dec::<NumberLiteral>("c3 44 3b9ac9ff")}` == "-1000000000";
+}
+
 test "decode: a number that is none" {
     assert fails_with::<NumberLiteral>("f97e00", UnexpectedType);
     assert fails_with::<NumberLiteral>("f97c00", UnexpectedType);

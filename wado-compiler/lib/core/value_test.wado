@@ -502,6 +502,16 @@ variant ToValueShape {
 
 impl Serialize for ToValueShape;
 
+test "every integer width converts to a Value" {
+    assert Value::from(7 as u32) == Value::Number(7) && Value::from(7 as i32) == Value::Number(7);
+    assert Value::from(7 as u64) == Value::Number(7) && Value::from(7 as i64) == Value::Number(7);
+}
+
+test "a NonFinite is inspected as the float it is" {
+    assert `${Value::from(f64::NAN):?}` == `${f64::NAN:?}`
+        && `${Value::from(-f64::INFINITY):?}` == `${-f64::INFINITY:?}`;
+}
+
 test "to_value spells each number as its type does" {
     let spelled = |r: Result<Value, SerializeError>| `${r.unwrap():?}`;
     assert spelled(to_value(&42)) == "42";

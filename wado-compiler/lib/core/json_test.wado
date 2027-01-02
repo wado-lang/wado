@@ -27,7 +27,7 @@ use {
     PrettyJsonSerializer,
     JsonDeserializer,
 } from "core:json";
-use { Value, to_value } from "core:value";
+use { Value, to_value, from_value } from "core:value";
 use { Instant } from "core:temporal";
 
 fn assert_bytes_eq_string<B: AsByteSlice>(bytes: &B, s: &String) {
@@ -2020,6 +2020,7 @@ test "a NumberLiteral keeps a number as it is spelled" {
 test "a NumberLiteral is a map key" {
     let text = `{"1.50":true,"1e400":true}`;
     assert to_string(&from_string::<ExactKeys>(text).unwrap()) == Result::Ok(text);
+    assert to_string(&from_value::<ExactKeys>(&from_string::<Value>(text).unwrap()).unwrap()) == Result::Ok(text);
     assert from_string::<ExactKeys>(`{"x":true}`) matches { Err(e) && e.kind == DeserializeErrorKind::InvalidValue };
 }
 

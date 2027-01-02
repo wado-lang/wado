@@ -22,6 +22,10 @@ A number is held exactly, as a `NumberLiteral`: reading a document and writing
 it back changes none. Whoever reads the `Value` decides what type a number
 becomes, with `from_value` or `T::from_str`.
 
+It trades speed for exactness: each number is its text, so a float converts
+on the way in and on the way out. The speed of `core:json` and `core:cbor` is
+that of a typed value, which makes no `Value`.
+
 It is a general dynamic value, so it deliberately contains no
 format-specific concepts (no CBOR `Tag`, no `Simple`): a single opaque
 escape hatch, `Unknown`, carries the raw encoded bytes of anything the

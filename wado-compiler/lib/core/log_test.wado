@@ -360,6 +360,13 @@ test "a sink over WallClock stamps the line it renders" {
     assert plain.render(&text_event(Level::Info, "hi", Value::Null)) == "INFO app: hi";
 }
 
+test "text sink writes a field that is no number as its float" {
+    let mut fields = HashMap::<String, Value>::new();
+    fields["x"] = Value::from(f64::INFINITY);
+    let mut sink = TextSink { seq: false };
+    assert sink.render(&text_event(Level::Info, "hi", Value::Object(fields))) == `INFO app: hi x=${f64::INFINITY}`;
+}
+
 test "text sink keeps an event on one line" {
     let mut sink = TextSink { seq: false };
     let line = sink.render(&text_event(Level::Error, "a\nERROR app: b\r\t\u{1B}[2J\u{2028}c:\\d", Value::Null));

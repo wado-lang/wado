@@ -214,6 +214,18 @@ test "to_exact_f64 is the f64 that prints as the number" {
     assert exact(1e400) == null && exact(1e-400) == null;
 }
 
+test "an exponent past 18 digits is a bound, either way" {
+    let huge: NumberLiteral = 1e10000000000000000000;
+    let tiny: NumberLiteral = 1e-10000000000000000000;
+    let one: NumberLiteral = 1;
+    assert one.cmp_value(&huge) matches { _::Less } && one.cmp_value(&tiny) matches { _::Greater };
+}
+
+test "a half that is no number has no literal" {
+    assert NumberLiteral::try_from(f16::INFINITY) matches { Err(_) };
+    assert NumberLiteral::try_from(bf16::NAN) matches { Err(_) };
+}
+
 test "a whole number past 128 bits is no integer" {
     let literal: NumberLiteral = 99999999999999999999999999999999999999999.5e1;
     assert literal.unsigned(u128::MAX) matches { Err(e) && e matches { _::OutOfRange } };
