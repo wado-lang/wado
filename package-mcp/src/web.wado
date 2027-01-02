@@ -2,7 +2,7 @@
 //! place.
 
 use { HttpClient } from "core:http_client";
-use { parse_query, Url } from "core:url";
+use { Url } from "core:url";
 use { Duration } from "wasi:clocks";
 use { Client, Method } from "wasi:http";
 
@@ -54,9 +54,8 @@ fn fetch(request: WebRequest) -> Result<WebResponse, String> with Client {
     let body: ByteList = request.body.unwrap_or("").bytes().collect();
     let has_body = request.body matches { Some(_) };
     let mut response = client
-        .request(url.path, {
+        .request_to(&url, {
             method: if has_body { Method::Post } else { Method::Get },
-            query: query_of(&url),
             body: if has_body { Option::Some(body.as_byte_slice()) } else { null },
         })
         .map_err(&|e| `${origin}: ${e}`)?;
@@ -65,17 +64,6 @@ fn fetch(request: WebRequest) -> Result<WebResponse, String> with Client {
     let status = response.status;
     let text = response.text(request.max_bytes).map_err(&|e| `${origin}: ${e}`)?;
     return Result::Ok(WebResponse { status, body: text, dpop_nonce: nonce, challenge });
-}
-
-/// The query of `url`, in which a name may come more than once.
-internal fn query_of(url: &Url) -> List<[String, String]> {
-    let mut pairs: List<[String, String]> = [];
-    for let part of url.query.unwrap_or("").split("&") {
-        for let pair of parse_query(part).entries() {
-            pairs.push(pair);
-        }
-    }
-    return pairs;
 }
 
 /// Whether `url`, which a stranger wrote, may be asked for: HTTPS, and a host

@@ -17,6 +17,7 @@ use {
     Trailers,
 } from "wasi:http";
 use { Duration } from "wasi:clocks";
+use { Url } from "core:url";
 use json from "core:json";
 
 /// A host that answers every request with one canned response, and records
@@ -26,6 +27,11 @@ use json from "core:json";
 affine struct MockHost {
     status: u16 = 200,
     headers: List<[String, ByteList]> = [],
+    /// Redirects answered before the canned response: the status and the
+    /// `Location`.
+    redirects: List<[u16, String]> = [],
+    /// The target of every request, in order.
+    targets: List<String> = [],
     chunks: List<ByteList> = [],
     /// The last chunk closes the stream as it arrives, rather than leaving a
     /// read of nothing to close it.
@@ -92,14 +98,26 @@ impl Client for MockHost {
         self.scheme = request.get_scheme();
         self.authority = request.get_authority().unwrap_or("");
         self.target = request.get_path_with_query().unwrap_or("");
+        self.targets.push(self.target);
         self.sent_headers = to_list(&(request.get_headers() as Fields));
-        if let Some(code) = self.send_error {
+        if self.redirects.is_empty() && let Some(code) = self.send_error {
             resume Err(code);
         } else {
             let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
             self.ends.push(move trailers_tx);
-            let [response, _sent] = Response::new(from_list(&self.headers) as Headers, null, move trailers_rx);
-            let _ = response.set_status_code(self.status as StatusCode);
+            let [status, headers] = if self.redirects.is_empty() {
+                [self.status, self.headers];
+            } else {
+                let [status, location] = self.redirects.remove(0);
+                [
+                    status,
+                    text_fields([
+                        ["location", location],
+                    ]),
+                ];
+            };
+            let [response, _sent] = Response::new(from_list(&headers) as Headers, null, move trailers_rx);
+            let _ = response.set_status_code(status as StatusCode);
             resume Ok(move response);
         }
     }
@@ -488,6 +506,244 @@ test "a status of 4xx is a response, not an error" {
         builtin::drop(move res);
     };
     host.end_writes();
+}
+
+/// Where a response to `/v1/items` with `status` and these `Location` values
+/// redirects.
+fn redirect_of(status: u16, locations: List<String>) -> Option<String> with Client {
+    let mut host = MockHost {
+        status,
+        headers: text_fields(locations.into_iter().map(|l| ["location", l]).collect()),
+    };
+    let to = with &mut host do {
+        let res = client()
+            .request("/items", {
+                query: { q: "a" },
+            })
+            .unwrap();
+        let to = res.redirect().map(&|url| url.to_string());
+        builtin::drop(move res);
+        to;
+    };
+    host.end_writes();
+    return to;
+}
+
+test "a redirect answers where it leads, resolved against the request's URL" {
+    for let status of [301, 302, 303, 307, 308] as List<u16> {
+        assert redirect_of(status, ["next?p=2"]) == Some("https://api.example.com/v1/next?p=2");
+    }
+    assert redirect_of(302, ["/v2"]) == Some("https://api.example.com/v2");
+    assert redirect_of(302, ["/é b"]) == Some("https://api.example.com/%C3%A9%20b");
+    assert redirect_of(302, ["https://other.example/x"]) == Some("https://other.example/x");
+}
+
+test "a response that redirects nowhere answers no redirect" {
+    for let status of [200, 201, 300, 304, 404] as List<u16> {
+        assert redirect_of(status, ["/v2"]) matches { null };
+    }
+    assert redirect_of(302, []) matches { null };
+    assert redirect_of(302, ["/a", "/b"]) matches { null };
+    assert redirect_of(302, ["https://"]) matches { null };
+    assert redirect_of(302, ["wss://api.example.com/x"]) matches { null };
+    assert redirect_of(302, ["https://u:p@api.example.com/x"]) matches { null };
+    assert redirect_of(302, ["https://u@api.example.com/x"]) matches { null };
+}
+
+test "a Location that is not UTF-8 is no redirect" {
+    let mut host = MockHost {
+        status: 302,
+        headers: [
+            ["location", b"/\xff"],
+        ],
+    };
+    with &mut host do {
+        let res = client().request("/").unwrap();
+        assert res.redirect() matches { null };
+        builtin::drop(move res);
+    };
+    host.end_writes();
+}
+
+/// The targets asked for and the last status, when `GET /v1/a` or another
+/// `method` meets `redirects` and follows up to `max_redirects`.
+fn followed(
+    redirects: List<[u16, String]>,
+    max_redirects: i32,
+    method: Method = Method::Get,
+) -> [List<String>, u16] with Client {
+    let mut host = MockHost { redirects };
+    let status = with &mut host do {
+        let following = HttpClient::new("https://api.example.com/v1", { max_redirects }).unwrap();
+        let res = following
+            .request("/a", {
+                method,
+                query: { q: "1" },
+            })
+            .unwrap();
+        let status = res.status;
+        builtin::drop(move res);
+        status;
+    };
+    host.end_writes();
+    return [host.targets, status];
+}
+
+test "a redirect is followed only as often as the client allows" {
+    let chain: List<[u16, String]> = [
+        [301, "/b"],
+        [307, "c?x=2"],
+    ];
+    assert followed(chain, 0) == [
+        ["/v1/a?q=1"],
+        301,
+    ];
+    assert followed(chain, 1) == [
+        ["/v1/a?q=1", "/b"],
+        307,
+    ];
+    assert followed(chain, 2) == [
+        ["/v1/a?q=1", "/b", "/c?x=2"],
+        200,
+    ];
+    assert followed(chain, 5) == [
+        ["/v1/a?q=1", "/b", "/c?x=2"],
+        200,
+    ];
+}
+
+test "a redirect off the origin, or of an unsafe method, is handed over" {
+    for let location of ["https://other.example/b", "http://api.example.com/b", "https://api.example.com:8443/b"] as List<String> {
+        assert followed([
+            [302, location],
+        ], 5) == [
+            ["/v1/a?q=1"],
+            302,
+        ];
+    }
+    assert followed([
+        [302, "https://api.example.com:443/b"],
+    ], 5) == [
+        ["/v1/a?q=1", "/b"],
+        200,
+    ];
+    assert followed([
+        [302, "/b"],
+    ], 5, Method::Head) == [
+        ["/v1/a?q=1", "/b"],
+        200,
+    ];
+    assert followed([
+        [303, "/b"],
+    ], 5, Method::Post) == [
+        ["/v1/a?q=1"],
+        303,
+    ];
+}
+
+test "a followed request carries what the first one did" {
+    let mut host = MockHost {
+        redirects: [
+            [302, "/b"],
+        ],
+    };
+    with &mut host do {
+        let following = HttpClient::new("https://api.example.com", {
+            headers: { "user-agent": "wado" },
+            max_redirects: 1,
+        }).unwrap();
+        builtin::drop(
+            following
+                .request("/a", {
+                    headers: { accept: "text/plain" },
+                })
+                .unwrap(),
+        );
+    };
+    host.end_writes();
+    assert host.target == "/b";
+    assert host.sent_headers == pairs([
+        ["user-agent", "wado"],
+        ["accept", "text/plain"],
+    ]);
+}
+
+test "a followed request that fails is an error" {
+    let mut host = MockHost {
+        redirects: [
+            [302, "/b"],
+        ],
+        send_error: Some(ErrorCode::ConnectionRefused),
+    };
+    with &mut host do {
+        let following = HttpClient::new("https://api.example.com", { max_redirects: 1 }).unwrap();
+        assert following.request("/a") matches { Err(Transport([_::Request, _::ConnectionRefused])) };
+    };
+    host.end_writes();
+    assert host.targets == ["/a", "/b"];
+}
+
+test "a streamed request checks its headers before writing" {
+    let mut host = MockHost {};
+    with &mut host do {
+        let sent = client().request_streaming("/", {
+            headers: [
+                ["bad name", "x"],
+            ],
+        }, &mut |_| unreachable());
+        assert sent matches { Err(InvalidField(_)) };
+    };
+}
+
+test "a streamed request follows no redirect" {
+    let mut host = MockHost {
+        redirects: [
+            [302, "/b"],
+        ],
+    };
+    with &mut host do {
+        let following = HttpClient::new("https://api.example.com", { max_redirects: 5 }).unwrap();
+        let res = following.request_streaming("/a", {}, &mut |_| []).unwrap();
+        assert res.status == 302;
+        builtin::drop(move res);
+    };
+    host.end_writes();
+}
+
+test "a URL of the client's origin is requested as it is, the base path left out" {
+    let mut host = MockHost {};
+    with &mut host do {
+        let url = Url::from_str("https://api.example.com/v2/items?a=b%26c&a=d+e#top").unwrap();
+        builtin::drop(client().request_to(&url).unwrap());
+        builtin::drop(
+            client()
+                .request_to(&url, {
+                    query: { n: "1" },
+                })
+                .unwrap(),
+        );
+    };
+    host.end_writes();
+    assert host.targets == ["/v2/items?a=b%26c&a=d+e", "/v2/items?a=b%26c&a=d+e&n=1"];
+    assert host.sent_headers == pairs([
+        ["user-agent", "wado"],
+    ]);
+}
+
+test "a URL of another origin, or with user info, is refused before anything is sent" {
+    let mut host = MockHost {};
+    with &mut host do {
+        for let text of ["https://other.example/", "http://api.example.com/", "https://u:p@api.example.com/"] as List<String> {
+            let url = Url::from_str(text).unwrap();
+            assert client().request_to(&url) matches { Err(InvalidUrl(_)) };
+        }
+        let secret = Url::from_str("https://u:secret@other.example/").unwrap();
+        let Err(e) = client().request_to(&secret) else {
+            unreachable();
+        };
+        assert !`${e}`.contains("secret");
+    };
+    assert host.targets.is_empty();
 }
 
 test "a send the host refuses is a transport error before the response" {

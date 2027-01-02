@@ -44,15 +44,24 @@ arXiv asks for a pace, and the server must keep it, since a model sends several
 calls at once. One request goes at a time, and the next waits for it to end and
 for the gap to pass.
 
-A waiting call reserves nothing, and gives up after 20 seconds. A turn kept for a
-client that has left would hold up everyone behind it.
+A waiting call reserves nothing, since a turn kept for a client that has left would
+hold up everyone behind it. It gives up where its turn would come more than 20
+seconds after the call, but never gives up a turn it need not wait for.
 
 arXiv may refuse a request that was sent in time. Such a call takes another turn
 if one comes before it gives up. The pace slows with each refusal in a row, and is
 back to normal after one answer.
 
+arXiv may redirect a request to another place on the same site. Following that is
+one more request, so it takes a turn of its own, within the same 20 seconds. Kite
+therefore follows redirects itself and does not leave them to the HTTP client. A
+redirect to another site, or one whose turn would come too late, is an error that
+names the place. Of two redirects in a row, the second of a paper's page always
+comes too late.
+
 An instance keeps its pace from one request to the next. On Cloudflare, requests
 go to many instances in many places, which cannot see each other. So there one
 Durable Object serves them all, and spaces the requests in the instances' place. It
-also keeps each paper's page for a day, so an id without a version may give the
-version of the day before.
+does not know which call a request belongs to, so there each redirect may wait as
+long as the first request did. The object also keeps each paper's page for a day, so
+an id without a version may give the version of the day before.

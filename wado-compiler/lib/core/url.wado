@@ -5,6 +5,7 @@
 
 use { HashMap } from "core:collections";
 use { Serialize, Serializer, SerializeError, Deserialize, Deserializer, DeserializeError } from "core:serde";
+use { remove_dot_segments } from "core:uri";
 
 // The largest port a URL may name (WHATWG URL Standard, "port state").
 
@@ -101,20 +102,21 @@ fn default_port_for_scheme<S: AsStrSlice>(scheme: S) -> u16 {
     };
 }
 
-/// Peels `#fragment` then `?query` off `input`, as `[rest, query, fragment]`.
-/// The fragment goes first, so a `?` inside it stays part of the fragment.
+/// Peels `#fragment` then `?query` off `input`, as `[rest, query, fragment]`, the
+/// last two percent-encoded as a URL of a special scheme stores them. The
+/// fragment goes first, so a `?` inside it stays part of the fragment.
 fn split_off_query_and_fragment<S: AsStrSlice>(input: S) -> [String, Option<String>, Option<String>] {
     let mut rest = input.as_str_slice();
 
     let mut fragment: Option<String> = null;
     if let Some([before, after]) = rest.split_once("#") {
-        fragment = Option::Some(after.to_string());
+        fragment = Option::Some(percent_encode_set(after, FRAGMENT_SET));
         rest = before;
     }
 
     let mut query: Option<String> = null;
     if let Some([before, after]) = rest.split_once("?") {
-        query = Option::Some(after.to_string());
+        query = Option::Some(percent_encode_set(after, SPECIAL_QUERY_SET));
         rest = before;
     }
 
@@ -170,22 +172,23 @@ fn percent_encode_char(c: char, out: &mut String) {
     }
 }
 
-/// Whether WHATWG percent-encodes `c` in user info: everything but the
-/// characters below, so every delimiter, control and non-ASCII code point.
-/// `%` is kept, which is what lets an existing `%HH` pass through.
-fn is_userinfo_encoded_char(c: char) -> bool {
-    return match c {
-        'a'..='z' | 'A'..='Z' | '0'..='9' => false,
-        '!' | '$' | '%' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | '-' | '.' | '_' | '~' => false,
-        _ => true,
-    };
-}
+// The percent-encode sets of the WHATWG URL Standard, each beside the C0 control
+// percent-encode set, which all of them hold. None holds `%`, so a `%HH` passes
+// through.
 
-/// One credential, spelled as WHATWG stores it.
-fn percent_encode_userinfo<S: AsStrSlice>(input: S) -> String {
+global FRAGMENT_SET: String = " \"<>`";
+global QUERY_SET: String = " \"#<>";
+global SPECIAL_QUERY_SET: String = `${QUERY_SET}'`;
+global PATH_SET: String = #`${QUERY_SET}?^`{}`#;
+global USERINFO_SET: String = #`${PATH_SET}/:;=@[\]|`#;
+
+/// `input` with every character of `set` percent-encoded, and every one of the C0
+/// control percent-encode set: "C0 controls and all code points greater than
+/// U+007E (~)".
+fn percent_encode_set<S: AsStrSlice>(input: S, set: String) -> String {
     let mut out = String::with_capacity(input.len());
     for let c of input.chars() {
-        if is_userinfo_encoded_char(c) {
+        if c < ' ' || c > '~' || set.contains_char(c) {
             push_percent_encoded(c, &mut out);
         } else {
             out.push(c);
@@ -322,34 +325,6 @@ pub fn format_query(params: HashMap<String, String>) -> String {
     return out;
 }
 
-fn remove_dot_segments<S: AsStrSlice>(path: S) -> String {
-    let mut segments = path.split("/");
-    let mut stack: List<String> = [];
-    for let seg of segments {
-        if seg == ".." {
-            if stack.len() > 1 {
-                stack.pop();
-            }
-        } else if seg != "." {
-            stack.push(seg);
-        }
-    }
-    if stack.is_empty() {
-        return "";
-    }
-    if stack.len() == 1 && stack[0] == "" {
-        return "/";
-    }
-    let mut result = String::with_capacity(64);
-    for let mut i = 0; i < stack.len(); i += 1 {
-        if i > 0 {
-            result.push('/');
-        }
-        result.push_str(stack[i]);
-    }
-    return result;
-}
-
 fn parse_port_str<S: AsStrSlice>(s: S) -> Result<u16, ParseError>
     contract !s.is_empty()
 {
@@ -393,10 +368,10 @@ fn parse_authority<S: AsStrSlice>(authority: S, url: &mut Url) -> Result<(), Par
     if let Some([userinfo, after_at]) = input.rsplit_once("@") {
         rest = after_at;
         if let Some([user, password]) = userinfo.split_once(":") {
-            url.username = percent_encode_userinfo(user);
-            url.password = percent_encode_userinfo(password);
+            url.username = percent_encode_set(user, USERINFO_SET);
+            url.password = percent_encode_set(password, USERINFO_SET);
         } else {
-            url.username = percent_encode_userinfo(userinfo);
+            url.username = percent_encode_set(userinfo, USERINFO_SET);
         }
     }
 
@@ -489,7 +464,7 @@ impl FromStr for Url {
             path = rest.substr_bytes(slash_pos, rest.len());
         }
 
-        let normalized_path = normalize_percent_encoding(remove_dot_segments(path));
+        let normalized_path = normalize_path(path);
 
         let mut url = Url {
             scheme: scheme,
@@ -528,7 +503,7 @@ impl Url {
             port: null,
             path: "/",
             query: null,
-            fragment: fragment,
+            fragment: fragment.map(&|f| percent_encode_set(f, FRAGMENT_SET)),
         };
         if !authority.is_empty() {
             // A failed parse may have set the userinfo or the port already.
@@ -547,18 +522,10 @@ impl Url {
         let mut path_part = pwq.as_str_slice();
         if let Some([before, after]) = pwq.split_once("?") {
             path_part = before;
-            url.query = Option::Some(after.to_string());
+            let set = if is_special_scheme(url.scheme) { SPECIAL_QUERY_SET } else { QUERY_SET };
+            url.query = Option::Some(percent_encode_set(after, set));
         }
-        if path_part.is_empty() {
-            url.path = "/";
-        } else if !path_part.starts_with("/") {
-            let mut p = String::with_capacity(path_part.len() + 1);
-            p.push('/');
-            p.push_str(path_part);
-            url.path = p;
-        } else {
-            url.path = path_part.to_string();
-        }
+        url.path = `/${percent_encode_set(path_part.trim_prefix("/"), PATH_SET)}`;
         return url;
     }
 
@@ -687,7 +654,7 @@ impl Url {
                 password: "",
                 host: "",
                 port: null,
-                path: normalize_percent_encoding(remove_dot_segments(r_path)),
+                path: normalize_path(r_path),
                 query: r_query,
                 fragment: r_fragment,
             };
@@ -712,7 +679,7 @@ impl Url {
         }
 
         let resolved_path = if r_path.starts_with("/") {
-            normalize_percent_encoding(remove_dot_segments(r_path));
+            normalize_path(r_path);
         } else {
             let base = self.path;
             let merged = if let Some(last_slash) = base.rfind("/") {
@@ -723,7 +690,7 @@ impl Url {
             } else {
                 r_path;
             };
-            normalize_percent_encoding(remove_dot_segments(merged));
+            normalize_path(merged);
         };
 
         return Result::Ok(Url {
@@ -788,7 +755,11 @@ impl Url {
     }
 }
 
-fn normalize_percent_encoding<S: AsStrSlice>(input: S) -> String {
+/// `path` as a parsed URL stores it: no dot segments, and percent-encoded where
+/// it must be and nowhere else.
+fn normalize_path<S: AsStrSlice>(path: S) -> String {
+    // All ASCII from here on, so a byte is a character.
+    let input = percent_encode_set(path, PATH_SET);
     let len = input.len();
     let mut out = String::with_capacity(len);
     let mut i = 0;
@@ -811,7 +782,8 @@ fn normalize_percent_encoding<S: AsStrSlice>(input: S) -> String {
         out.push(c);
         i += 1;
     }
-    return out;
+    // Last, since `%2e` is a dot too.
+    return remove_dot_segments(&out);
 }
 
 impl Display for Url {

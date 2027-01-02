@@ -56,7 +56,8 @@ export fn run() with (Stderr, Environment, Client, Preopens) {
     } else {
         eprintln("GITHUB_TOKEN is not set: the API allows 60 requests an hour");
     }
-    let client = HttpClient::new("https://api.github.com", { headers }).unwrap();
+    // The API redirects from the old name of a renamed repository.
+    let client = HttpClient::new("https://api.github.com", { headers, max_redirects: 3 }).unwrap();
 
     let mut records: List<PrRecord> = [];
     let mut page = 1;
