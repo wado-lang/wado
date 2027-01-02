@@ -18,6 +18,18 @@ namespace Wado
 /-- The state a translation runs in and leaves: memory `m0`, fuel `F`. -/
 def RunAt (m0 : Mem) (F : Nat) : Mem → Nat → Prop := fun mem fu => mem = m0 ∧ fu = F
 
+/-- A callee's run at memory `m0` and fuel `F`, as a spec that keeps both. -/
+theorem at_spec {α : Type} {m : M α} {c : Prop} {Q : α → Prop} (m0 : Mem) (F : Nat)
+    (h : c → ∃ a, Q a ∧ m m0 F = .ok (a, m0)) :
+    ⦃ fun mem fu => RunAt m0 F mem fu ∧ c ⦄ m ⦃ fun r mem fu => Q r ∧ RunAt m0 F mem fu ⦄ := by
+  refine Triple.iff.mpr fun mem fu ⟨⟨e1, e2⟩, hc⟩ => ?_
+  subst e1 e2
+  obtain ⟨a, hq, e⟩ := h hc
+  simp only [StateT.wp_apply_eq, ReaderT.wp_apply_eq, Except.wp_apply_eq]
+  change Lean.Order.pushExcept _ _ (m mem fu)
+  rw [e, Lean.Order.pushExcept_ok]
+  exact ⟨hq, rfl, rfl⟩
+
 /-- A triple from `RunAt m0 F` that keeps the memory and fuel says what one run
 returns. -/
 theorem triple_at_iff {α : Type} {m : M α} {m0 : Mem} {F : Nat} {P : α → Prop} :
@@ -38,16 +50,8 @@ theorem triple_at_iff {α : Type} {m : M α} {m0 : Mem} {F : Nat} {P : α → Pr
       obtain ⟨hp, rfl, -⟩ := h1
       exact ⟨r, hp, rfl⟩
   · rintro ⟨r, hp, e⟩
-    exact at_spec_of_run e hp
-where
-  at_spec_of_run {r : α} (e : m m0 F = .ok (r, m0)) (hp : P r) :
-      ⦃ RunAt m0 F ⦄ m ⦃ fun r mem fu => P r ∧ mem = m0 ∧ fu = F ⦄ := by
-    refine Triple.iff.mpr fun mem fu ⟨e1, e2⟩ => ?_
-    subst e1 e2
-    simp only [StateT.wp_apply_eq, ReaderT.wp_apply_eq, Except.wp_apply_eq]
-    change Lean.Order.pushExcept _ _ (m mem fu)
-    rw [e, Lean.Order.pushExcept_ok]
-    simpa using hp
+    exact Triple.iff.mpr fun mem fu h =>
+      Triple.iff.mp (at_spec (c := True) m0 F fun _ => ⟨r, hp, e⟩) mem fu ⟨h, trivial⟩
 
 /-- What a function returns from every memory `H` admits, from its triple at
 each such memory. -/
@@ -57,17 +61,14 @@ theorem returns_of_triple {α : Type} {F : Nat} {H : Mem → Prop} {m : M α} {a
   obtain ⟨r, rfl, e⟩ := triple_at_iff.mp (h mem hm)
   exact e
 
-/-- A callee's run at memory `m0` and fuel `F`, as a spec that keeps both. -/
-theorem at_spec {α : Type} {m : M α} {c : Prop} {Q : α → Prop} (m0 : Mem) (F : Nat)
-    (h : c → ∃ a, Q a ∧ m m0 F = .ok (a, m0)) :
-    ⦃ fun mem fu => RunAt m0 F mem fu ∧ c ⦄ m ⦃ fun r mem fu => Q r ∧ RunAt m0 F mem fu ⦄ := by
-  refine Triple.iff.mpr fun mem fu ⟨⟨e1, e2⟩, hc⟩ => ?_
-  subst e1 e2
-  obtain ⟨a, hq, e⟩ := h hc
-  simp only [StateT.wp_apply_eq, ReaderT.wp_apply_eq, Except.wp_apply_eq]
-  change Lean.Order.pushExcept _ _ (m mem fu)
-  rw [e, Lean.Order.pushExcept_ok]
-  exact ⟨hq, rfl, rfl⟩
+/-- A callee that returns `a` from every memory given one fuel, such as a
+global's initializer. -/
+theorem at_spec_succ {α : Type} {m : M α} {a : α} (h : ∀ G, Returns (G + 1) m a (fun _ => True))
+    (m0 : Mem) (F : Nat) (hF : 0 < F) :
+    ⦃ fun mem fu => RunAt m0 F mem fu ∧ True ⦄ m ⦃ fun r mem fu => r = a ∧ RunAt m0 F mem fu ⦄ :=
+  at_spec m0 F fun _ => by
+    obtain ⟨G, rfl⟩ : ∃ G, F = G + 1 := ⟨F - 1, by omega⟩
+    exact ⟨a, rfl, h G m0 trivial⟩
 
 /-- A `Wado.loop` whose every pass keeps `Inv` and either lowers `μ` or leaves
 with `Q`, started below the fuel. -/

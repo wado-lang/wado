@@ -144,7 +144,7 @@ theorem encoded_data_bits_loop2 (lf : Ints) (vL : Nat → Int32) (h1 : IntsHold 
   refine count_loop_spec 29 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
   rintro i b hi rfl
   vcgen [«core:deflate/encoded_data_bits$loop_2», ints_get_at lf vL 286 h1 m0 F,
-    ints_get_at _ _ 29 (column_hold lengthRows 29 Row.extra (by omega)) m0 F, length_extra_at m0 F (by omega)]
+    ints_get_at _ _ 29 (column_hold lengthRows 29 Row.extra (by omega)) m0 F, at_spec_succ (fun G => length_extra G _) m0 F (by omega)]
   wado_vc
 
 /-- `dist_freq` weighted by `dist_lengths` and the distance codes' extra bits. -/
@@ -156,7 +156,7 @@ theorem encoded_data_bits_loop3 (df : Ints) (dl : Lens) (vD : Nat → Int32) (DL
   refine count_loop_spec 30 (by omega) m0 F (by omega) (fun i b => b = foldTo _ b0 i) b0 rfl _ ?_
   rintro i b hi rfl
   vcgen [«core:deflate/encoded_data_bits$loop_3», ints_get_at df vD 30 h2 m0 F, lens_get_at dl DL 30 h4 m0 F,
-    ints_get_at _ _ 30 (column_hold distanceRows 30 Row.extra (by omega)) m0 F, dist_extra_at m0 F (by omega)]
+    ints_get_at _ _ 30 (column_hold distanceRows 30 Row.extra (by omega)) m0 F, at_spec_succ (fun G => dist_extra G _) m0 F (by omega)]
   wado_vc
 
 /-- The bits the tokens take under the block's codes: each symbol's frequency

@@ -146,20 +146,4 @@ theorem dist_extra (F : Nat) (H : Mem → Prop) :
 theorem dist_base (F : Nat) (H : Mem → Prop) :
     Returns (F + 1) «core:deflate/DIST_BASE» (column distanceRows 30 Row.low) H := fun _ _ => rfl
 
-open Std.WP in
-theorem length_extra_at (m0 : Mem) (F : Nat) (hF : 0 < F) :
-    ⦃ fun mem fu => RunAt m0 F mem fu ∧ True ⦄ «core:deflate/LENGTH_EXTRA»
-      ⦃ fun r mem fu => r = column lengthRows 29 Row.extra ∧ RunAt m0 F mem fu ⦄ :=
-  at_spec m0 F fun _ => by
-    obtain ⟨G, rfl⟩ : ∃ G, F = G + 1 := ⟨F - 1, by omega⟩
-    exact ⟨_, rfl, length_extra G (fun _ => True) m0 trivial⟩
-
-open Std.WP in
-theorem dist_extra_at (m0 : Mem) (F : Nat) (hF : 0 < F) :
-    ⦃ fun mem fu => RunAt m0 F mem fu ∧ True ⦄ «core:deflate/DIST_EXTRA»
-      ⦃ fun r mem fu => r = column distanceRows 30 Row.extra ∧ RunAt m0 F mem fu ⦄ :=
-  at_spec m0 F fun _ => by
-    obtain ⟨G, rfl⟩ : ∃ G, F = G + 1 := ⟨F - 1, by omega⟩
-    exact ⟨_, rfl, dist_extra G (fun _ => True) m0 trivial⟩
-
 end TranslatedCodeTables
