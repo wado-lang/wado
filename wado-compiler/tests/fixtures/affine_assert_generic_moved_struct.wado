@@ -1,0 +1,45 @@
+// A failed `assert` in a generic function reports a moved struct as `<moved>`,
+// where only the struct's field is affine.
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+struct Holder<affine T> {
+    value: T,
+}
+
+fn peek<affine T>(_t: &T) -> i32 {
+    return 0;
+}
+
+fn eat<affine T>(_t: T) -> i32 {
+    return 1;
+}
+
+fn check<affine T>(t: T) {
+    assert peek(&t) + eat(move t) == 1;
+}
+
+fn check_holder<U>(t: Holder<Tok>, _u: U) {
+    assert peek(&t) + eat(move t) == 3;
+}
+
+export fn run() {
+    check(Holder { value: Tok { n: 1 } });
+    check_holder(Holder { value: Tok { n: 1 } }, 1);
+}
+
+__DATA__
+{
+    "trapped": true,
+    "stderr_contains": [
+        "condition: peek(&t) + eat(move t) == 3",
+        "t: <moved>",
+        "eat(move t): 1"
+    ]
+}

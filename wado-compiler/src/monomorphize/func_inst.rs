@@ -1444,8 +1444,9 @@ impl Monomorphizer {
             }
         }
 
-        // A place whose instance owns nothing, or spends null on a value of its
-        // own, does not say that it was moved.
+        // A place holding no object, or one that spends null on a value of its
+        // own, does not say that it was moved. Whether the instance is affine
+        // is not asked: no struct's fields are registered yet.
         if let TirExprKind::Call { func, args, .. } = &expr.kind
             && func.is_intrinsic(Intrinsic::IsMoved)
         {
@@ -1454,8 +1455,7 @@ impl Monomorphizer {
             };
             let held = self.substitute_type(place.expr.type_id, substitution, type_table);
             if !type_table.contains_type_param(held)
-                && (!type_table.holds_affine_resource(held)
-                    || type_table.is_boxed_reference_target(held))
+                && (type_table.is_stackless(held) || type_table.is_boxed_reference_target(held))
             {
                 expr.rewrite(TirExpr::new(
                     TirExprKind::BoolLiteral(false),
