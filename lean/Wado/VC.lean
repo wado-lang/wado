@@ -93,9 +93,6 @@ theorem loop_spec {σ : Type} (s : σ) (body : σ → M (Step σ)) (m0 : Mem) (F
   obtain ⟨r, hr, e⟩ := key F s h0 hμ
   exact triple_at_iff.mpr ⟨r, hr, e⟩
 
-theorem i32_toNat_ofNat (k : Nat) (hk : k < 2 ^ 32) : (Int32.ofNat k).toBitVec.toNat = k := by
-  rw [show (Int32.ofNat k).toBitVec.toNat = k % 2 ^ 32 from rfl, Nat.mod_eq_of_lt hk]
-
 theorem i32_ofNat_toNat (k : Int32) : Int32.ofNat k.toBitVec.toNat = k := by
   apply Int32.toBitVec_inj.mp; simp
 
@@ -110,14 +107,14 @@ theorem count_loop_spec {α : Type} (N : Nat) (hN : N < 2 ^ 31) (m0 : Mem) (F : 
     ⦃ RunAt m0 F ⦄ Wado.loop (a0, 0) body ⦃ fun r mem fu => Inv N r.2.1 ∧ mem = m0 ∧ fu = F ⦄ := by
   refine loop_spec _ _ m0 F (fun (t : α × Int32) => ∃ i, i ≤ N ∧ t.2 = Int32.ofNat i ∧ Inv i t.1)
     (fun t => N - t.2.toBitVec.toNat) (fun (r : Nat × (α × Int32)) => Inv N r.2.1) ⟨0, by omega, rfl, h0⟩
-    (by show N - (Int32.ofNat 0).toBitVec.toNat < F; rw [i32_toNat_ofNat 0 (by omega)]; omega) ?_
+    (by show N - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega) ?_
   rintro ⟨a, _⟩ ⟨i, hi, rfl, hinv⟩
   obtain ⟨r, hr, e⟩ := triple_at_iff.mp (hstep i a hi hinv)
   refine triple_at_iff.mpr ⟨r, ?_, e⟩
   match r, hr with
   | .next (a', j), ⟨hiN, hj, hinv'⟩ =>
     subst hj
-    exact ⟨⟨i + 1, by omega, rfl, hinv'⟩, by rw [i32_toNat_ofNat _ (by omega), i32_toNat_ofNat _ (by omega)]; omega⟩
+    exact ⟨⟨i + 1, by omega, rfl, hinv'⟩, by rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega⟩
   | .done _ (a', _), hinv' => exact hinv'
 
 /-- `g` folded over `0, …, n - 1` from `b`. -/
@@ -133,13 +130,11 @@ macro "wado_vc" : tactic => `(tactic| (
   all_goals try simp +zetaDelta only [RunAt] at *
   all_goals try simp (disch := omega) only [i32_lit, i32_lt, i32_add, Bool.not_eq_true', Bool.not_eq_eq_eq_not,
     Bool.not_true, Bool.not_false, decide_eq_false_iff_not, decide_eq_true_eq, Classical.not_not,
-    i32_toNat_ofNat] at *
+    toNat_ofNat] at *
   all_goals first
     | exact (‹_ = _ ∧ _›).1
-    | exact (‹_ = _ ∧ _›).2
     | omega
     | (rw [foldTo_succ]; done)
-    | (congr 1; omega)
-    | rfl))
+    | (congr 1; omega)))
 
 end Wado
