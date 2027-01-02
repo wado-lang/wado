@@ -354,18 +354,15 @@ pub fn synthesize_reflect_metadata(project: &mut Package) {
         ]
         .map(|item| tt.compiler_trait_fq(item))
     };
-    let mut modules: Vec<HeldModule<'_>> = (project.tir_modules.values_mut())
-        .map(|module| HeldModule::of(module, &project.held_types))
-        .collect();
-    let mut each_module = |generate: &dyn Fn(&mut HeldModule<'_>)| {
-        modules.iter_mut().for_each(generate);
-    };
-    each_module(&|module| generate_struct_reflect_impls(module, &of_struct));
-    each_module(&|module| generate_variant_reflect_impls(module, &of_variant));
-    each_module(&|module| generate_enum_reflect_impls(module, &of_enum));
-    each_module(&|module| generate_flags_reflect_impls(module, &of_flags));
-    each_module(&generate_newtype_reflect_impls);
-    each_module(&|module| generate_template_reflect_impls(module, &of_template));
+    for module in project.tir_modules.values_mut() {
+        let module = &mut HeldModule::of(module, &project.held_types);
+        generate_struct_reflect_impls(module, &of_struct);
+        generate_variant_reflect_impls(module, &of_variant);
+        generate_enum_reflect_impls(module, &of_enum);
+        generate_flags_reflect_impls(module, &of_flags);
+        generate_newtype_reflect_impls(module);
+        generate_template_reflect_impls(module, &of_template);
+    }
 }
 
 /// Synthesize the `ReflectStruct` impl of every eligible struct in `module`.
@@ -392,7 +389,7 @@ fn generate_struct_reflect_impls(module: &mut HeldModule<'_>, reflect_trait_name
             continue;
         }
         let methods =
-            generate_struct_reflect_methods(&module.type_table, &env, reflect_trait_name, target);
+            generate_struct_reflect_methods(module.type_table, &env, reflect_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
     }
 
@@ -1407,7 +1404,7 @@ fn generate_template_reflect_impls(module: &mut HeldModule<'_>, template_trait_n
             )
         };
         let members_fn = generate_template_members_fn(
-            &module.type_table,
+            module.type_table,
             &env,
             &target.shape,
             &member_types,
@@ -1423,7 +1420,7 @@ fn generate_template_reflect_impls(module: &mut HeldModule<'_>, template_trait_n
         let mut functions =
             Vec::from(
                 env.root
-                    .methods(&module.type_table, receiver, &root_facts, span),
+                    .methods(module.type_table, receiver, &root_facts, span),
             );
         functions.extend([
             members_fn,
@@ -1532,7 +1529,7 @@ fn generate_variant_reflect_impls(module: &mut HeldModule<'_>, variant_trait_nam
     let mut generated = Vec::new();
     for target in &targets {
         let methods =
-            generate_variant_reflect_methods(&module.type_table, &env, variant_trait_name, target);
+            generate_variant_reflect_methods(module.type_table, &env, variant_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
     }
 
@@ -2096,7 +2093,7 @@ fn generate_enum_reflect_impls(module: &mut HeldModule<'_>, enum_trait_name: &Fq
     let mut generated = Vec::new();
     for target in &targets {
         let methods =
-            generate_enum_reflect_methods(&module.type_table, &env, enum_trait_name, target);
+            generate_enum_reflect_methods(module.type_table, &env, enum_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
     }
 
@@ -2437,7 +2434,7 @@ fn generate_newtype_reflect_impls(module: &mut HeldModule<'_>) {
             wire_name_policy: None,
             doc: &target.doc,
         };
-        for mut method in root.methods(&module.type_table, &target.receiver, &facts, target.span) {
+        for mut method in root.methods(module.type_table, &target.receiver, &facts, target.span) {
             // A generic declaration is one impl over `N<T, …>`, instantiated
             // per use — the shape the struct kind already takes.
             method.impl_type_params.clone_from(&target.type_params);
@@ -2496,7 +2493,7 @@ fn generate_flags_reflect_impls(module: &mut HeldModule<'_>, flags_trait_name: &
     let mut generated = Vec::new();
     for target in &targets {
         let methods =
-            generate_flags_reflect_methods(&module.type_table, &env, flags_trait_name, target);
+            generate_flags_reflect_methods(module.type_table, &env, flags_trait_name, target);
         generated.extend(methods.into_iter().map(|f| Rc::new(RefCell::new(f))));
     }
 

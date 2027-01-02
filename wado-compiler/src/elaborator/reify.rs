@@ -4893,7 +4893,7 @@ impl<'a> Reify<'a> {
     /// import or `#![no_prelude]` takes the name. A template with no hole is its
     /// text, and one annotate gives no type is a lone `String` hole's value.
     fn reify_string_format(
-        &mut self,
+        &self,
         id: AstId,
         pieces: TemplatePieces,
         span: Span,

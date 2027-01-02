@@ -47,6 +47,13 @@ pub(crate) struct Liveness {
     pub(crate) test_only_items: Vec<AstId>,
 }
 
+impl Liveness {
+    /// The held types alone, the rest dropped.
+    pub(crate) fn into_held_types(self) -> IndexSet<Head> {
+        self.held_types
+    }
+}
+
 /// Which modules a liveness run sees, and so which roots it can trust.
 pub(crate) enum LivenessScope {
     /// One compilation: the modules its entry reaches. Another module of the

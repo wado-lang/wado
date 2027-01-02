@@ -69,10 +69,10 @@ impl From<SynthesisError> for Vec<SynthesisError> {
 
 /// Run pre-monomorphize synthesis phases on the project.
 ///
-/// Execution order:
+/// Each derive covers only the types the program holds. Execution order:
 /// 1. Reflection metadata — `Reflect{Struct,Variant,Enum,Flags,Newtype}`, which
 ///    the auto-derived bodies dispatch through
-/// 2. Traits — generates `Eq`/`Ord` for enums, `Inspect`/`Display` for all types
+/// 2. Traits — the derived `Eq`, `Ord`, `Inspect` and `Display`
 /// 3. Template shapes — each shape's `$hole_fmt` bridge into the format traits
 /// 4. CM bindings — binds the exports across the Component Model boundary
 pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
@@ -83,7 +83,7 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // blanket's `Members` / `FieldTypes` pack once the kind's synthesis has
     // registered it. Emitting a body before that leaves the call naming a
     // per-type impl that never exists. Nothing here reads what the later
-    // passes produce — the targets come from the declarations.
+    // passes produce — the targets are the declarations liveness found held.
     traits::synthesize_reflect_metadata(&mut project);
 
     traits::synthesize_traits(&mut project);
