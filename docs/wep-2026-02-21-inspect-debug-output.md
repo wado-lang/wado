@@ -248,6 +248,9 @@ whose body forwards every parameter to `fn_name`) so that fn-typed slots accept
 it uniformly with user-written closures. `Inspect` shows it as that closure,
 with the function's parameter names and the name as written: `|x: i32| double(x)`.
 
+A function value the compiler makes, such as the one an `AsyncCall` lifts its
+result with, has no source. It shows its signature under `#` too.
+
 ## Consequences
 
 Inspect output is derived, so every type has one without its author writing

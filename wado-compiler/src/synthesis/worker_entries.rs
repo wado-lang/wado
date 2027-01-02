@@ -15,6 +15,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::ast::Visibility;
 use crate::call_args::CallArgs;
@@ -26,8 +27,8 @@ use crate::module_source::ModuleSource;
 use crate::name::{global_init_function, worker_entry_global};
 use crate::package::Package;
 use crate::tir::{
-    CallArg, FunctionRef, GlobalInit, LocalFrame, ResolvedType, TirBinaryOp, TirExpr, TirExprKind,
-    TirFunction, TirGlobal, TirModule, TypeId, initializer_body, placeholder_value,
+    CallArg, ClosureText, FunctionRef, GlobalInit, LocalFrame, ResolvedType, TirBinaryOp, TirExpr,
+    TirExprKind, TirFunction, TirGlobal, TirModule, TypeId, initializer_body, placeholder_value,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -183,14 +184,22 @@ struct EntryKinds<'a> {
     started: Vec<EntryKind>,
 }
 
+/// The one value a [`WorkerEntry`] has, as the first use of it writes it.
+struct EntryValue {
+    kind: EntryKind,
+    ty: TypeId,
+    text: Arc<ClosureText>,
+}
+
 impl EntryKinds<'_> {
-    /// The entry the function value `expr` is, of the kind its type has.
-    fn entry(&self, expr: &TirExpr) -> Option<(WorkerEntry, EntryKind)> {
+    /// The entry the function value `expr` is, and the value it is.
+    fn entry(&self, expr: &TirExpr) -> Option<(WorkerEntry, EntryValue)> {
         let TirExprKind::FuncRef {
             module_source,
             name,
             type_args,
-            ..
+            template: _,
+            text,
         } = &expr.kind
         else {
             return None;
@@ -201,20 +210,25 @@ impl EntryKinds<'_> {
             module: (**module_source).clone(),
             name: name.clone(),
         };
-        Some((entry, kind))
+        let value = EntryValue {
+            kind,
+            ty: expr.type_id,
+            text: Arc::clone(text),
+        };
+        Some((entry, value))
     }
 }
 
-/// Every entry, with its kind and the type of the first value taken of it.
+/// Every entry, with the first value taken of it.
 struct EntryCollector<'a, 'b> {
     kinds: &'b EntryKinds<'a>,
-    entries: IndexMap<WorkerEntry, (EntryKind, TypeId)>,
+    entries: IndexMap<WorkerEntry, EntryValue>,
 }
 
 impl TirRefVisitor for EntryCollector<'_, '_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        if let Some((entry, kind)) = self.kinds.entry(expr) {
-            self.entries.entry(entry).or_insert((kind, expr.type_id));
+        if let Some((entry, value)) = self.kinds.entry(expr) {
+            self.entries.entry(entry).or_insert(value);
         }
         self.walk_expr(expr);
     }
@@ -223,7 +237,7 @@ impl TirRefVisitor for EntryCollector<'_, '_> {
 /// Reads each entry's value out of its global.
 struct EntryRewriter<'a, 'b> {
     kinds: &'b EntryKinds<'a>,
-    entries: &'b IndexMap<WorkerEntry, (EntryKind, TypeId)>,
+    entries: &'b IndexMap<WorkerEntry, EntryValue>,
     worker: &'b ModuleSource,
 }
 
@@ -316,7 +330,8 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
     }
 
     let span = synth_span();
-    for (index, (entry, &(_, ty))) in entries.iter().enumerate() {
+    for (index, (entry, held)) in entries.iter().enumerate() {
+        let ty = held.ty;
         let name = worker_entry_global(index);
         let value = TirExpr::new(
             TirExprKind::func_ref(
@@ -324,7 +339,7 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
                 entry.name.clone(),
                 Vec::new(),
                 None,
-                None,
+                Arc::clone(&held.text),
             ),
             ty,
             span,
@@ -374,22 +389,22 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
     write_respond(&respond, &values, &respond_typed);
 }
 
-/// The entries, each with the type of its value, which its global holds.
+/// The entries, each with its value, which its global holds.
 struct EntryValues<'a> {
     worker: &'a ModuleSource,
-    entries: &'a IndexMap<WorkerEntry, (EntryKind, TypeId)>,
+    entries: &'a IndexMap<WorkerEntry, EntryValue>,
 }
 
 impl EntryValues<'_> {
     /// The value of the entry at `index`, read from its global.
     fn value(&self, index: usize) -> TirExpr {
-        let (_, &(_, ty)) = self.entries.get_index(index).expect("an entry's index");
+        let (_, held) = self.entries.get_index(index).expect("an entry's index");
         TirExpr::new(
             TirExprKind::GlobalVarGet {
                 module_source: self.worker.clone(),
                 name: worker_entry_global(index),
             },
-            ty,
+            held.ty,
             synth_span(),
         )
     }
@@ -441,7 +456,7 @@ fn write_respond(
         .entries
         .iter()
         .enumerate()
-        .map(|(index, (entry, &(kind, _)))| {
+        .map(|(index, (entry, &EntryValue { kind, .. }))| {
             let is_it = binary(
                 TirBinaryOp::Eq,
                 local_ref(0, "index", index_ty),

@@ -1340,7 +1340,7 @@ impl TirExprKind {
         name: String,
         type_args: Vec<TypeId>,
         template: Option<TemplateId>,
-        text: Option<Arc<ClosureText>>,
+        text: Arc<ClosureText>,
     ) -> Self {
         Self::FuncRef {
             module_source: Box::new(module_source),
@@ -1459,8 +1459,7 @@ pub enum TirExprKind {
         type_args: Vec<TypeId>,
         /// The function declaration referenced, as [`FunctionRef::template`].
         template: Option<Box<TemplateId>>,
-        /// As a [`Self::Closure`]'s.
-        text: Option<Arc<ClosureText>>,
+        text: Arc<ClosureText>,
     },
     /// Read a global variable
     GlobalVarGet {
@@ -1659,9 +1658,7 @@ pub enum TirExprKind {
         /// lowering can seed a closure-scoped allocator without re-walking the
         /// body. Empty for the synthetic closures `synthesis/` creates.
         body_locals: Vec<TirLocal>,
-        /// `None` for one the compiler makes for itself, which no program can
-        /// inspect.
-        text: Option<Arc<ClosureText>>,
+        text: Arc<ClosureText>,
     },
 
     /// Indirect call through a callable value (closure or funcref)
@@ -2162,6 +2159,19 @@ pub struct ClosureText {
     pub signature: String,
     /// `|n, t| t.len() > n`, for `${f:#?}`.
     pub source: String,
+}
+
+impl ClosureText {
+    /// The text of a function value of `func_type` that is written `source`.
+    pub fn written(table: &TypeTable, func_type: TypeId, source: String) -> Arc<Self> {
+        let signature = table.closure_signature(func_type);
+        Arc::new(Self { signature, source })
+    }
+
+    /// The text of one the compiler makes, which has no source to show.
+    pub fn minted(table: &TypeTable, func_type: TypeId) -> Arc<Self> {
+        Self::written(table, func_type, table.closure_signature(func_type))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

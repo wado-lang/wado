@@ -18,7 +18,7 @@ use crate::name::{
     closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
     functor_specialization_suffix,
 };
-use crate::synthesis::common::{FormatterParam, unreachable_call};
+use crate::synthesis::common::FormatterParam;
 use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, ClosureText, FunctionKind, FunctionRef, InlineHint,
     LetStorage, ResolvedType, StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField,
@@ -224,7 +224,7 @@ struct CollectedClosure {
     /// Closure-scope address-taken locals (closure-local indices).
     /// Shifted by +1 onto `$call` to make room for `self`.
     address_taken_locals: hashmap::IndexSet<u32>,
-    text: Option<Arc<ClosureText>>,
+    text: Arc<ClosureText>,
 }
 
 /// Identifies a specialised callee: its defining module and name plus the
@@ -807,7 +807,7 @@ impl ClosureLowerer {
             // retargets here.
             let inspect = Self::build_functor_inspect_method(
                 &FqTypeName::shape(module_source, struct_name),
-                collected.text.as_deref(),
+                &collected.text,
                 self_ref_type,
                 type_table,
                 collected.span,
@@ -837,12 +837,11 @@ impl ClosureLowerer {
     }
 
     /// Build `$Closure_N^Inspect::inspect(&self, &mut Formatter)` whose body is
-    /// `if f.alternate { f.write_str("<source>") } else { f.write_str("<signature>") }`,
-    /// or `unreachable()` for a closure with no `text`.
+    /// `if f.alternate { f.write_str("<source>") } else { f.write_str("<signature>") }`.
     /// DCE drops it where nothing inspects the closure.
     fn build_functor_inspect_method(
         functor: &FqTypeName,
-        text: Option<&ClosureText>,
+        text: &ClosureText,
         self_ref_type: TypeId,
         type_table: &mut TypeTable,
         span: Span,
@@ -861,16 +860,11 @@ impl ClosureLowerer {
             span,
             type_table,
         );
-        let body = match text {
-            Some(ClosureText { signature, source }) => TirStmtKind::If {
-                condition: alternate_field,
-                then_block: TirBlock::new(vec![fmt.write_literal(source, span)], span),
-                else_block: Some(Box::new(TirBlock::new(
-                    vec![fmt.write_literal(signature, span)],
-                    span,
-                ))),
-            },
-            None => TirStmtKind::Expr(unreachable_call(TypeTable::UNIT, span)),
+        let write = |text| TirBlock::new(vec![fmt.write_literal(text, span)], span);
+        let body = TirStmtKind::If {
+            condition: alternate_field,
+            then_block: write(&text.source),
+            else_block: Some(Box::new(write(&text.signature))),
         };
         Self::make_functor_method(
             functor,

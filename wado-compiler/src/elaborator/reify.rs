@@ -6412,18 +6412,17 @@ impl<'a> Reify<'a> {
                 functor_id: None,
                 address_taken_locals: Box::new(address_taken_locals),
                 body_locals,
-                text: Some(self.closure_text(func_type, unparse_closure_source(closure))),
+                text: ClosureText::written(
+                    &self.tysys.type_table.borrow(),
+                    func_type,
+                    unparse_closure_source(closure),
+                ),
             },
             func_type,
             span,
         );
 
         hoist_block(closure_tir, preamble)
-    }
-
-    fn closure_text(&self, func_type: TypeId, source: String) -> Arc<ClosureText> {
-        let signature = self.tysys.type_table.borrow().closure_signature(func_type);
-        Arc::new(ClosureText { signature, source })
     }
 
     /// The text of the function `def`, written `written` where it is used as a
@@ -6465,7 +6464,7 @@ impl<'a> Reify<'a> {
             unparse_expr_source(&ast::Expr::Ident(written.clone())),
             args.join(", ")
         );
-        self.closure_text(func_type, source)
+        ClosureText::written(&self.tysys.type_table.borrow(), func_type, source)
     }
 
     /// The environment of a closure made in `ctx`, whose slots are `entries`,
@@ -8559,7 +8558,7 @@ impl<'a> Reify<'a> {
                     defs.name(def).to_string(),
                     type_args,
                     Some(self.tysys.signatures.declared_template(def)),
-                    Some(self.function_value_text(def, written, recorded_type)),
+                    self.function_value_text(def, written, recorded_type),
                 ),
                 recorded_type,
                 ident.span,
