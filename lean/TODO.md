@@ -8,10 +8,6 @@
 - [ ] `package-re`, redesigned. Done when its matcher is proved to answer as
   ECMA-262's pattern semantics answer, for every pattern it accepts.
 
-## `core:deflate`
-
-- [ ] A fast decoder, proved equal to the spec one
-
 ## `wado lean`
 
 - [ ] Prove that a Wasm build does what its translation does, on the Lean model
