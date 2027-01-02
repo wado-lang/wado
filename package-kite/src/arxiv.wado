@@ -75,9 +75,10 @@ impl Display for Failure {
     fn fmt(&self, f: &mut Formatter) {
         f.write_str(
             match self {
-                Busy(rest) => `arXiv is busy, or too many requests were sent at once. Try this one again in about ${rest.div_ceil(
-                    SECOND,
-                )} seconds, and send one at a time. If it is refused again, wait a few minutes`,
+                Busy(rest) => {
+                    let seconds = rest.div_ceil(SECOND);
+                    `arXiv is busy, or too many requests were sent at once. Try this one again in about ${seconds} seconds, and send one at a time. If it is refused again, wait a few minutes`;
+                },
                 Broken(reason) => reason,
             },
         );

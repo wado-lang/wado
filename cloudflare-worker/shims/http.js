@@ -14,12 +14,12 @@ const BODY_HEADERS = new Set(["content-type", "content-encoding"]);
 
 /// A client that sends one request at a time to a host in `gaps`, and the next
 /// one that many milliseconds after the whole answer came, or later where the
-/// host asks for that. A GET the host refuses takes another turn. A request that
-/// cannot have its turn soon is answered by a 429 whose `Retry-After` says when to
-/// come back. The guest's instances cannot
-/// see each other, so a pace they keep together is kept here, for as long as the
-/// client lives. What a host in `keeps` answers with 200 and the text `holding` is
-/// kept in `kept` for `ms` milliseconds, and asks the host for nothing until then.
+/// host refuses one. A GET it refuses takes another turn. A request that cannot
+/// have its turn soon is answered by a 429 whose `Retry-After` says when to come
+/// back. The guest's instances cannot see each other, so a pace they keep together
+/// is kept here, for as long as the client lives. What a host in `keeps` answers
+/// with 200 and the text `holding` is kept in `kept` for `ms` milliseconds, and
+/// asks the host for nothing until then.
 export function createClient({ gaps = {}, keeps = {}, kept } = {}) {
   const turns = new Map(Object.entries(gaps).map(([host, gap]) => [host, new Turns(gap)]));
 

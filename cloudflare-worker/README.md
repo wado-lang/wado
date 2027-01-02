@@ -44,7 +44,8 @@ location counts its own.
 `REQUEST_GAPS_MS` names the hosts that ask for a pace, and how far apart the
 requests to each must be. Kite's are arXiv's. A request that would wait longer
 than 50 seconds is answered at once by a `429`, whose `Retry-After` says when to
-come back.
+come back. A `GET` that the host itself refuses waits for another turn within the
+same 50 seconds.
 
 An isolate keeps that pace in its memory, and Cloudflare spreads requests over
 isolates. So Kite binds `SERVICE`, a Durable Object that serves every request in
