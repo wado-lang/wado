@@ -267,8 +267,8 @@ WebGPU provider picks other tokens from one run to the next.
 
 | Implementation                               |      Throughput |    ms/iter | vs best |
 | -------------------------------------------- | --------------: | ---------: | ------- |
-| **Loam** `WebGpuBackend`                     | 138.61 tokens/s | 230.871 ms | 1.00x   |
-| onnxruntime WebGPU `decoder_model_merged_q4` |  40.41 tokens/s | 791.936 ms | 3.43x   |
+| **Loam** `WebGpuBackend`                     | 138.78 tokens/s | 230.576 ms | 1.00x   |
+| onnxruntime WebGPU `decoder_model_merged_q4` |  40.58 tokens/s | 788.557 ms | 3.42x   |
 
 <!-- END GENERATED -->
 

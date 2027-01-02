@@ -27,9 +27,9 @@ it meets them:
 
 | Run                                     | A token, "Hello, my name is" | A token, the France prompt |
 | --------------------------------------- | ---------------------------- | -------------------------- |
-| `cpu.wado`, as above                    | 1,278 ms                     | 1,269 ms                   |
+| `cpu.wado`, as above                    | 1,258 ms                     | 1,253 ms                   |
 | `webgpu.wado`, as above                 | 7.0 ms                       | 5.6 ms                     |
-| `pjrt.wado`, as above, on the processor | 139 ms                       | 98.9 ms                    |
+| `pjrt.wado`, as above, on the processor | 145 ms                       | 99.5 ms                    |
 | onnxruntime on the CPU                  | 41.1 ms                      | 40.2 ms                    |
 
 `CpuBackend` runs on one core, and onnxruntime on every core. [The
