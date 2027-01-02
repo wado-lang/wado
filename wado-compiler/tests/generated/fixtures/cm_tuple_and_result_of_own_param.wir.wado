@@ -35,13 +35,13 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#label" = fn(i32, i32);  // TypeId(7)
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#settle" = fn(i32, i32);  // TypeId(8)
 
-type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label" = fn(ref null "tuple//[./cm_tuple_and_result_of_own_param.wado/Device, u32]");  // TypeId(9)
+type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_export__run" = fn();  // TypeId(9)
 
-type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(10)
+type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label" = fn(ref null "tuple//[./cm_tuple_and_result_of_own_param.wado/Device, u32]");  // TypeId(10)
 
-type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle" = fn(ref null "core:prelude/option.wado//Result<./cm_tuple_and_result_of_own_param.wado/Device,u32>");  // TypeId(11)
+type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(11)
 
-type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle" = fn(ref null "core:prelude/option.wado//Result<./cm_tuple_and_result_of_own_param.wado/Device,u32>");  // TypeId(12)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(13)
 
@@ -53,6 +53,13 @@ import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
 global global:./cm_tuple_and_result_of_own_param.wado::$const_obj_0: ref "core:prelude/option.wado//Result<./cm_tuple_and_result_of_own_param.wado/Device,u32>" = struct.new "core:prelude/option.wado//Result<./cm_tuple_and_result_of_own_param.wado/Device,u32>::Err" { discriminant: 1, payload_0: 1 };
+
+fn "./cm_tuple_and_result_of_own_param.wado/$cm_export__run"() {
+    "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(struct.new "tuple//[./cm_tuple_and_result_of_own_param.wado/Device, u32]" { 0: "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"(), 1: 7 });
+    "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<./cm_tuple_and_result_of_own_param.wado/Device,u32>::Ok" { discriminant: 0, payload_0: "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() });
+    "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:./cm_tuple_and_result_of_own_param.wado::$const_obj_0);
+    "wasi/task-return"(0);
+}
 
 fn "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(entry) with Gfx {
     let $host_resource_1: ref null "core:prelude//$Resource";
@@ -79,13 +86,6 @@ fn "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#set
         $outcome_p_0 = ref.cast "core:prelude/option.wado//Result<./cm_tuple_and_result_of_own_param.wado/Device,u32>::Err"(outcome).payload_0;
     }
     "wasi/$wasi:demo/gfx@0.1.0#settle"($outcome_disc, $outcome_p_0);
-}
-
-fn "./cm_tuple_and_result_of_own_param.wado/$cm_export__run"() {
-    "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(struct.new "tuple//[./cm_tuple_and_result_of_own_param.wado/Device, u32]" { 0: "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"(), 1: 7 });
-    "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<./cm_tuple_and_result_of_own_param.wado/Device,u32>::Ok" { discriminant: 0, payload_0: "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() });
-    "./cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:./cm_tuple_and_result_of_own_param.wado::$const_obj_0);
-    "wasi/task-return"(0);
 }
 
 export fn "./cm_tuple_and_result_of_own_param.wado/$cm_export__run" as "run"

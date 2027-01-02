@@ -120,13 +120,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(30)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(31)
 
-type "functype//./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16" = fn(ref extern, ref extern) -> u16;  // TypeId(32)
+type "functype//./cm_callback_returns_value.wado/$cm_export__run" = fn();  // TypeId(32)
 
-type "functype//./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32" = fn(ref extern, i32) -> i32;  // TypeId(33)
+type "functype//./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16" = fn(ref extern, ref extern) -> u16;  // TypeId(33)
 
-type "functype//./cm_callback_returns_value.wado/$cm_callback__call-to-handle" = fn(ref extern) -> ref extern;  // TypeId(34)
+type "functype//./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32" = fn(ref extern, i32) -> i32;  // TypeId(34)
 
-type "functype//./cm_callback_returns_value.wado/$cm_export__run" = fn();  // TypeId(35)
+type "functype//./cm_callback_returns_value.wado/$cm_callback__call-to-handle" = fn(ref extern) -> ref extern;  // TypeId(35)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(36)
 
@@ -227,30 +227,15 @@ global global:./cm_callback_returns_value.wado::$const_obj_0: ref "core:prelude/
 global global:./cm_callback_returns_value.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 100, 101), used: 4 };
 global global:./cm_callback_returns_value.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(119, 97, 108, 107, 101, 114), used: 6 };
 global global:./cm_callback_returns_value.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(124, 78, 111, 100, 101, 124, 32, 45, 62, 32, 117, 49, 54);
-global global:./cm_callback_returns_value.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(124, 95, 124, 32, 51);
-global global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$0: ref "./cm_callback_returns_value.wado//$Context" = struct.new "./cm_callback_returns_value.wado//$Context" { ./cm_callback_returns_value.wado/Walker: ref.null none };
-global global:core:builtin::$shared$canonical//CanonicalClosure_2$1: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./cm_callback_returns_value.wado//$Closure_3@run" {}, inspect: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_wrapper_0") };
-
-fn "./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
-    return call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_2"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$0);
-}
-
-fn "./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_4";
-    return call_ref "functype/$canonical_closure_fn_4"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_4"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$0);
-}
-
-fn "./cm_callback_returns_value.wado/$cm_callback__call-to-handle"(closure) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    return call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$0);
-}
+global global:./cm_callback_returns_value.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(124, 95, 58, 32, 78, 111, 100, 101, 124, 32, 51);
+global global:core:builtin::$shared$canonical//CanonicalClosure_2$0: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./cm_callback_returns_value.wado//$Closure_3@run" {}, inspect: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$1: ref "./cm_callback_returns_value.wado//$Context" = struct.new "./cm_callback_returns_value.wado//$Context" { ./cm_callback_returns_value.wado/Walker: ref.null none };
 
 fn "./cm_callback_returns_value.wado/$cm_export__run"() {
     let $v_0: ref "canonical//CanonicalClosure_2";
     let $v_1: u16;
     let $mv_arg_2: ref "core:prelude/string.wado//String";
-    if @unlikely(local.tee $v_1(call_ref "functype/$canonical_closure_fn_2"($v_0.func, local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_2$1).env, extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_returns_value.wado::$const_obj_1 } }), global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$0)) != 3) {
+    if @unlikely(local.tee $v_1(call_ref "functype/$canonical_closure_fn_2"($v_0.func, local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_2$0).env, extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_returns_value.wado::$const_obj_1 } }), global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$1)) != 3) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_2("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_returns_value.wado:46
 condition: walker.filter(|_| 3) == 3
@@ -259,6 +244,21 @@ walker.filter(|_| 3): "), used: 23 }), "core:rt/core:rt/inspect_slot_value<u16>"
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
+    return call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_2"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$1);
+}
+
+fn "./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_4";
+    return call_ref "functype/$canonical_closure_fn_4"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_4"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$1);
+}
+
+fn "./cm_callback_returns_value.wado/$cm_callback__call-to-handle"(closure) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    return call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, global:core:builtin::$shared$./cm_callback_returns_value.wado//$Context$1);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -675,13 +675,13 @@ fn "./cm_callback_returns_value.wado/./cm_callback_returns_value.wado/$Closure_3
     let new_used_13: i32;
     let start_14: i32;
     if f.alternate {
-        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 5) > builtin::array_len(out_6.repr)) {
+        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 11) > builtin::array_len(out_6.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_6, new_used_13);
         }
         start_14 = out_6.used;
         out_6.used = new_used_13;
-        builtin::array_copy<u8>(out_6.repr, start_14, global:./cm_callback_returns_value.wado::$const_obj_4, 0, 5);
+        builtin::array_copy<u8>(out_6.repr, start_14, global:./cm_callback_returns_value.wado::$const_obj_4, 0, 11);
     } else {
         if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 13) > builtin::array_len(out_6.repr)) {
             cold_path;

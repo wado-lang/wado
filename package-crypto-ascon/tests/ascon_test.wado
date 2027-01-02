@@ -1,0 +1,67 @@
+use { AsconAead128Key } from "../src/lib.wado";
+
+fn counting(from: i32, len: i32) -> ByteList {
+    let mut out: ByteList = [];
+    for let i of 0..<len {
+        out.push(((from + i) % 256) as u8);
+    }
+    return out;
+}
+
+fn key() -> AsconAead128Key {
+    return AsconAead128Key::from_bytes(&counting(0, 16)).unwrap();
+}
+
+test "what is sealed opens, at every length" {
+    for let len of 0..<34 {
+        let plaintext = counting(0, len);
+        let sealed = key().seal(&plaintext, &"for");
+        assert sealed.len() == len + 32;
+        assert key().open(&sealed, &"for") == Option::Some(plaintext);
+    }
+}
+
+test "sealing twice never gives the same bytes" {
+    assert key().seal(&"text", &"") != key().seal(&"text", &"");
+}
+
+test "one flipped bit anywhere does not open" {
+    let sealed = key().seal(&"seventeen bytes..", &"");
+    for let bit of 0..<sealed.len() * 8 {
+        let mut altered = sealed;
+        altered[bit / 8] ^= 1 as u8 << (bit % 8) as u8;
+        assert key().open(&altered, &"") matches { null }, `bit ${bit}`;
+    }
+}
+
+test "only its own key and associated data open it" {
+    let sealed = key().seal(&"text", &"for");
+    let other = AsconAead128Key::from_bytes(&counting(1, 16)).unwrap();
+    assert other.open(&sealed, &"for") matches { null };
+    assert key().open(&sealed, &"fo") matches { null };
+    assert key().open(&sealed, &"") matches { null };
+}
+
+test "shortened or extended, it does not open" {
+    let sealed = key().seal(&"text", &"");
+    for let len of 0..<sealed.len() {
+        assert key().open(&sealed.as_byte_slice().slice(0, len), &"") matches { null }, `${len} bytes`;
+    }
+    let mut longer = sealed;
+    longer.push(0);
+    assert key().open(&longer, &"") matches { null };
+}
+
+test "a key is 16 bytes" {
+    for let len of 0..<40 {
+        let made = AsconAead128Key::from_bytes(&counting(0, len));
+        assert made matches { Some(_) } == (len == 16);
+    }
+    assert key().to_bytes() == counting(0, 16);
+    assert AsconAead128Key::generate().to_bytes() != AsconAead128Key::generate().to_bytes();
+}
+
+test "debug output leaves the key out" {
+    let shown = `${key():?}`;
+    assert !shown.contains("506097522914230528") && !shown.contains("1084818905618843912"), shown;
+}

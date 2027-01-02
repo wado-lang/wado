@@ -12,11 +12,11 @@ type "functype//wasi/$core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  
 
 type "functype//./coverage_empty_tuple_for_of.wado/$cm_export__$test_0" = fn();  // TypeId(4)
 
-type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(5)
+type "functype//core:rt/coverage_probe$dae[id]" = fn();  // TypeId(5)
 
-type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(6)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(6)
 
-type "functype//core:rt/coverage_probe$dae[id]" = fn();  // TypeId(7)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(7)
 
 type "functype//core:rt/$initialize_module" = fn();  // TypeId(8)
 
@@ -57,14 +57,6 @@ fn "./coverage_empty_tuple_for_of.wado/$cm_export__$test_0"() {
     "wasi/task-return"(0);
 }
 
-fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
-}
-
-fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
-}
-
 fn "core:rt/coverage_probe$dae[id]"() {
     let len: i32;
     let count: i64;
@@ -82,6 +74,14 @@ fn "core:rt/coverage_probe$dae[id]"() {
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 0, 1_i64);
     "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(0);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
 fn "core:rt/$initialize_module"() {

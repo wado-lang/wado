@@ -46,7 +46,7 @@ test "4 a repeated parameter is rejected" {
 // > process them in the manner defined in this specification.
 
 test "4 the parameters that must be understood are" {
-    assert header_refusal(`{"alg":"ES256"}`) matches { Some(JwtError::AlgMismatch) };
+    assert header_refusal(`{"alg":"ES384"}`) matches { Some(JwtError::AlgMismatch) };
     assert header_refusal(`{"alg":"HS256","crit":["exp"],"exp":1}`) matches { Some(JwtError::CriticalHeader) };
 }
 
@@ -162,7 +162,7 @@ test "5.2 a JWS whose signature does not validate is invalid" {
 // > be present.
 
 test "5.2 alg is the algorithm the signature is validated with" {
-    assert header_refusal(`{"alg":"ES256"}`) matches { Some(JwtError::AlgMismatch) };
+    assert header_refusal(`{"alg":"ES384"}`) matches { Some(JwtError::AlgMismatch) };
     assert header_refusal(`{}`) matches { Some(JwtError::Malformed) };
 }
 

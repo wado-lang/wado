@@ -11,7 +11,7 @@ use {
     verify,
 } from "../src/lib.wado";
 use { NoClaims, header_of, payload_refusal, shared_key } from "./tokens.wado";
-use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 use { decode_url_strict, encode_url } from "core:base64";
 use { hmac_sha256 } from "core:digest";
 use { DeserializeErrorKind } from "core:serde";
@@ -157,30 +157,36 @@ test "the header carries what it is given" {
 }
 
 test "a DPoP proof's header names its type and its key" {
-    let key = P256PrivateKey::from_bytes(&decode_url_strict(&RFC7515_ES256_D).unwrap()).unwrap();
+    let key = P384PrivateKey::from_bytes(&decode_url_strict(&ES384_D).unwrap()).unwrap();
     let token = sign(&JOE, &key, Header { typ: "dpop+jwt", jwk: Some(Jwk::from(key.public_key())) });
-    assert header_of(token) == `{"alg":"ES256","typ":"dpop+jwt","jwk":{"kty":"EC","crv":"P-256","x":"${RFC7515_ES256_X}","y":"${RFC7515_ES256_Y}"}}`;
+    assert header_of(token) == `{"alg":"ES384","typ":"dpop+jwt","jwk":{"kty":"EC","crv":"P-384","x":"${ES384_X}","y":"${ES384_Y}"}}`;
 }
 
-// RFC 7515 A.3: the ES256 example, over the payload of A.1.
+// The payload of RFC 7515 A.1, which OpenSSL signed with the key of RFC 6979 A.2.6
+// and RFC 6979's nonce. RFC 7515 has no example of ES384.
 
-global RFC7515_ES256_TOKEN: String = `eyJhbGciOiJFUzI1NiJ9.${RFC7515_PAYLOAD}.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q`;
-global RFC7515_ES256_X: String = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU";
-global RFC7515_ES256_Y: String = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0";
-global RFC7515_ES256_D: String = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI";
+global ES384_SIGNING_INPUT: String = `eyJhbGciOiJFUzM4NCJ9.${RFC7515_PAYLOAD}`;
+global ES384_SIGNATURE: String = "LzaVgD-lI1_tPaqsfBJttuRkrWIlDThrBGhvP_T-8TPFkj3LdtAXgsMU8usI0k1JtCfy1yot3lb3HzzWKAXQDIh4ZQYgRk8RZFboAob0M-fA-I-0ZV7nP4zyuv1dif5p";
+global ES384_X: String = "7DpOQVtOGaRWhhgCn0J_pdqai8SukuAuBqrlKGswDGTe-PDqkFWGYGSiVFFUgLwT";
+global ES384_Y: String = "gBXZty19VyROqO-awMYhiWcIpZNn-d-59UyoSz8cnbEoiyMcOuDU_nNE_SUzJkcg";
+global ES384_D: String = "a509rS4bjBwFsZh1tmWfTeI8O2Z78pe6mqR3QHhxN9iW1XJOTHCoJfhyyepg0u31";
 
-test "verifies the RFC 7515 A.3 token" {
-    let x = decode_url_strict(&RFC7515_ES256_X).unwrap();
-    let y = decode_url_strict(&RFC7515_ES256_Y).unwrap();
-    let key = P256PublicKey::from_coordinates(&x, &y).unwrap();
-    assert verify::<Rfc7515Claims>(RFC7515_ES256_TOKEN, &key, BEFORE_EXPIRY).unwrap().iss == "joe";
+test "verifies and writes an ES384 signature of OpenSSL's" {
+    let x = decode_url_strict(&ES384_X).unwrap();
+    let y = decode_url_strict(&ES384_Y).unwrap();
+    let public_key = P384PublicKey::from_coordinates(&x, &y).unwrap();
+    let token = `${ES384_SIGNING_INPUT}.${ES384_SIGNATURE}`;
+    assert verify::<Rfc7515Claims>(token, &public_key, BEFORE_EXPIRY).unwrap().iss == "joe";
+
+    let private_key = P384PrivateKey::from_bytes(&decode_url_strict(&ES384_D).unwrap()).unwrap();
+    assert encode_url(&private_key.sign(&ES384_SIGNING_INPUT)) == ES384_SIGNATURE;
 }
 
-test "an ES256 token verifies under the signer's public key alone" {
-    let key = P256PrivateKey::generate();
+test "an ES384 token verifies under the signer's public key alone" {
+    let key = P384PrivateKey::generate();
     let token = sign(&JOE, &key);
     assert verify::<Subject>(token, &key.public_key(), 0).unwrap() == JOE;
-    assert verify::<Subject>(token, &P256PrivateKey::generate().public_key(), 0) matches { Err(JwtError::InvalidSignature) };
+    assert verify::<Subject>(token, &P384PrivateKey::generate().public_key(), 0) matches { Err(JwtError::InvalidSignature) };
 }
 
 // An algorithm the package does not carry, added from outside it: the key type

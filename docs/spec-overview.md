@@ -111,6 +111,7 @@ Each chapter builds on the ones before it.
 26. [Diagnostics](./spec-diagnostics.md): the lints that report on code the compiler accepts, and the remarks on what the optimizer left.
 27. [Testing](./spec-testing.md): `test` blocks, their outcomes and how `wado test` finds them.
 28. [Profile-Guided Optimization](./spec-pgo.md): recording how often code runs, and compiling by it.
+29. [Toolchain Requirements](./spec-toolchain.md): the platforms, CPUs and tools `wado` needs.
 
 ## Design Philosophy
 

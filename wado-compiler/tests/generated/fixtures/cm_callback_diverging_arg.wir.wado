@@ -70,9 +70,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(20)
 
-type "functype//./cm_callback_diverging_arg.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(21)
+type "functype//./cm_callback_diverging_arg.wado/$cm_export__run" = fn();  // TypeId(21)
 
-type "functype//./cm_callback_diverging_arg.wado/$cm_export__run" = fn();  // TypeId(22)
+type "functype//./cm_callback_diverging_arg.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(22)
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(23)
 
@@ -123,11 +123,6 @@ global global:./cm_callback_diverging_arg.wado::$const_obj_1: ref "core:prelude/
 global global:./cm_callback_diverging_arg.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 global global:core:builtin::$shared$./cm_callback_diverging_arg.wado//$Context$0: ref "./cm_callback_diverging_arg.wado//$Context" = struct.new "./cm_callback_diverging_arg.wado//$Context" { ./cm_callback_diverging_arg.wado/Demo: ref.null none, ./cm_callback_diverging_arg.wado/Target: ref.null none };
 
-fn "./cm_callback_diverging_arg.wado/$cm_callback__call-i32"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_diverging_arg.wado//$Context$0);
-}
-
 fn "./cm_callback_diverging_arg.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_28: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
@@ -148,6 +143,11 @@ fn "./cm_callback_diverging_arg.wado/$cm_export__run"() {
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28);
     "wasi/task-return"(0);
+}
+
+fn "./cm_callback_diverging_arg.wado/$cm_callback__call-i32"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_diverging_arg.wado//$Context$0);
 }
 
 fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {

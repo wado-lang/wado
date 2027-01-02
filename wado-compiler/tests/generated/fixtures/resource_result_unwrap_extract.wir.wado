@@ -872,35 +872,6 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     };
 }
 
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
-    let $outptr: i32;
-    let $contents_inner_0: i32;
-    let $contents_disc: i32;
-    let $cm_handle_2: i32;
-    let $local_6: ref null "core:prelude//$Resource";
-    $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
-    $contents_inner_0 = 0;
-    if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents) {
-        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents).payload_0).backing) == 0) {
-            unreachable;
-        }
-        $contents_inner_0 = $local_6.value;
-    } else {
-    }
-    $outptr = "mem/realloc"(0, 0, 4, 8);
-    if @unlikely(ref.is_null(headers.backing) == 0) {
-        unreachable;
-    }
-    $cm_handle_2 = headers.value;
-    headers.value = 0;
-    headers.backing = ref.null eq;
-    "wasi/$wasi:http/types@0.3.0#[static]response.new"($cm_handle_2, $contents_disc, $contents_inner_0, trailers, $outptr);
-    headers = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
-    $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return struct.new "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]" { 0: headers, 1: $local_6 };
-}
-
 fn "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<wasi:http/types.wado/HeaderError>"(msg, value) {
     cold_path;
     "core:rt/panic"(local.tee msg("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/option.wado/$tmpl$fa23c48ee508ab04,[core:prelude/string.wado/String,wasi:http/types.wado/HeaderError]>"(struct.new "core:prelude/option.wado//$tmpl$fa23c48ee508ab04" { h0: msg, h1: "wasi:http/types.wado/$value_copy$wasi:http/types.wado/HeaderError"(value), s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 }, s2: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r2: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } })).repr, msg.used);
@@ -986,13 +957,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     i = 0;
     $licm_buf_64 = f.buf;
     $licm_arith_65 = self_10 >= 0;
-    b59: block {
-        l60: loop {
-            break_if b59 i >= $mv$text$used;
+    b56: block {
+        l57: loop {
+            break_if b56 i >= $mv$text$used;
             if (local.tee byte(builtin::array_get_value<u8>($mv$text$repr, i)) & 192) != 128 {
                 if select i32($licm_arith_65, count >= self_10, 0) {
                     truncated = 1;
-                    break b59;
+                    break b56;
                 }
                 count = count + 1;
             }
@@ -1027,13 +998,42 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                 "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled$dae[n]"($licm_buf_64, byte);
             }
             i = i + 1;
-            continue l60;
+            continue l57;
         };
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 34);
     if truncated {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 46, 46), used: 3 });
     }
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
+    let $outptr: i32;
+    let $contents_inner_0: i32;
+    let $contents_disc: i32;
+    let $cm_handle_2: i32;
+    let $local_6: ref null "core:prelude//$Resource";
+    $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
+    $contents_inner_0 = 0;
+    if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents) {
+        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents).payload_0).backing) == 0) {
+            unreachable;
+        }
+        $contents_inner_0 = $local_6.value;
+    } else {
+    }
+    $outptr = "mem/realloc"(0, 0, 4, 8);
+    if @unlikely(ref.is_null(headers.backing) == 0) {
+        unreachable;
+    }
+    $cm_handle_2 = headers.value;
+    headers.value = 0;
+    headers.backing = ref.null eq;
+    "wasi/$wasi:http/types@0.3.0#[static]response.new"($cm_handle_2, $contents_disc, $contents_inner_0, trailers, $outptr);
+    headers = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
+    $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return struct.new "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]" { 0: headers, 1: $local_6 };
 }
 
 fn "core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(handle, value) {

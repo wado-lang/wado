@@ -156,14 +156,6 @@ fn "./cm_component_import_types_only_interface.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get"() with Api {
-    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#get"();
-}
-
-fn "./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t) with Api {
-    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t);
-}
-
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
     let a_4: i64;
     return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
@@ -210,6 +202,14 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get"() with Api {
+    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#get"();
+}
+
+fn "./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t) with Api {
+    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

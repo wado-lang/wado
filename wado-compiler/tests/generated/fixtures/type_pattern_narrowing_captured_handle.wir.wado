@@ -130,9 +130,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./type_pattern_narrowing_captured_handle.wado/$test_0$dae[$context]" = fn();  // TypeId(34)
 
-type "functype//./type_pattern_narrowing_captured_handle.wado/$cm_binding__example:demo/dom#input-value" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(35)
+type "functype//./type_pattern_narrowing_captured_handle.wado/$cm_export__$test_0" = fn();  // TypeId(35)
 
-type "functype//./type_pattern_narrowing_captured_handle.wado/$cm_export__$test_0" = fn();  // TypeId(36)
+type "functype//./type_pattern_narrowing_captured_handle.wado/$cm_binding__example:demo/dom#input-value" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(36)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(37)
 
@@ -1000,6 +1000,11 @@ is_input(a_node()): "), used: 21 }), other_226, struct.new "core:prelude/string.
     drop(black_box(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: global:core:builtin::$shared$core:prelude/traits.wado//Backed<./type_pattern_narrowing_captured_handle.wado/Typed>$1 })));
 }
 
+fn "./type_pattern_narrowing_captured_handle.wado/$cm_export__$test_0"() {
+    "./type_pattern_narrowing_captured_handle.wado/$test_0$dae[$context]"();
+    "wasi/task-return"(0);
+}
+
 fn "./type_pattern_narrowing_captured_handle.wado/$cm_binding__example:demo/dom#input-value"(self) with HtmlInputElement {
     let $str_len: i32;
     let $outptr: i32;
@@ -1015,11 +1020,6 @@ fn "./type_pattern_narrowing_captured_handle.wado/$cm_binding__example:demo/dom#
     }
     drop("mem/realloc"($outptr, 8, 4, 0));
     return $lifted_string;
-}
-
-fn "./type_pattern_narrowing_captured_handle.wado/$cm_export__$test_0"() {
-    "./type_pattern_narrowing_captured_handle.wado/$test_0$dae[$context]"();
-    "wasi/task-return"(0);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

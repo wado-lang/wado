@@ -2,7 +2,7 @@
 
 use { Hs256Key, Jwk, KeyError, PrivateJwk } from "../../src/lib.wado";
 use { Exempt, discrepancies } from "./requirements.wado";
-use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 use { from_string, to_string } from "core:json";
 
 global EXEMPT: List<Exempt> = [
@@ -19,14 +19,14 @@ test "every requirement has a test" {
     assert problems == "";
 }
 
-// The key of RFC 7515 A.3.
+// The key of RFC 6979 A.2.6.
 
-global D: String = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI";
-global MEMBERS: String = `"crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"`;
+global D: String = "a509rS4bjBwFsZh1tmWfTeI8O2Z78pe6mqR3QHhxN9iW1XJOTHCoJfhyyepg0u31";
+global MEMBERS: String = `"crv":"P-384","x":"7DpOQVtOGaRWhhgCn0J_pdqai8SukuAuBqrlKGswDGTe-PDqkFWGYGSiVFFUgLwT","y":"gBXZty19VyROqO-awMYhiWcIpZNn-d-59UyoSz8cnbEoiyMcOuDU_nNE_SUzJkcg"`;
 
 /// The key with `members` in front of its own.
-fn key(members: String) -> Result<P256PublicKey, KeyError> {
-    return P256PublicKey::try_from(from_string::<Jwk>(`{${members},${MEMBERS}}`).unwrap());
+fn key(members: String) -> Result<P384PublicKey, KeyError> {
+    return P384PublicKey::try_from(from_string::<Jwk>(`{${members},${MEMBERS}}`).unwrap());
 }
 
 struct KeySet {
@@ -37,8 +37,8 @@ struct KeySet {
 
 test "2 a set of keys is a struct with a list of them" {
     let set = from_string::<KeySet>(`{"keys":[{"kty":"RSA","n":"AQ","e":"AQAB"},{"kty":"EC",${MEMBERS}}]}`).unwrap();
-    assert P256PublicKey::try_from(set.keys[0]) matches { Err(KeyError::Unsupported) };
-    assert P256PublicKey::try_from(set.keys[1]) matches { Ok(_) };
+    assert P384PublicKey::try_from(set.keys[0]) matches { Err(KeyError::Unsupported) };
+    assert P384PublicKey::try_from(set.keys[1]) matches { Ok(_) };
 }
 
 // > The member names within a JWK MUST be unique; JWK parsers MUST either reject
@@ -61,7 +61,7 @@ test "4 a member that is not understood is ignored" {
 
 test "4.1 kty is required" {
     assert from_string::<Jwk>(`{${MEMBERS}}`) matches { Err(_) };
-    assert to_string(&Jwk::from(P256PrivateKey::generate().public_key())).unwrap().starts_with(`{"kty":"EC",`);
+    assert to_string(&Jwk::from(P384PrivateKey::generate().public_key())).unwrap().starts_with(`{"kty":"EC",`);
 }
 
 // > Duplicate key operation values MUST NOT be present in the array.

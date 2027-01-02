@@ -733,8 +733,10 @@ chip: the plugin asks 34.74 GB of temporaries for that program, past its
 - WGSL lets an implementation assume no infinity or NaN at run time, and a
   shader still starts a maximum at negative infinity and masks attention with
   it. Where the CPU keeps a NaN, `Relu` among them, the device may give a number.
-- A loop on WebGPU copies what it carries to a new buffer of the pass at each
-  step, and those stay until the pass's end. Each also takes a new bind group.
+- A loop on WebGPU copies what it carries to another buffer of the pass at each
+  step, and a later step writes in that buffer again. A step that binds another
+  window of a buffer than the one before it, as a `Scan` does for each slice,
+  also takes a new bind group.
 - GPT-2 (124M)'s `compute` on `CpuBackend` takes 1.9 times the kernel pass's time a
   token, and Gemma 3's 4 times
   ([measured](./webgpu.md#measurements)). `CpuBackend` reads each weight from a

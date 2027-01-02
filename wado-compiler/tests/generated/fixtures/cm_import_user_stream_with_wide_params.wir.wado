@@ -23,10 +23,6 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "./cm_import_user_stream_with_wide_params.wado/$cm_binding__wasi:demo/sink@0.1.0#send"(data, offset, scale) with Sink {
-    "wasi/$wasi:demo/sink@0.1.0#send"(data, offset, scale);
-}
-
 fn "./cm_import_user_stream_with_wide_params.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_1_6: i32;
     let $sroa_$pattern_temp_0_0_5: i32;
@@ -38,6 +34,10 @@ fn "./cm_import_user_stream_with_wide_params.wado/$cm_export__run"() {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_6);
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_import_user_stream_with_wide_params.wado/$cm_binding__wasi:demo/sink@0.1.0#send"(data, offset, scale) with Sink {
+    "wasi/$wasi:demo/sink@0.1.0#send"(data, offset, scale);
 }
 
 export fn "./cm_import_user_stream_with_wide_params.wado/$cm_export__run" as "run"

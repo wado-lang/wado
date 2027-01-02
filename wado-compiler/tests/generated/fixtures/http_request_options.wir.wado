@@ -805,6 +805,12 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     };
 }
 
+fn "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<wasi:clocks/types.wado/Duration>>"(value) {
+    let f: ref "core:prelude/format.wado//Formatter";
+    "core:prelude/traits.wado/core:prelude/option.wado/Option<wasi:clocks/types.wado/Duration>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
+    return f.buf;
+}
+
 fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]request-options"() with RequestOptions {
     return "wasi/$wasi:http/types@0.3.0#[constructor]request-options"();
 }
@@ -872,12 +878,6 @@ fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new
     $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
     drop("mem/realloc"($outptr, 8, 4, 0));
     return struct.new "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]" { 0: $local_6, 1: $lifted_result_9 };
-}
-
-fn "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<wasi:clocks/types.wado/Duration>>"(value) {
-    let f: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/traits.wado/core:prelude/option.wado/Option<wasi:clocks/types.wado/Duration>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f.buf;
 }
 
 fn "core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(handle, value) {

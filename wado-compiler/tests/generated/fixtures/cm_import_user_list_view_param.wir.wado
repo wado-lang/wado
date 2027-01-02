@@ -24,9 +24,9 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(4)
 
 type "functype//wasi/$wasi:demo/sink@0.1.0#put" = fn(i32, i32) -> i32;  // TypeId(5)
 
-type "functype//./cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put" = fn(ref null "core:linear//ListView<u8>") -> u32;  // TypeId(6)
+type "functype//./cm_import_user_list_view_param.wado/$cm_export__run" = fn();  // TypeId(6)
 
-type "functype//./cm_import_user_list_view_param.wado/$cm_export__run" = fn();  // TypeId(7)
+type "functype//./cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put" = fn(ref null "core:linear//ListView<u8>") -> u32;  // TypeId(7)
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(8)
 
@@ -38,10 +38,6 @@ import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
 global global:./cm_import_user_list_view_param.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(1, 2);
-
-fn "./cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(bytes) with Sink {
-    return "wasi/$wasi:demo/sink@0.1.0#put"(bytes.ptr, bytes.len);
-}
 
 fn "./cm_import_user_list_view_param.wado/$cm_export__run"() {
     let written_73: i32;
@@ -69,6 +65,10 @@ fn "./cm_import_user_list_view_param.wado/$cm_export__run"() {
         $drop_spill_9.block = ref.null none;
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(bytes) with Sink {
+    return "wasi/$wasi:demo/sink@0.1.0#put"(bytes.ptr, bytes.len);
 }
 
 fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
