@@ -2516,6 +2516,85 @@ test "a branch that takes inputs is refused" {
     assert y_axes(source).unwrap_err() == "Y = If: then_branch declares inputs, and a branch reads only the scope around it";
 }
 
+/// An `If` on whether `X`'s first axis, declared `rows`, is 1, whose then branch
+/// joins each row of `X` to the one row of `P`, as one of 1 alone can, and
+/// whose else branch is `else_body`.
+fn asking(rows: String, else_body: String) -> String {
+    return `<ir_version: 8, opset_import: ["" : 17]> g (float[${rows}, 4] X, float[1, 4] P) => (float[${rows}, 8] Y) <int64[1] One = {1}> {
+        L = Shape<start = 0, end = 1>(X)
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[${rows}, 8] A) { A = Concat<axis = 1>(X, P) }, else_branch = e () => (float[${rows}, 8] B) { ${else_body} }> (C)
+    }`;
+}
+
+test "the branch an If takes where a length is 1 is checked at 1, and its output keeps the length" {
+    let source = asking("S", "B = Concat<axis = 1>(X, X)");
+    assert y_axes(source).unwrap() == "S=S,Y1=8";
+    let checked = infer(read(source).unwrap()).unwrap().checked;
+    let [then_branch, else_branch] = both_branches(&checked, "Y");
+    assert then_branch.shapes["X"].axes[0].extent == Extent::Static(1);
+    assert else_branch.shapes["X"].axes[0].extent == Extent::symbol(&"S");
+    assert checked.owed.is_empty() && then_branch.owed.is_empty();
+}
+
+test "the branch an If takes where a length is not 1 is checked at any length" {
+    assert refused(asking("S", "B = Concat<axis = 1>(X, P)")) matches { e && e.starts_with("B = Concat: ") };
+}
+
+test "a name the branch of a fixed length declares stays in that branch" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[S, 4] X) => (float[?, 4] Y) <int64[1] One = {1}> {
+        L = Shape<start = 0, end = 1>(X)
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[T, 4] A) { A = Relu(X) }, else_branch = e () => (float[T, 4] B) { B = Concat<axis = 0>(X, X) }> (C)
+    }`;
+    assert y_axes(source).unwrap() == `Y0="Y[0]",X1=4`;
+}
+
+test "an If whose condition the build knows is the branch it takes, and the other need not hold" {
+    let one = infer(read(asking("1", "B = MatMul(X, X)")).unwrap()).unwrap();
+    assert one.graph.nodes.into_iter().all(&|o| o.regions.is_empty());
+    assert one.checked.shapes["Y"].extents() == [
+        Extent::Static(1),
+        Extent::Static(8),
+    ];
+    let five = infer(read(asking("5", "B = Concat<axis = 1>(X, X)")).unwrap()).unwrap();
+    assert five.graph.nodes.into_iter().all(&|o| o.regions.is_empty());
+    assert five.checked.shapes["Y"].extents() == [
+        Extent::Static(5),
+        Extent::Static(8),
+    ];
+}
+
+test "two axes one length makes meet in a branch stay two axes around it" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[S, 4] X, float[1, 4] P) => (float[S, 4] Y) <int64[1] One = {1}> {
+        L = Shape<start = 0, end = 1>(X)
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[S, 4] A) { A = Add(X, P) }, else_branch = e () => (float[S, 4] B) { B = Neg(X) }> (C)
+    }`;
+    assert shapes_of(source)["X"] == ["S", "X1"];
+    assert shapes_of(source)["P"] == ["P0", "P1"];
+}
+
+test "a merge keeps no part a branch's length makes 1" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[P, S] X, float[P] Z) => (float[P] Y) <int64[1] One = {1}, int64[1] Flat = {-1}> {
+        R = Reshape(X, Flat)
+        L = Shape<start = 1, end = 2>(X)
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[P] A) { F = Reshape(X, Flat) G = Add(F, Z) A = Add(G, R) }, else_branch = e () => (float[P] B) { B = Neg(Z) }> (C)
+    }`;
+    assert y_axes(source).unwrap() == "P=P";
+}
+
+test "an If within the branch of a fixed length takes what that length decides" {
+    let within = `H = If <then_branch = u () => (float[S, 8] D) { D = Concat<axis = 1>(X, P) }, else_branch = f () => (float[S, 8] F) { F = MatMul(X, X) }> (C) A = Neg(H)`;
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[S, 4] X, float[1, 4] P) => (float[S, 8] Y) <int64[1] One = {1}> {
+        L = Shape<start = 0, end = 1>(X)
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[S, 8] A) { ${within} }, else_branch = e () => (float[S, 8] B) { B = Concat<axis = 1>(X, X) }> (C)
+    }`;
+    assert y_axes(source).unwrap() == "S=S,Y1=8";
+}
+
 /// A scan whose state `S` of `state` adds each row of `X`, and which stacks each
 /// sum, its body `body` and its attributes `attrs` besides.
 fn scanning(state: String, body: String, attrs: String) -> String {
@@ -2555,8 +2634,14 @@ test "a Scan whose attributes, operands and body name different counts is refuse
     assert refused(scanning("float[4]", SUMMING, ", scan_input_axes = [0, 1]")) == "L = Scan: scan_input_axes names 2, and there are 1 to name";
     assert refused(scanning("float[4]", SUMMING, ", scan_output_directions = [2]")) == "L = Scan: scan_output_directions holds 2, which is not 0 or 1";
     assert refused(scanning("float[4]", "b (float[4] s) => (float[4] n) { n = Neg(s) }", "")) == "L = Scan: is given 2 operands, 1 of them states, and names 2 outputs, and its body takes 1 and returns 1";
+}
+
+test "a Scan stacks along an axis of the slice its body computes, whatever rank it declares" {
     let unranked = "b (float[] s, float[] x) => (float[] n, float[] y) { n = Add(s, x) y = Neg(n) }";
-    assert refused(scanning("float[4]", unranked, ", scan_output_axes = [1]")) == "L = Scan: stacks y along axis 1, and the body declares no rank for it";
+    for let axis of [1, -1] as List<i32> {
+        assert y_axes(scanning("float[4]", unranked, `, scan_output_axes = [${axis}]`)).unwrap() == "S0=4,N=N";
+    }
+    assert refused(scanning("float[4]", unranked, ", scan_output_axes = [2]")).starts_with("L = Scan: ");
 }
 
 test "a weight an operator's graph holds is one of the model's" {

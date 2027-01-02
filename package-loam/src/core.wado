@@ -43,8 +43,9 @@ pub variant CoreOp {
     /// operands.
     Attention(AttentionOptions),
     /// What the first of its two regions returns where the operand is true, and
-    /// what the second does where it is false.
-    If,
+    /// what the second does where it is false. Where the lengths of the inputs
+    /// decide it, the polynomial that is 0 exactly where the operand is true.
+    If(Option<Poly>),
     /// Its one region run once for each slice of its sequences along their
     /// first axis, in order. The operands are this many states, each as the
     /// first run takes it, then the sequences. The region takes the states and
@@ -403,7 +404,7 @@ pub fn is_counted_length(symbol: &String) -> bool {
 pub variant RunOp {
     Computed(ComputedOp),
     Attention(AttentionOptions),
-    If,
+    If(Option<Poly>),
     Scan(i32),
     Host(HostOp),
 }
@@ -841,7 +842,7 @@ impl Display for CoreOp {
             Constant(_) => f.write_str("Constant"),
             ShapeOf(_) => f.write_str("ShapeOf"),
             Attention(_) => f.write_str("Attention"),
-            _::If => f.write_str("If"),
+            If(_) => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
             Host(h) => h.fmt(&mut f),
         }
@@ -853,7 +854,7 @@ impl Display for RunOp {
         match &self {
             Computed(c) => c.fmt(&mut f),
             Attention(_) => f.write_str("Attention"),
-            _::If => f.write_str("If"),
+            If(_) => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
             Host(h) => h.fmt(&mut f),
         }
@@ -1083,14 +1084,14 @@ impl RunOp {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
             Scan(states) => OpFacts { ..OWN_FACTS, padding: PaddingRead::Scanned(states) },
-            _::If | Host(_) => OWN_FACTS,
+            If(_) | Host(_) => OWN_FACTS,
         };
     }
 
     /// The attribute of the ONNX node that holds each region.
     pub fn region_attrs(&self) -> List<String> {
         return match self {
-            _::If => ["then_branch", "else_branch"],
+            If(_) => ["then_branch", "else_branch"],
             Scan(_) => ["body"],
             Computed(_) | Attention(_) | Host(_) => [],
         };

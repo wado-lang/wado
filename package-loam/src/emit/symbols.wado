@@ -5,6 +5,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { NameRegistry } from "wado-lang:wadopoet";
+use { CoreNode } from "../core.wado";
 use { Extent, Solved, solved } from "../extent.wado";
 use { BACKEND_PARAM } from "../idents.wado";
 use { Lowers, Op, Poly } from "../poly.wado";
@@ -70,7 +71,7 @@ impl Display for EmitError {
             },
             Wide(p) => f.write_str(`${p}: the run computes this in i64, and some input carries it past`),
             HiddenCondition(node) => f.write_str(
-                `${node} = If: its branches owe the lengths conditions, and its condition is no input the host holds to check them by`,
+                `${node} = If: its branches owe the lengths conditions, and its condition is neither an input nor decided by the lengths, so the host cannot check them`,
             ),
             Undecodable(why) => f.write_str(`decode: ${why}`),
             Unpaired(why) => f.write_str(`cache: ${why}`),
@@ -163,6 +164,51 @@ internal struct Carrier {
     internal axis: i32,
 }
 
+/// What the host reads the branch an `If` takes off, where it can.
+internal variant Decider {
+    /// The input that is the condition.
+    Input(String),
+    /// The polynomial over the lengths that is 0 exactly where it holds.
+    Lengths(Poly),
+}
+
+impl Decider {
+    /// What decides `operation`, an `If`, whose condition an input is or not.
+    internal fn of(operation: &CoreNode) -> Decider {
+        return match &operation.op {
+            If(Some(p)) => Decider::Lengths(p),
+            _ => Decider::Input(operation.operands[0]),
+        };
+    }
+}
+
+/// A condition the host decides, and the field of `chosen` naming the branch it
+/// takes.
+internal struct HeldCondition {
+    internal decider: Decider,
+    internal field: String,
+}
+
+impl HeldCondition {
+    /// The condition as the host reads it.
+    internal fn spelled(&self, names: &Names, symbols: &mut Symbols) -> Result<String, EmitError> {
+        return match &self.decider {
+            Input(c) => Result::Ok(`${names.get(&c)}.data[0]`),
+            Lengths(p) => symbols.spell(&p).map(&|length| `${length} == 0`),
+        };
+    }
+
+    /// The branch `chosen` holds where a program is recorded at `lengths`: the
+    /// one they pick, since the other need not hold at them, or none, for both,
+    /// where an input picks.
+    internal fn at(&self, lengths: &HashMap<String, i64>) -> String {
+        return match &self.decider {
+            Input(_) => "null",
+            Lengths(p) => `Option::Some(${p.at(&lengths).expect("the inputs bind what a condition reads") == 0})`,
+        };
+    }
+}
+
 /// Each symbol an axis of the tensors `groups` lists carries, read off the first
 /// group that carries it.
 internal fn symbol_carriers(groups: &List<List<String>>, shapes: &HashMap<String, Shape>) -> List<Carrier> {
@@ -249,9 +295,9 @@ struct BuildParams {
     /// Each padded symbol a past grows along, whose past `build` takes at the
     /// present's capacity.
     grown: HashSet<String> = HashSet::new(),
-    /// Each `If` condition the host holds, and the field of `chosen` naming the
-    /// branch `build` takes on it.
-    chosen: HashMap<String, String> = HashMap::new(),
+    /// The conditions the host decides, whose branches `build` takes from
+    /// `chosen`.
+    conditions: List<HeldCondition> = [],
 }
 
 /// The rows of a batch, each holding lengths of its own.
@@ -294,13 +340,14 @@ impl Symbols {
 
     /// Whether `build` takes a branch on some condition the host holds.
     internal fn chooses(&self) -> bool {
-        return !self.params.chosen.is_empty();
+        return !self.params.conditions.is_empty();
     }
 
-    /// The field of `chosen` naming the branch `build` takes on `condition`,
-    /// where the host holds it.
-    internal fn chosen_branch(&self, condition: &String) -> Option<String> {
-        return self.params.chosen.get(condition);
+    /// What names the branch `build` takes of `operation`, an `If`, where the
+    /// host decides it.
+    internal fn chosen_branch(&self, operation: &CoreNode) -> Option<String> {
+        let decider = Decider::of(&operation);
+        return self.params.conditions.into_iter().find(&|c| c.decider == decider).map(&|c| `chosen.${c.field}`);
     }
 
     /// Whether `p` is a padded symbol a past grows along.
@@ -409,13 +456,10 @@ impl Symbols {
         &self,
         padded: &List<String>,
         grown: &List<GrownLength>,
-        conditions: &List<String>,
-        names: &Names,
+        conditions: &List<HeldCondition>,
     ) -> Symbols {
         let mut symbols = self;
-        for let c of conditions {
-            symbols.params.chosen[c] = `chosen.${names.get(&c)}`;
-        }
+        symbols.params.conditions = conditions;
         for let symbol of padded {
             symbols.params.lengths[symbol] = `lengths.${self.idents[symbol]}`;
         }
