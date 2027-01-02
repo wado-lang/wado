@@ -30,6 +30,7 @@ use crate::guest::create_config;
 #[cfg(not(feature = "cranelift"))]
 use crate::guest::run_config;
 use crate::guest::{GuestState, fuel_spent, host_linker, new_store};
+use crate::net::NetPolicy;
 use crate::options::{
     CliExit, CompileKnobOpt, DeveloperKnobOpt, DirGrants, GraphKnobOpt, HELP_SPEC, HostKnobOpt,
     LogLevel, NO_DIR_SPEC, OptLevel, OptSpec, OptsHelp, ParamOpt, ProfileMode, RuntimeKnobOpt,
@@ -181,7 +182,7 @@ pub struct RunCommand {
 
 /// How a command line ended.
 pub enum Parsed {
-    Run(RunCommand),
+    Run(Box<RunCommand>),
     Help,
     Version,
 }
@@ -254,14 +255,14 @@ pub fn parse_run_command(
         }
     }
 
-    Ok(Parsed::Run(RunCommand {
+    Ok(Parsed::Run(Box::new(RunCommand {
         input,
         profile,
         gc_log,
         preopened_dirs: dirs.finish(),
         program_args,
         runtime,
-    }))
+    })))
 }
 
 /// The usage of the runner `wado <command>`. `own` lists what it adds to the
@@ -369,7 +370,7 @@ impl RunOptions {
         }
         Ok(match parsed {
             Parsed::Run(command) => Invocation::Run(Box::new(Self {
-                command,
+                command: *command,
                 opt_level,
                 log_level,
                 compile_args,
@@ -390,6 +391,7 @@ impl RunOptions {
             &self.command.program_args,
             &self.command.preopened_dirs,
             self.command.runtime.process.clone(),
+            self.command.runtime.net_policy(),
         )
     }
 
@@ -417,12 +419,13 @@ pub fn guest_state(
     program_args: &[String],
     preopened_dirs: &[(String, String)],
     process: ProcessGrant,
+    net: NetPolicy,
 ) -> Result<GuestState, CliExit> {
     let args: Vec<String> = std::iter::once(entry)
         .chain(program_args.iter().map(String::as_str))
         .map(str::to_owned)
         .collect();
-    GuestState::new(preopened_dirs, &args, process).map_err(|e| run_error(&e))
+    GuestState::new(preopened_dirs, &args, process, net).map_err(|e| run_error(&e))
 }
 
 /// Whether the next argument is the `--` that ends a command's options. Any

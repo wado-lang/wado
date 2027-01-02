@@ -8,7 +8,8 @@ use super::platform::unsupported_reason;
 use super::posix::{refusals_warning, refused_warning};
 #[cfg(unix)]
 use super::types::ExitStatus;
-use super::{Answer, ProcessGrant, Trace, answer};
+use super::{Answer, ChildNetwork, ProcessGrant, Trace, answer};
+use crate::net::NetGrant;
 #[cfg(unix)]
 use crate::sandbox::{Access as Reach, Refusal};
 
@@ -23,8 +24,26 @@ fn grants(dirs: &[(&std::path::Path, &str)]) -> Answer {
             read: Vec::new(),
             trace: Trace::Off,
         },
+        ChildNetwork::None,
     )
     .unwrap()
+}
+
+#[test]
+fn a_child_has_the_network_only_where_its_guest_has_all_of_it() {
+    let under = |targets: &[&str]| ChildNetwork::under(&NetGrant::of(targets).unwrap());
+    assert_eq!(under(&["public", "all"]), ChildNetwork::All);
+    assert_eq!(under(&["public", "0.0.0.0/0"]), ChildNetwork::None);
+    assert_eq!(under(&[]), ChildNetwork::None);
+}
+
+/// A network the sandbox refused is granted to the guest and the child alike.
+#[cfg(unix)]
+#[test]
+fn a_refused_network_is_granted_by_net_all() {
+    let refusals = BTreeSet::from([Refusal::Network]);
+    let warning = refusals_warning("curl", &ExitStatus::Exited(6), &refusals, Trace::Off).unwrap();
+    assert!(warning.contains("with `--net all`"), "{warning}");
 }
 
 #[test]

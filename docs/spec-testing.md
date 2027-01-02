@@ -291,6 +291,8 @@ keeps the walk out of `dir`. While it has any pattern, the walk still enters an
 excluded directory to look for one, but a `wado.toml` inside an excluded
 directory does not start a run of its own.
 
+`net` states [what the tests reach over the network](#the-network-a-test-reaches).
+
 ### Path Arguments
 
 A path argument replaces the walk of the current directory. The files the
@@ -354,6 +356,24 @@ gets the directory `wado test` was started in.
 
 `--dir` replaces that default with exactly the grants it names, for every file,
 and `--no-dir` with none.
+
+### The Network a Test Reaches
+
+A test reaches public addresses alone, as
+[any program does](./spec-worlds.md#the-network-a-program-reaches). A package
+whose tests need more, such as a server of their own, says so in its
+`wado.toml`:
+
+```toml
+[test]
+net = ["public", "localhost"]
+```
+
+Each entry is a target that `--net` takes. The list replaces the default, and an
+empty one keeps the tests off the network, as `--no-net` does.
+
+`--net` and `--no-net` on the command line replace the list, for every file.
+Only `wado test` reads it: a program does not grant itself the network.
 
 ### File Naming
 

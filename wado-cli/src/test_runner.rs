@@ -23,8 +23,8 @@ use wado_host::eval_program::Outcome;
 use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
-    EVAL_WITHIN, EvalAnswer, FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN, Pending,
-    RUN_GRACE, RanTest, SETUP_WITHIN, SILENCE, ToRunner, VERSION, broken, heartbeat,
+    EVAL_WITHIN, EvalAnswer, FLAG, FileGrants, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN,
+    Pending, RUN_GRACE, RanTest, SETUP_WITHIN, SILENCE, ToRunner, VERSION, broken, heartbeat,
     receive_within, send,
 };
 use wado_host::test_run::{EPOCH_INTERVAL, Ended, TestClock};
@@ -276,7 +276,7 @@ impl Runner {
         self: &Arc<Self>,
         path: &str,
         wasm: Arc<[u8]>,
-        grants: Vec<(String, String)>,
+        grants: FileGrants,
     ) -> Result<(RemoteModule, Interface), String> {
         let turn = self.take_turn().await?;
         let module = RemoteModule {
@@ -490,7 +490,7 @@ pub(crate) struct RemoteModule {
     path: String,
     /// Kept to load it again on a runner started again.
     wasm: Arc<[u8]>,
-    grants: Vec<(String, String)>,
+    grants: FileGrants,
     held: Mutex<Option<Held>>,
 }
 
@@ -770,8 +770,8 @@ mod tests {
     use wado_host::eval_program::{Outcome, Ran, Status};
     use wado_host::sync::lock;
     use wado_host::test_protocol::{
-        EvalAnswer, FromRunner, HEARTBEAT, HELLO_WITHIN, Interface, LOAD_WITHIN, RanTest, SILENCE,
-        ToRunner, VERSION, receive, receive_within, send,
+        EvalAnswer, FileGrants, FromRunner, HEARTBEAT, HELLO_WITHIN, Interface, LOAD_WITHIN,
+        RanTest, SILENCE, ToRunner, VERSION, receive, receive_within, send,
     };
     use wado_host::test_run::Ended;
 
@@ -903,7 +903,9 @@ mod tests {
     }
 
     async fn load(runner: &Arc<Runner>, path: &str) -> Result<RemoteModule, String> {
-        let loaded = runner.load(path, Arc::default(), Vec::new()).await;
+        let loaded = runner
+            .load(path, Arc::default(), FileGrants::default())
+            .await;
         loaded.map(|(module, _)| module)
     }
 
@@ -1309,7 +1311,7 @@ mod tests {
         let wasm = vec![0; 1 << 20].into();
         let loaded = time::timeout(
             LOAD_WITHIN * 2,
-            runner.load("a_test.wado", wasm, Vec::new()),
+            runner.load("a_test.wado", wasm, FileGrants::default()),
         )
         .await
         .expect("a load's deadline covers its sending");

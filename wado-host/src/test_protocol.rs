@@ -37,6 +37,7 @@ use wasmtime::component::Component;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
 use crate::eval_program::Outcome;
+use crate::net::NetGrant;
 use crate::sync::lock;
 use crate::test_host::FuelRegion;
 use crate::test_run::{Ended, Ran};
@@ -75,6 +76,14 @@ pub const EVAL_WITHIN: Duration = Duration::from_secs(300);
 /// it: the time the runner takes to stop the test and clean up after it.
 pub const RUN_GRACE: Duration = Duration::from_secs(10);
 
+/// What the tests of a file are granted.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileGrants {
+    /// The directories preopened, as `(host_path, guest_path)` pairs.
+    pub dirs: Vec<(String, String)>,
+    pub net: NetGrant,
+}
+
 /// What `wado` sends a runner.
 #[derive(Debug, Serialize, Deserialize)]
 pub enum ToRunner {
@@ -83,14 +92,14 @@ pub enum ToRunner {
     },
     /// `wado` is still there.
     Alive,
-    /// Load the component of the file at `path`, whose tests get `grants`, as
-    /// `(host_path, guest_path)` pairs, and call it `module` from now on.
+    /// Load the component of the file at `path`, whose tests get `grants`, and
+    /// call it `module` from now on.
     Load {
         module: u32,
         path: String,
         #[serde(with = "serde_bytes")]
         wasm: Vec<u8>,
-        grants: Vec<(String, String)>,
+        grants: FileGrants,
     },
     /// Run the test function `export` of `module`, failing it once its own
     /// time passes `timeout_ms`.
@@ -438,9 +447,10 @@ mod tests {
     use tokio::time;
 
     use super::{
-        FromRunner, HEARTBEAT, Pending, RanTest, SILENCE, ToRunner, heartbeat, receive,
+        FileGrants, FromRunner, HEARTBEAT, Pending, RanTest, SILENCE, ToRunner, heartbeat, receive,
         receive_within, send,
     };
+    use crate::net::NetGrant;
     use crate::test_run::Ended;
 
     #[tokio::test(start_paused = true)]
@@ -462,7 +472,7 @@ mod tests {
                 module: 0,
                 path: String::new(),
                 wasm: vec![0; 64],
-                grants: Vec::new(),
+                grants: FileGrants::default(),
             },
         )
         .await
@@ -507,8 +517,12 @@ mod tests {
             module: 3,
             path: "a/b_test.wado".into(),
             wasm: vec![0, 97, 115, 109],
-            grants: vec![(".".into(), ".".into())],
+            grants: FileGrants {
+                dirs: vec![(".".into(), ".".into())],
+                net: NetGrant::of(&["public", "[fd00::/8]:80"]).unwrap(),
+            },
         };
+        let sent_debug = format!("{sent:?}");
         let sending = tokio::spawn(async move {
             send(&mut near, &sent).await.unwrap();
             send(
@@ -530,10 +544,7 @@ mod tests {
             .unwrap();
         });
         let load: ToRunner = receive(&mut far).await.unwrap().unwrap();
-        assert_eq!(
-            format!("{load:?}"),
-            r#"Load { module: 3, path: "a/b_test.wado", wasm: [0, 97, 115, 109], grants: [(".", ".")] }"#
-        );
+        assert_eq!(format!("{load:?}"), sent_debug);
         let ran: FromRunner = receive(&mut far).await.unwrap().unwrap();
         assert_eq!(
             format!("{ran:?}"),

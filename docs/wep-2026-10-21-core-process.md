@@ -309,8 +309,10 @@ child may read more than the guest. It is defined, not open-ended:
 - `wado run`, `wado test` and `wado serve` all offer it.
 - Kiln generators never do: a generator must be deterministic, and a child is
   free to read clocks and randomness.
-- The child gets the guest's network grant, all or none. A child finer-grained
-  than its guest would invert the rule.
+- The child gets the whole network where the guest is granted every address, by
+  `--net all`, and none otherwise. The sandbox grants it all or none, and a child
+  that reaches more than its guest would invert the rule. See
+  [WEP: Network Grants](./wep-2027-01-02-network-grants.md).
 - Each directory the guest is granted must map to the same path on the host;
   otherwise `get-availability` answers `denied`, and the trap a spawn raises
   names the mapping. A guest path that names another host path cannot appear in
@@ -580,8 +582,6 @@ the program accepts it.
   `wado test`. Done when a fixture can spawn.
 - [ ] Spawning under a guest directory granted at a different host path, which
   turns spawning off. Done when the child sees the guest's view of it.
-- [ ] Filtering the network per host through a proxy, for the guest and the
-  child together.
 - [ ] A grant of a UNIX socket. A child cannot reach a local service over one,
   so a guest cannot run a client of such a service: the Docker CLI, which
   talks to its daemon through `/var/run/docker.sock`. Done when a guest can

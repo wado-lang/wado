@@ -6,6 +6,7 @@
 //! outgoing HTTPS with a private CA (e.g. a sandboxed dev environment).
 
 use std::future::Future;
+use std::io::ErrorKind;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
@@ -21,6 +22,7 @@ use tokio::time::{Instant, Sleep, sleep, timeout};
 use tokio_rustls::TlsConnector;
 use wasmtime_wasi_http::{Error as HttpError, RequestOptions, WasiBody, WasiHttpHooks};
 
+use crate::net::{NetPolicy, Unreached};
 use crate::sync::joined;
 use crate::tls_trust::client_config;
 
@@ -48,6 +50,7 @@ impl WireProtocol {
 
 pub struct WadoHttpHooks {
     client_config: Arc<rustls::ClientConfig>,
+    net: NetPolicy,
 }
 
 /// Process-wide `rustls::ClientConfig` shared by every `WadoHttpHooks`.
@@ -65,16 +68,13 @@ fn shared_client_config() -> Arc<rustls::ClientConfig> {
 }
 
 impl WadoHttpHooks {
-    pub fn new() -> Self {
+    /// Hooks that connect only where `net` grants.
+    #[must_use]
+    pub fn new(net: NetPolicy) -> Self {
         Self {
             client_config: shared_client_config(),
+            net,
         }
-    }
-}
-
-impl Default for WadoHttpHooks {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -96,8 +96,9 @@ impl WasiHttpHooks for WadoHttpHooks {
             > + Send,
     > {
         let config = Arc::clone(&self.client_config);
+        let net = self.net.clone();
         Box::new(async move {
-            let (res, driver) = send_request(config, request, options).await?;
+            let (res, driver) = send_request(config, net, request, options).await?;
             let driver: Box<dyn Future<Output = Result<(), HttpError>> + Send> = Box::new(driver);
             Ok((res.map(BodyExt::boxed_unsync), driver))
         })
@@ -106,6 +107,7 @@ impl WasiHttpHooks for WadoHttpHooks {
 
 async fn send_request(
     client_config: Arc<rustls::ClientConfig>,
+    net: NetPolicy,
     mut req: http::Request<WasiBody>,
     options: Option<RequestOptions>,
 ) -> Result<
@@ -118,12 +120,17 @@ async fn send_request(
     let uri = req.uri();
     let authority = uri.authority().ok_or(HttpError::HttpRequestUriInvalid)?;
     let use_tls = uri.scheme() == Some(&Scheme::HTTPS);
-    let host = authority.host().to_string();
-    let connect_addr = if authority.port().is_some() {
-        authority.to_string()
-    } else {
-        let port = if use_tls { 443 } else { 80 };
-        format!("{authority}:{port}")
+    let host = authority.host().trim_matches(['[', ']']).to_string();
+    let port = match authority.port_u16() {
+        Some(port) => port,
+        None if authority.as_str().ends_with(authority.host()) => {
+            if use_tls {
+                443
+            } else {
+                80
+            }
+        }
+        None => return Err(HttpError::HttpRequestUriInvalid),
     };
 
     let connect_timeout = options
@@ -139,24 +146,9 @@ async fn send_request(
         .and_then(|o| o.between_bytes_timeout)
         .unwrap_or(Duration::from_mins(10));
 
-    let tcp = match timeout(connect_timeout, TcpStream::connect(&connect_addr)).await {
-        Ok(Ok(s)) => s,
-        Ok(Err(err)) if err.kind() == std::io::ErrorKind::AddrNotAvailable => {
-            return Err(dns_error("address not available".to_string(), 0));
-        }
-        Ok(Err(err))
-            if err
-                .to_string()
-                .starts_with("failed to lookup address information") =>
-        {
-            return Err(dns_error("address not available".to_string(), 0));
-        }
-        Ok(Err(err)) => {
-            warn_log!("connection refused: {err:?}");
-            return Err(HttpError::ConnectionRefused);
-        }
-        Err(_) => return Err(HttpError::ConnectionTimeout),
-    };
+    let tcp = timeout(connect_timeout, tcp_connect(&net, &host, port))
+        .await
+        .map_err(|_| HttpError::ConnectionTimeout)??;
 
     let (mut sender, conn_driver) = if use_tls {
         let tls = tls_connect(client_config, &host, tcp, connect_timeout).await?;
@@ -178,6 +170,24 @@ async fn send_request(
     let res = res.map(|incoming| IncomingResponseBody::new(incoming, between_bytes_timeout));
 
     Ok((res, conn_driver))
+}
+
+/// The connection to `port` at `host`, at an address `net` grants.
+async fn tcp_connect(net: &NetPolicy, host: &str, port: u16) -> Result<TcpStream, HttpError> {
+    let addresses = net.resolve(host, port).await.map_err(|e| match e {
+        Unreached::Refused => HttpError::HttpRequestDenied,
+        Unreached::Lookup(_) => dns_error("address not available".to_string(), 0),
+    })?;
+    match TcpStream::connect(&addresses[..]).await {
+        Ok(tcp) => Ok(tcp),
+        Err(err) if err.kind() == ErrorKind::AddrNotAvailable => {
+            Err(dns_error("address not available".to_string(), 0))
+        }
+        Err(err) => {
+            warn_log!("connection refused: {err:?}");
+            Err(HttpError::ConnectionRefused)
+        }
+    }
 }
 
 /// The TLS session over `tcp`, which `connect_timeout` bounds as it bounds
@@ -365,6 +375,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::net::{GrantedBy, NetGrant};
     use crate::sync::current_thread_runtime;
 
     #[test]
@@ -390,6 +401,22 @@ mod tests {
     fn origin_form_drops_scheme_and_authority() {
         let uri = "https://example.com/v1/greeter?a=1".parse().unwrap();
         assert_eq!(origin_form(&uri), "/v1/greeter?a=1");
+    }
+
+    #[test]
+    fn a_connection_is_made_only_where_it_is_granted() {
+        current_thread_runtime().block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let connected = async |grant| {
+                let net = NetPolicy::new(grant, GrantedBy::Options);
+                tcp_connect(&net, "127.0.0.1", port).await.map(drop)
+            };
+            let refused = connected(NetGrant::default()).await;
+            assert!(matches!(refused, Err(HttpError::HttpRequestDenied)));
+            let granted = NetGrant::of(&["127.0.0.1"]).unwrap();
+            assert!(connected(granted).await.is_ok());
+        });
     }
 
     #[test]

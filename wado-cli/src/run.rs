@@ -148,6 +148,7 @@ pub(crate) async fn execute(opts: &RunOptions, wasm: &[u8], caller: Caller) -> R
         &opts.program_args,
         &opts.preopened_dirs,
         opts.runtime.process.clone(),
+        opts.runtime.net_policy(),
     )?;
     let engine = RunEngine {
         opt_level,

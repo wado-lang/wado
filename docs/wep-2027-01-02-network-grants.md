@@ -157,13 +157,13 @@ names the `wado exe` options to rebuild with.
 
 ## Roadmap
 
-- [ ] Judge an address in one function of `wado-host`, which the redirects of a
+- [x] Judge an address in one function of `wado-host`, which the redirects of a
   remote module use too.
-- [ ] Hold `wasi:http` and `wasi:sockets` to the grant, and print the refusal.
-- [ ] Add `--net` and `--no-net` to every subcommand that runs a guest.
-- [ ] Give a child the network under `--net all` alone.
-- [ ] Read `[test].net`, and state it in the specification.
-- [ ] Embed the grant in an executable.
+- [x] Hold `wasi:http` and `wasi:sockets` to the grant, and print the refusal.
+- [x] Add `--net` and `--no-net` to every subcommand that runs a guest.
+- [x] Give a child the network under `--net all` alone.
+- [x] Read `[test].net`, and state it in the specification.
+- [x] Embed the grant in an executable.
 
 ## Known gaps
 

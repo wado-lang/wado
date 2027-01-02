@@ -1,5 +1,6 @@
 //! The runtime a native executable links: it runs the `.cwasm` `wado exe`
-//! linked beside it, as `wado run` runs a program given no flags.
+//! linked beside it, as `wado run` runs a program given no flags but the network
+//! grant's, which `wado exe` links in too.
 //!
 //! The component lies in a section the linker maps read-only and executable,
 //! so it runs in place: no page is ever remapped from writable to executable.
@@ -8,7 +9,8 @@ use std::ffi::{CStr, c_char, c_int};
 use std::ptr::NonNull;
 use std::sync::Arc;
 
-use wado_host::exe::run_engine;
+use wado_host::exe::{net_of, run_engine};
+use wado_host::net::{GrantedBy, NetPolicy};
 use wado_host::options::{CliExit, DirGrants};
 use wado_host::runner::{guest_state, run_loaded};
 use wasmtime::component::Component;
@@ -17,6 +19,8 @@ use wasmtime::{CustomCodeMemory, Engine};
 unsafe extern "C" {
     static wado_exe_component: u8;
     static wado_exe_component_len: usize;
+    static wado_exe_net: u8;
+    static wado_exe_net_len: usize;
 }
 
 /// Code memory the linker mapped executable for the life of the process, so
@@ -51,6 +55,15 @@ fn linked_component(engine: &Engine) -> anyhow::Result<Component> {
     }
 }
 
+/// The network grant `wado exe` was given.
+fn linked_net() -> NetPolicy {
+    // SAFETY: `wado exe` linked these symbols around a text it wrote, and the
+    // image lives as long as the process and is never written.
+    let text = unsafe { std::slice::from_raw_parts(&raw const wado_exe_net, wado_exe_net_len) };
+    let text = std::str::from_utf8(text).expect("`wado exe` links a grant as text");
+    NetPolicy::new(net_of(text), GrantedBy::Exe)
+}
+
 /// The arguments as the C runtime passed them. musl hands a static library's
 /// `std::env::args` nothing, so Unix reads `argv`; Windows' `argv` is in the
 /// ANSI code page, so it reads the UTF-16 command line instead.
@@ -77,6 +90,7 @@ async fn run(args: Vec<String>) -> Result<(), CliExit> {
         program_args,
         &DirGrants::default().finish(),
         engine.knobs.process.clone(),
+        linked_net(),
     )?;
     run_loaded(
         entry,

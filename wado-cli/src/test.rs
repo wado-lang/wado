@@ -38,7 +38,7 @@ use crate::knobs::{
     CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs, HostKnobOpt,
     HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
 };
-use crate::manifest::package_root;
+use crate::manifest::{self, package_root};
 use crate::markdown_examples;
 use crate::memory_gate::{MEMORY_OF_LARGE_FILE, MemoryGate};
 use crate::rss::{memory_limit, summary_line};
@@ -53,11 +53,12 @@ use crate::test_runner::{RemoteModule, Runner};
 use crate::test_selection::{Bundle, Sources, bundle, take_imported};
 use wado_host::fingerprint::Input;
 use wado_host::input_cache::outcome_deciding_import;
+use wado_host::net::{GrantedBy, NetGrant, NetPolicy};
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{current_thread_runtime, joined, lock};
 use wado_host::test_host::FuelRegion;
-use wado_host::test_protocol::{Interface, RanTest};
+use wado_host::test_protocol::{FileGrants, Interface, RanTest};
 use wado_host::test_run::{
     Deadline, EPOCH_INTERVAL, Ended, EpochTicker, GuestProfilerSlot, TestClock, run_test,
     test_engine,
@@ -104,35 +105,48 @@ pub struct TestOptions {
     pub on: Option<String>,
 }
 
-/// What a test's store preopens.
-pub enum TestGrants {
-    /// What `--dir` and `--no-dir` spell, for every file.
-    Given(Vec<(String, String)>),
-    /// The root of the package a file belongs to, as `.`, so a path in a test
+/// What the tests of each file are granted.
+#[derive(Default)]
+pub struct TestGrants {
+    /// What `--dir` and `--no-dir` spell, for every file. Where neither is
+    /// given, a file gets the root of its package, as `.`, so a path in a test
     /// means one place wherever `wado test` was started. A file in no package
-    /// gets the directory `wado test` was started in. Each directory's root is
-    /// looked up once, since most files share their directory with others.
-    PackageRoot(Mutex<IndexMap<PathBuf, String>>),
+    /// gets the directory `wado test` was started in.
+    pub dirs: Option<Vec<(String, String)>>,
+    /// What `--net` and `--no-net` spell, for every file. Where neither is
+    /// given, a file gets what its package's manifest states.
+    pub net: Option<NetGrant>,
+    /// Those of the files of each directory, found once, since most files share
+    /// their directory with others.
+    found: Mutex<IndexMap<PathBuf, Result<FileGrants, String>>>,
 }
 
 impl TestGrants {
-    fn for_file(&self, path: &str) -> Vec<(String, String)> {
-        match self {
-            TestGrants::Given(dirs) => dirs.clone(),
-            TestGrants::PackageRoot(roots) => {
-                let dir = Path::new(path).parent().unwrap_or(Path::new(""));
-                let root = lock(roots)
-                    .entry(dir.to_path_buf())
-                    .or_insert_with(|| {
-                        package_root(dir, &Disk)
-                            .unwrap_or_else(|| PathBuf::from("."))
-                            .display()
-                            .to_string()
-                    })
-                    .clone();
-                vec![(root, ".".to_string())]
+    fn for_file(&self, path: &str) -> Result<FileGrants, String> {
+        let dir = Path::new(path).parent().unwrap_or(Path::new(""));
+        lock(&self.found)
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| self.for_dir(dir))
+            .clone()
+    }
+
+    fn for_dir(&self, dir: &Path) -> Result<FileGrants, String> {
+        let project = manifest::discover(dir, &Disk).map_err(|e| e.to_string())?;
+        let dirs = self.dirs.clone().unwrap_or_else(|| {
+            let root = project
+                .as_ref()
+                .map_or(Path::new("."), |project| &project.root);
+            vec![(root.display().to_string(), ".".to_owned())]
+        });
+        let stated = project.and_then(|project| project.manifest.test.net);
+        let net = match (&self.net, stated) {
+            (Some(net), _) => net.clone(),
+            (None, Some(targets)) => {
+                NetGrant::of(&targets).map_err(|e| format!("invalid wado.toml: [test] net: {e}"))?
             }
-        }
+            (None, None) => NetGrant::default(),
+        };
+        Ok(FileGrants { dirs, net })
     }
 }
 
@@ -796,11 +810,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             freed_memory: default_freed_memory(memory_limit(), files, jobs),
         }),
         graph,
+        grants: TestGrants {
+            dirs: dirs.given(),
+            net: runtime_knobs.net.clone(),
+            found: Mutex::default(),
+        },
         runtime: runtime_knobs,
-        grants: dirs.given().map_or_else(
-            || TestGrants::PackageRoot(Mutex::default()),
-            TestGrants::Given,
-        ),
         no_run,
         test_name_filters,
         format,
@@ -871,8 +886,6 @@ struct CompiledArtifact {
 struct LoadedModule {
     /// Where the tests run.
     host: ModuleHost,
-    /// What each test's store preopens.
-    grants: Vec<(String, String)>,
     tests: Vec<ParsedTest>,
     is_todo_module: bool,
     /// `--coverage` or `--pgo`: the run's reports, and where this component's
@@ -899,8 +912,12 @@ struct WadoModule {
     /// `--profile`: the run's one sampler and its sampling period, shared with
     /// `run` so it can write the profile once every test has fed it.
     profiler: Option<(GuestProfilerSlot, Duration)>,
+    /// What each test's store preopens.
+    dirs: Vec<(String, String)>,
     /// Whether this module's tests may spawn.
     process: ProcessGrant,
+    /// One for every test of the module, so it reports a refusal once.
+    net: NetPolicy,
     /// `--max-memory`: how far each memory of a test may grow.
     max_memory: Option<u64>,
 }
@@ -1287,6 +1304,7 @@ fn load_into_wado(
     opt_level: wasmtime::OptLevel,
     profile: &ProfileMode,
     runtime_knobs: RuntimeKnobs,
+    grants: FileGrants,
     profiler_slot: Option<&GuestProfilerSlot>,
 ) -> Result<(WadoModule, Interface)> {
     let engine = Arc::new(test_engine(opt_level, profile, &runtime_knobs)?);
@@ -1314,7 +1332,9 @@ fn load_into_wado(
         linker,
         workers,
         profiler,
+        dirs: grants.dirs,
         process: runtime_knobs.process,
+        net: NetPolicy::new(grants.net, GrantedBy::Test),
         max_memory: runtime_knobs.max_memory,
     };
     Ok((module, interface))
@@ -1348,7 +1368,6 @@ fn load_module(
     artifact: CompiledArtifact,
     loaded: Result<(ModuleHost, Interface), String>,
     load_duration: Duration,
-    grants: Vec<(String, String)>,
     coverage_run: Option<&Arc<CoverageRun>>,
     module_permit: OwnedSemaphorePermit,
     reporter: &Arc<dyn TestReporter>,
@@ -1430,7 +1449,6 @@ fn load_module(
             LoadOutcome::Loaded {
                 module: Arc::new(LoadedModule {
                     host,
-                    grants,
                     tests,
                     is_todo_module: artifact.is_todo_module,
                     coverage,
@@ -1628,32 +1646,35 @@ async fn run_load_stage(
                 let grants = grants.for_file(artifact.bundle.label());
                 let wasm = Arc::clone(&artifact.wasm);
                 let load_start = Instant::now();
-                let loaded = if let Some(runner) = runner {
-                    runner
-                        .load(artifact.bundle.label(), wasm, grants.clone())
+                let loaded = match (grants, runner) {
+                    (Err(e), _) => Err(e),
+                    (Ok(grants), Some(runner)) => runner
+                        .load(artifact.bundle.label(), wasm, grants)
                         .await
-                        .map(|(module, interface)| (ModuleHost::Runner(module), interface))
-                } else {
-                    // CPU permit (shared with compile + execute) so Cranelift
-                    // JIT work doesn't oversubscribe cores.
-                    let _cpu_permit = cpu_budget
-                        .acquire_owned()
-                        .await
-                        .expect("cpu semaphore closed");
-                    joined(
-                        tokio::task::spawn_blocking(move || {
-                            load_into_wado(
-                                &wasm,
-                                opt_level,
-                                &profile_for_load,
-                                runtime_knobs,
-                                slot_for_load.as_ref(),
-                            )
-                        })
-                        .await,
-                    )
-                    .map(|(module, interface)| (ModuleHost::Wado(module), interface))
-                    .map_err(|e| format!("{e:#}"))
+                        .map(|(module, interface)| (ModuleHost::Runner(module), interface)),
+                    (Ok(grants), None) => {
+                        // CPU permit (shared with compile + execute) so Cranelift
+                        // JIT work doesn't oversubscribe cores.
+                        let _cpu_permit = cpu_budget
+                            .acquire_owned()
+                            .await
+                            .expect("cpu semaphore closed");
+                        joined(
+                            tokio::task::spawn_blocking(move || {
+                                load_into_wado(
+                                    &wasm,
+                                    opt_level,
+                                    &profile_for_load,
+                                    runtime_knobs,
+                                    grants,
+                                    slot_for_load.as_ref(),
+                                )
+                            })
+                            .await,
+                        )
+                        .map(|(module, interface)| (ModuleHost::Wado(module), interface))
+                        .map_err(|e| format!("{e:#}"))
+                    }
                 };
                 let load_duration = load_start.elapsed();
                 observer_inner.add_work(load_duration);
@@ -1661,7 +1682,6 @@ async fn run_load_stage(
                     artifact,
                     loaded,
                     load_duration,
-                    grants,
                     coverage_for_load.as_ref(),
                     module_permit,
                     &reporter,
@@ -2117,7 +2137,7 @@ async fn run_in_wado(
     let clock = Arc::new(TestClock::new(start.into()));
     let (store, stdout, stderr) = runtime::create_test_store(
         &wado.engine,
-        &job.module.grants,
+        &wado.dirs,
         path,
         EvalSession::new(
             Arc::clone(&job.eval_host),
@@ -2126,6 +2146,7 @@ async fn run_in_wado(
             Arc::clone(&clock),
         ),
         wado.process.clone(),
+        wado.net.clone(),
         wado.max_memory,
     )
     .map_err(|e| format!("failed to set up store: {e:#}"))?;

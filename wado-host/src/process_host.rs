@@ -14,6 +14,8 @@ use wasmtime::component::{Access, HasData, Resource, ResourceTable};
 use wasmtime_wasi::filesystem::Descriptor;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
+use crate::net::NetGrant;
+
 #[cfg(unix)]
 mod posix;
 #[cfg(test)]
@@ -94,6 +96,24 @@ struct Grants {
     /// `[process] read` joins them at the spawn.
     read: Vec<PathBuf>,
     trace: Trace,
+    network: ChildNetwork,
+}
+
+/// Whether a child reaches the network. Its connections are its own, which the
+/// host judges no address of, so it has all of it or none.
+#[cfg_attr(not(unix), expect(dead_code, reason = "only a spawn reads it"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChildNetwork {
+    All,
+    None,
+}
+
+impl ChildNetwork {
+    /// A child reaches no more than its guest, so only a guest granted every
+    /// address gives its own the network.
+    fn under(net: &NetGrant) -> Self {
+        if net.is_all() { Self::All } else { Self::None }
+    }
 }
 
 #[cfg_attr(not(unix), expect(dead_code, reason = "only a spawn reads it"))]
@@ -124,20 +144,28 @@ pub enum ProcessGrant {
 
 impl Spawning {
     /// Settle the answer for a guest granted `preopened_dirs`, as
-    /// `(host_path, guest_path)` pairs.
+    /// `(host_path, guest_path)` pairs, and `net`.
     ///
     /// # Errors
     ///
     /// Returns an error if a granted directory cannot be opened.
-    pub fn new(preopened_dirs: &[(String, String)], grant: ProcessGrant) -> Result<Self> {
+    pub fn new(
+        preopened_dirs: &[(String, String)],
+        grant: ProcessGrant,
+        net: &NetGrant,
+    ) -> Result<Self> {
         Ok(Self(Arc::new(Shared {
-            answer: answer(preopened_dirs, grant)?,
+            answer: answer(preopened_dirs, grant, ChildNetwork::under(net))?,
             warned: Mutex::default(),
         })))
     }
 }
 
-fn answer(preopened_dirs: &[(String, String)], grant: ProcessGrant) -> Result<Answer> {
+fn answer(
+    preopened_dirs: &[(String, String)],
+    grant: ProcessGrant,
+    network: ChildNetwork,
+) -> Result<Answer> {
     let ProcessGrant::Offered { read, trace } = grant else {
         return Ok(Answer::Denied(Unavailable {
             reason: "spawning is turned off by --deny-process".to_owned(),
@@ -167,7 +195,12 @@ fn answer(preopened_dirs: &[(String, String)], grant: ProcessGrant) -> Result<An
         let dir = Arc::new(File::open(&path).with_context(|| cannot_open(host))?);
         dirs.push(Grant { path, dir });
     }
-    Ok(Answer::Available(Grants { dirs, read, trace }))
+    Ok(Answer::Available(Grants {
+        dirs,
+        read,
+        trace,
+        network,
+    }))
 }
 
 /// The report of a granted directory that cannot be opened, the same wherever

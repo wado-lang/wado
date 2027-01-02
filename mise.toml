@@ -544,8 +544,10 @@ if [ -d scratchpad/wiki/.git ]; then
 else
     git clone --quiet https://github.com/wado-lang/wado.wiki.git scratchpad/wiki
 fi
+# `--net all`, as Eddy's children fetch: `git` a submodule's commit, and `cargo`
+# what it builds.
 case " $* " in
-    *" --no-run "*) set -- "$wado" run package-eddy/src/main.wado -- "$@" ;;
+    *" --no-run "*) set -- "$wado" run --net all package-eddy/src/main.wado -- "$@" ;;
     # The reviewer builds with cargo, which would starve a test run and be
     # starved by it. `wado run` refuses a grant of a path that does not exist,
     # so the homes are granted only to a review that runs cargo or mise, and
@@ -555,7 +557,7 @@ case " $* " in
         for granted in "${MISE_DATA_DIR:-$HOME/.local/share/mise}" "$(command -v mise)"; do
             if [ -e "$granted" ]; then set -- --process-read "$granted" "$@"; fi
         done
-        set -- ./tools/exclusive.sh test "$wado" run \
+        set -- ./tools/exclusive.sh test "$wado" run --net all \
             --process-read "${CARGO_HOME:-$HOME/.cargo}" --process-read "${RUSTUP_HOME:-$HOME/.rustup}" "$@"
         ;;
 esac
@@ -565,20 +567,22 @@ esac
 PATH="/usr/bin:$PATH" exec "$@"
 """
 
+# Each run of the oracle has `curl` fetch the jar, and a child reaches the
+# network only under `--net all`.
 [tasks.oracle-gale]
 description = "Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)"
 tools = { java = "{{vars.java}}" }
-run = "tools/dev-bin.sh wado run package-gale/tools/antlr4_oracle.wado"
+run = "tools/dev-bin.sh wado run --net all package-gale/tools/antlr4_oracle.wado"
 
 [tasks.oracle-gale-selftest]
 description = "Check the ANTLR4 oracle's answers and refusals against the corpus grammars"
 tools = { java = "{{vars.java}}" }
-run = "tools/dev-bin.sh wado run package-gale/tools/antlr4_oracle_selftest.wado"
+run = "tools/dev-bin.sh wado run --net all package-gale/tools/antlr4_oracle_selftest.wado"
 
 [tasks.oracle-gale-regen]
 description = "Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)"
 tools = { java = "{{vars.java}}" }
-run = 'export WADO="$(tools/dev-bin.sh --path wado)"; tools/dev-bin.sh wado run --process-read "$WADO" package-gale/tools/regen_oracle.wado'
+run = 'export WADO="$(tools/dev-bin.sh --path wado)"; tools/dev-bin.sh wado run --net all --process-read "$WADO" package-gale/tools/regen_oracle.wado'
 
 [tasks.oracle-re]
 description = "Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)"
@@ -615,12 +619,12 @@ run = "tools/dev-bin.sh wado run rules/visibility_fixtures.wado"
 [tasks.oracle-gale-typescript]
 description = "List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's"
 tools = { java = "{{vars.java}}" }
-run = 'export WADO="$(tools/dev-bin.sh --path wado)"; tools/dev-bin.sh wado run --process-read "$WADO" package-gale/tools/oracle_typescript.wado'
+run = 'export WADO="$(tools/dev-bin.sh --path wado)"; tools/dev-bin.sh wado run --net all --process-read "$WADO" package-gale/tools/oracle_typescript.wado'
 
 [tasks.extract-gale-descriptors]
 description = "Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)"
 tools = { java = "{{vars.java}}" }
-run = "tools/dev-bin.sh wado run package-gale/tools/extract_antlr4_descriptors.wado"
+run = "tools/dev-bin.sh wado run --net all package-gale/tools/extract_antlr4_descriptors.wado"
 
 [tasks.test-gale]
 description = "Run package-gale tests at one optimization level: O0, O1, O2, O3 or Os (default O1, what `wado test` runs; CI runs O2); later arguments go to `wado test`"

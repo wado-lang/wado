@@ -8,14 +8,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use lexopt::Arg::Value;
-use object::write::{Object, StandardSection, Symbol, SymbolSection};
+use object::write::{Object, SectionId, StandardSection, Symbol, SymbolSection};
 use object::{
     Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind, SymbolScope,
 };
 use wado_compiler::WadoHost;
 use wado_host::atomic_write::write_atomic;
-use wado_host::exe::{COMPONENT_LEN_SYMBOL, COMPONENT_SYMBOL, precompile_config};
-use wado_host::options::CliExit;
+use wado_host::exe::{
+    COMPONENT_LEN_SYMBOL, COMPONENT_SYMBOL, NET_LEN_SYMBOL, NET_SYMBOL, net_text, precompile_config,
+};
+use wado_host::net::NetGrant;
+use wado_host::options::{CliExit, NetOpt};
 use wasmtime::{Engine, OptLevel};
 
 use crate::args;
@@ -30,6 +33,8 @@ pub struct ExeOptions {
     input: Option<String>,
     output: Option<PathBuf>,
     knobs: CompileKnobs,
+    /// What the executable may reach, which it has no option of its own for.
+    net: NetGrant,
     pub host: HostKnobs,
     pub graph: GraphKnobs,
 }
@@ -73,6 +78,7 @@ fn format_usage() -> String {
         "{}",
         args::OptsHelp::default()
             .add(Opt::ALL, |o| o.spec())
+            .add(NetOpt::ALL, |o| o.spec())
             .add(KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
             .add(GraphKnobOpt::ALL, |o| o.spec())
@@ -89,6 +95,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
     let mut input: Option<String> = None;
     let mut output: Option<PathBuf> = None;
     let mut knobs = CompileKnobs::default();
+    let mut net = None;
     let mut host = HostKnobs::default();
     let mut graph = GraphKnobs::default();
 
@@ -103,6 +110,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
+        } else if let Some(opt) = args::match_opt(&arg, NetOpt::ALL, |o| o.spec()) {
+            opt.apply(&mut net, &mut parser)?;
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
             match opt {
                 Opt::Output => output = Some(args::require_string(&mut parser)?.into()),
@@ -125,6 +134,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
         input,
         output,
         knobs,
+        net: net.unwrap_or_default(),
         host,
         graph,
     })
@@ -146,7 +156,7 @@ pub async fn run(opts: ExeOptions) -> Result<(), CliExit> {
         WadoHost::Runtime,
     ))
     .await?;
-    linker.link(&wasm, opt_level, &output)
+    linker.link(&wasm, opt_level, &opts.net, &output)
 }
 
 /// The executable named after the program, to go in `dir`: after the package
@@ -317,8 +327,14 @@ impl Linker {
     }
 
     /// Links `wasm`, a `wasi:cli/command` component, into the executable
-    /// `output`, its machine code compiled at `opt_level`.
-    fn link(&self, wasm: &[u8], opt_level: OptLevel, output: &Path) -> Result<(), CliExit> {
+    /// `output`, its machine code compiled at `opt_level`, to reach `net`.
+    fn link(
+        &self,
+        wasm: &[u8],
+        opt_level: OptLevel,
+        net: &NetGrant,
+        output: &Path,
+    ) -> Result<(), CliExit> {
         let scratch = tempfile::tempdir()
             .map_err(|e| CliExit::error(format!("creating a scratch directory: {e}")))?;
         // `link.exe` reads a file as an object by its extension.
@@ -327,7 +343,7 @@ impl Linker {
         } else {
             "component.o"
         });
-        write_component_object(wasm, opt_level, &payload)
+        write_program_object(wasm, opt_level, net, &payload)
             .map_err(|e| CliExit::error(format!("{e:#}")))?;
 
         let mut command = self.command(&payload, output);
@@ -395,20 +411,26 @@ impl Linker {
     }
 }
 
-/// `wasm` precompiled for the runtime at `opt_level`, written to `path` as an
-/// object file.
-fn write_component_object(wasm: &[u8], opt_level: OptLevel, path: &Path) -> anyhow::Result<()> {
+/// `wasm` precompiled for the runtime at `opt_level`, and the grant of `net`,
+/// written to `path` as an object file.
+fn write_program_object(
+    wasm: &[u8],
+    opt_level: OptLevel,
+    net: &NetGrant,
+    path: &Path,
+) -> anyhow::Result<()> {
     let engine = Engine::new(&precompile_config(opt_level)?)?;
     let cwasm = engine.precompile_component(wasm)?;
-    std::fs::write(path, component_object(&cwasm))?;
+    std::fs::write(path, program_object(&cwasm, &net_text(net)))?;
     Ok(())
 }
 
 /// An object file for this host holding `cwasm` under [`COMPONENT_SYMBOL`], in
-/// a page-aligned section the linker maps read-only and executable, and its
-/// length under [`COMPONENT_LEN_SYMBOL`]. [`Linker::find`] has refused a host
-/// [`SUPPORTED`] leaves out.
-fn component_object(cwasm: &[u8]) -> Vec<u8> {
+/// a page-aligned section the linker maps read-only and executable, `net` under
+/// [`NET_SYMBOL`] as plain data, and the length of each under
+/// [`COMPONENT_LEN_SYMBOL`] and [`NET_LEN_SYMBOL`]. [`Linker::find`] has refused
+/// a host [`SUPPORTED`] leaves out.
+fn program_object(cwasm: &[u8], net: &str) -> Vec<u8> {
     let architecture = if cfg!(target_arch = "aarch64") {
         Architecture::Aarch64
     } else {
@@ -433,30 +455,31 @@ fn component_object(cwasm: &[u8]) -> Vec<u8> {
         obj.add_section(Vec::new(), b".note.GNU-stack".to_vec(), SectionKind::Other);
     }
     let text = obj.add_section(segment.to_vec(), section.to_vec(), SectionKind::Text);
-    let offset = obj.append_section_data(text, cwasm, page);
-    obj.add_symbol(Symbol {
-        name: COMPONENT_SYMBOL.as_bytes().to_vec(),
-        value: offset,
-        size: cwasm.len() as u64,
-        kind: SymbolKind::Data,
-        scope: SymbolScope::Linkage,
-        weak: false,
-        section: SymbolSection::Section(text),
-        flags: SymbolFlags::None,
-    });
+    add_data(&mut obj, text, COMPONENT_SYMBOL, cwasm, page);
     let rodata = obj.section_id(StandardSection::ReadOnlyData);
-    let len = obj.append_section_data(rodata, &cwasm.len().to_le_bytes(), 8);
+    add_data(&mut obj, rodata, NET_SYMBOL, net.as_bytes(), 1);
+    for (symbol, len) in [
+        (COMPONENT_LEN_SYMBOL, cwasm.len()),
+        (NET_LEN_SYMBOL, net.len()),
+    ] {
+        add_data(&mut obj, rodata, symbol, &len.to_le_bytes(), 8);
+    }
+    obj.write().expect("an in-memory object always writes")
+}
+
+/// Add `data` to `section` under `symbol`, aligned to `align`.
+fn add_data(obj: &mut Object, section: SectionId, symbol: &str, data: &[u8], align: u64) {
+    let value = obj.append_section_data(section, data, align);
     obj.add_symbol(Symbol {
-        name: COMPONENT_LEN_SYMBOL.as_bytes().to_vec(),
-        value: len,
-        size: 8,
+        name: symbol.as_bytes().to_vec(),
+        value,
+        size: data.len() as u64,
         kind: SymbolKind::Data,
         scope: SymbolScope::Linkage,
         weak: false,
-        section: SymbolSection::Section(rodata),
+        section: SymbolSection::Section(section),
         flags: SymbolFlags::None,
     });
-    obj.write().expect("an in-memory object always writes")
 }
 
 /// The macOS the object asks for: the oldest Rust's target for the

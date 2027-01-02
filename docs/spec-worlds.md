@@ -541,6 +541,52 @@ export fn run() with Stdout {
 }
 ```
 
+## The Network a Program Reaches
+
+A program reaches the public addresses of the internet and no other, whichever
+subcommand of `wado` runs it. This keeps a service from being sent to an address
+that only its host reaches, by a caller who chose the URL it fetches.
+
+| Options         | What the program reaches                                 |
+| --------------- | -------------------------------------------------------- |
+| none            | public addresses                                         |
+| `--net <grant>` | what the grant covers; repeated, what any of them covers |
+| `--no-net`      | nothing                                                  |
+
+The grants given replace the default, so `--net localhost` alone leaves the
+public addresses out. `--net` and `--no-net` together are an error. A grant is
+one of these:
+
+- `public`, the public addresses.
+- `all`, every address.
+- A host name, for whatever it resolves to. It does not cover subdomains.
+- An IP address, with an IPv6 one in brackets: `[::1]`.
+- A range of addresses in CIDR notation, such as `10.0.0.0/8` or `[fd00::/8]`.
+
+The last three cover every port, or the one that follows a `:`, as in
+`metadata.google.internal:80`.
+
+An address is public where IANA's special-purpose registries for
+[IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/) and
+[IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/) do not say
+otherwise. An IPv6 one must also lie in `2000::/3`. A multicast address is not
+public, and an IPv6 address that carries an IPv4 one is judged by the latter.
+
+The host judges the address it connects to, not the name that led there. A
+program that is refused gets `HTTP-request-denied` from `wasi:http`, and
+`access-denied` from `wasi:sockets`. The host names the destination on its
+stderr, with the options that would grant it.
+
+Listening and name lookup are refused only under `--no-net`. A child that
+[`core:process`](./stdlib-core-process.md) spawns reaches the whole network under
+`--net all`, and none of it otherwise.
+
+An executable takes no option of its own, so `wado exe` takes these and links the
+grant in. `wado test` also reads
+[the package's `wado.toml`](./spec-testing.md#the-network-a-test-reaches).
+
+Rationale: [WEP: Network Grants](./wep-2027-01-02-network-grants.md).
+
 ## `task return` Statement
 
 `task return expr;` delivers the result of an `export async fn` without ending

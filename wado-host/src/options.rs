@@ -13,6 +13,7 @@ use lexopt::Parser;
 use wasmtime::Collector;
 
 use crate::engine::{DEFAULT_COLLECTOR, DEFAULT_GC_HEAP_INITIAL_SIZE};
+use crate::net::{GrantedBy, NetGrant, NetPolicy};
 use crate::process_host::{ProcessGrant, Trace};
 
 /// Outcome of a subcommand: a message to print and an exit code.
@@ -766,6 +767,59 @@ pub enum RuntimeKnobOpt {
     DenyProcess,
     ProcessRead,
     ProcessTrace,
+    Net(NetOpt),
+}
+
+/// The options that state which addresses a guest may reach, used for both
+/// matching and help rendering.
+#[derive(Clone, Copy)]
+pub enum NetOpt {
+    Net,
+    NoNet,
+}
+
+impl NetOpt {
+    pub const ALL: &[Self] = &[Self::Net, Self::NoNet];
+
+    #[must_use]
+    pub const fn spec(self) -> OptSpec {
+        match self {
+            Self::Net => OptSpec {
+                long: Some("net"),
+                short: None,
+                value: Some("<target>"),
+                desc: "Let the guest reach <target> (default: public):\npublic, the internet's public addresses; all, every address;\na host name; an IP address, an IPv6 one in brackets; or a\nrange such as 10.0.0.0/8. The last three take a :port.\nRepeatable; the targets given replace the default",
+            },
+            Self::NoNet => OptSpec {
+                long: Some("no-net"),
+                short: None,
+                value: None,
+                desc: "Keep the guest off the network: no connection, no listening\nand no name lookup",
+            },
+        }
+    }
+
+    /// Apply this to what the options before it state, `None` where none does.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a target that is not one, and on `--no-net` beside `--net`.
+    pub fn apply(self, net: &mut Option<NetGrant>, parser: &mut Parser) -> Result<(), CliExit> {
+        let given = net.as_ref().map(NetGrant::is_none);
+        match (self, given) {
+            (Self::Net, Some(true)) | (Self::NoNet, Some(false)) => Err(CliExit::error(
+                "--no-net keeps the guest off the network, which --net grants",
+            )),
+            (Self::Net, None | Some(false)) => net
+                .get_or_insert(NetGrant::NONE)
+                .add(&require_string(parser)?)
+                .map_err(|e| CliExit::error(format!("--net: {e}"))),
+            (Self::NoNet, None | Some(true)) => {
+                *net = Some(NetGrant::NONE);
+                Ok(())
+            }
+        }
+    }
 }
 
 impl RuntimeKnobOpt {
@@ -779,6 +833,8 @@ impl RuntimeKnobOpt {
         Self::DenyProcess,
         Self::ProcessRead,
         Self::ProcessTrace,
+        Self::Net(NetOpt::Net),
+        Self::Net(NetOpt::NoNet),
     ];
 
     #[must_use]
@@ -838,6 +894,7 @@ impl RuntimeKnobOpt {
                 value: None,
                 desc: "Watch each file a child the guest spawns opens, creates or\nremoves, and name each path the sandbox refused it, with the\ngrant that would allow it. Every such call waits on wado, so\nchildren run slower. Linux only",
             },
+            Self::Net(opt) => opt.spec(),
         }
     }
 }
@@ -863,6 +920,9 @@ pub struct RuntimeKnobs {
     /// guest may spawn, what its children may read beyond its grants, and
     /// whether the host watches their file calls.
     pub process: ProcessGrant,
+    /// `--net` / `--no-net`, or `None` where neither is given and the default
+    /// applies.
+    pub net: Option<NetGrant>,
 }
 
 impl Default for RuntimeKnobs {
@@ -878,11 +938,18 @@ impl Default for RuntimeKnobs {
                 read: Vec::new(),
                 trace: Trace::Off,
             },
+            net: None,
         }
     }
 }
 
 impl RuntimeKnobs {
+    /// What holds the guest of this command line to its network grant.
+    #[must_use]
+    pub fn net_policy(&self) -> NetPolicy {
+        NetPolicy::new(self.net.clone().unwrap_or_default(), GrantedBy::Options)
+    }
+
     /// Apply a matched [`RuntimeKnobOpt`], consuming its value from the parser.
     pub fn apply(&mut self, opt: RuntimeKnobOpt, parser: &mut Parser) -> Result<(), CliExit> {
         match opt {
@@ -935,6 +1002,7 @@ impl RuntimeKnobs {
                 };
                 *trace = Trace::Files;
             }
+            RuntimeKnobOpt::Net(opt) => opt.apply(&mut self.net, parser)?,
         }
         Ok(())
     }
@@ -975,6 +1043,14 @@ impl RuntimeKnobs {
                     Trace::Off => {}
                     Trace::Files => args.push(flag(RuntimeKnobOpt::ProcessTrace)),
                 }
+            }
+        }
+        if let Some(net) = &self.net {
+            if net.is_none() {
+                args.push(flag(RuntimeKnobOpt::Net(NetOpt::NoNet)));
+            }
+            for target in net.targets() {
+                args.extend([flag(RuntimeKnobOpt::Net(NetOpt::Net)), target.into()]);
             }
         }
         args
@@ -1165,10 +1241,12 @@ mod tests {
                     read: vec![read],
                     trace: Trace::Files,
                 },
+                net: Some(NetGrant::of(&["public", "[::1]:80"]).unwrap()),
             },
             RuntimeKnobs {
                 collector: Collector::Null,
                 process: ProcessGrant::Denied,
+                net: Some(NetGrant::NONE),
                 ..RuntimeKnobs::default()
             },
         ] {
@@ -1183,6 +1261,31 @@ mod tests {
             let err = apply_runtime(&opts).unwrap_err();
             assert!(err.contains("--deny-process forbids"), "{err}");
         }
+    }
+
+    fn apply_net(args: &[&str]) -> Result<Option<NetGrant>, String> {
+        let mut parser = Parser::from_args(args);
+        let mut net = None;
+        while let Some(arg) = parser.next().unwrap() {
+            let opt = match_opt(&arg, NetOpt::ALL, |o| o.spec()).unwrap();
+            opt.apply(&mut net, &mut parser).map_err(|e| e.message)?;
+        }
+        Ok(net)
+    }
+
+    #[test]
+    fn net_targets_replace_the_default_and_no_net_excludes_them() {
+        assert_eq!(apply_net(&[]), Ok(None));
+        assert_eq!(apply_net(&["--no-net"]), Ok(Some(NetGrant::NONE)));
+        assert_eq!(
+            apply_net(&["--net", "public", "--net", "localhost"]),
+            Ok(Some(NetGrant::of(&["public", "localhost"]).unwrap()))
+        );
+        for args in [["--no-net", "--net", "all"], ["--net", "all", "--no-net"]] {
+            let err = apply_net(&args).unwrap_err();
+            assert!(err.contains("--no-net keeps"), "{err}");
+        }
+        assert!(apply_net(&["--net", ""]).is_err());
     }
 
     /// Drive `parse_opt_level_arg` the way the parse loop does: the parser sits
