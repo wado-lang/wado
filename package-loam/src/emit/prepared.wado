@@ -10,7 +10,7 @@ use { Graph, ValueInfo } from "../graph.wado";
 use { SEED_PARAM, module_names } from "../idents.wado";
 use { Checked } from "../infer.wado";
 use { regions, regions_of } from "../lowering.wado";
-use { padding } from "../pad.wado";
+use { Growth, Judged, padding } from "../pad.wado";
 use { Condition, Poly, equalities } from "../poly.wado";
 use { SEED } from "../random.wado";
 use { RowRefusal, Rows, judged_rows } from "../rows.wado";
@@ -44,10 +44,39 @@ internal fn reads_seed(inputs: &List<ValueInfo>) -> bool {
     return inputs.into_iter().any(&|vi| vi.name == SEED);
 }
 
+/// Whether each length the inputs of `graph` read is padded, its cache the pairs
+/// `cache` names.
+internal fn paddings(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    cache: &Option<HashMap<String, String>>,
+) -> Result<List<Judged>, EmitError> {
+    let crossing = Crossing::of(&graph, cache_pairs(&graph, &cache)?);
+    return Result::Ok(padding(&graph, &checked, &growths(&grown_axes(&checked, &crossing))));
+}
+
+/// Each growth of `axes` once: a decoder's layers mostly share theirs.
+fn growths(axes: &List<Grown>) -> List<Growth> {
+    let mut all: List<Growth> = [];
+    for let g of axes {
+        let growth = Growth { past: g.symbol, present: g.present };
+        if !all.contains(&growth) {
+            all.push(growth);
+        }
+    }
+    return all;
+}
+
 /// The lengths `build` pads to a capacity: each one no node refuses and an
 /// input carries.
-fn padded_symbols(graph: &Graph<CoreNode>, checked: &Checked, carriers: &List<Carrier>) -> List<String> {
-    return padding(&graph, &checked)
+fn padded_symbols(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    carriers: &List<Carrier>,
+    grown: &List<GrownLength>,
+) -> List<String> {
+    let axes: List<Grown> = grown.into_iter().map(|g| g.grown).collect();
+    return padding(&graph, &checked, &growths(&axes))
         .into_iter()
         .filter(|j| j.refused matches { null } && carriers.into_iter().any(&|c| c.solved.symbol == j.symbol))
         .map(|j| j.symbol)
@@ -111,7 +140,7 @@ impl Prepared {
         let names = Names::of(named_tensors(&graph, &checked, &literals.spelled, &carriers), &mut minted)?;
         let kept = kept_literals(&literals, &checked);
         let grown = grown_lengths(&checked, &crossing, &carriers)?;
-        let padded = padded_symbols(&graph, &checked, &carriers);
+        let padded = padded_symbols(&graph, &checked, &carriers, &grown);
         let inputs: List<String> = crossing.taken(&graph).into_iter().map(|vi| vi.name).collect();
         let mut conditions: List<HeldCondition> = [];
         let mut fields = NameRegistry::new();

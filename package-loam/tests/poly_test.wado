@@ -41,6 +41,16 @@ test "a difference bounds the sum of the symbols it takes away" {
     assert minus(c(16), times(c(2), n)).bound_of(&names) matches { null };
 }
 
+test "the terms apart from some symbols read none of them" {
+    let [n, m] = [
+        s("n"),
+        s("m"),
+    ];
+    let names: List<String> = ["n"];
+    assert plus(plus(times(n, m), m), c(3)).apart_from(&names) == plus(m, c(3));
+    assert Poly::min_of(&n, &c(8), &"Slice").apart_from(&names) == c(0);
+}
+
 test "a polynomial linear in a symbol splits into its coefficient and the rest" {
     let [n, m] = [
         s("n"),

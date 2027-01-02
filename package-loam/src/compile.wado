@@ -10,6 +10,7 @@ use { kind_of_dtype } from "./element.wado";
 use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
+use { fed } from "./fed.wado";
 use { float8_as_bits } from "./float8.wado";
 use { AxisSources, Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
 use { merge_regroupings, read_weights_as_stored, share_repeated, spell_attentions } from "./lowering.wado";
@@ -103,9 +104,97 @@ pub struct Model {
     pub bodies: HashMap<String, Model> = HashMap::new(),
 }
 
+/// A graph as a file gives it.
+pub struct ReadGraph {
+    pub path: String,
+    pub graph: Graph<Node>,
+    /// The weights whose payloads the reader left in that file.
+    pub left: InPlace = InPlace { ranges: HashMap::<String, WeightRange>::new() },
+}
+
+/// The graph in the file at `path`, its weights with it.
+pub fn read_whole(path: &String, spelling: Spelling, bytes: ByteList) -> Result<ReadGraph, String> {
+    return Result::Ok(ReadGraph { path, graph: read_graph(&path, spelling, bytes)? });
+}
+
+/// `read_whole` for a model whose weights stay in its file, at the ranges this
+/// walk finds them at. Drops `content`.
+pub fn read_in_place(path: &String, spelling: Spelling, content: Stream<u8>) -> Result<ReadGraph, String> with Stream {
+    if spelling matches { _::Text } {
+        (move content).drop();
+        return Result::Err(
+            at(
+                &path,
+                &"`embed: false` leaves the weights in a `type: \"onnx\"` file's protobuf, and this is `type: \"onnxtext\"`",
+            ),
+        );
+    }
+    let slim = leave_weights(move content).map_err(&|e| at(&path, &e))?;
+    let mut read = read_whole(&path, spelling, slim.model)?;
+    if !slim.ranges.is_empty() {
+        // A path the reader was handed content for names a file.
+        let file = file_name_of(&path);
+        for let [name, [start, end]] of slim.ranges.entries() {
+            read.left.ranges[name] = WeightRange { file, start, end };
+        }
+        read.left.lens[file] = slim.len;
+    }
+    return Result::Ok(read);
+}
+
+/// `model` with `feeding` ahead of it, as `fed` joins them.
+pub fn fed_by(model: ReadGraph, feeding: &ReadGraph) -> Result<ReadGraph, String> {
+    if directory_of(&model.path) != directory_of(&feeding.path) {
+        let files = files_read(&model);
+        if let Some(file) = files_read(&feeding).into_iter().find(&|f| files.contains(&f)) {
+            return Result::Err(
+                at(
+                    &feeding.path,
+                    &`its weights are in ${file}, and so are those of '${model.path}', which is in another directory`,
+                ),
+            );
+        }
+    }
+    return Result::Ok(ReadGraph {
+        path: model.path,
+        graph: fed(model.graph, &feeding.graph).map_err(&|e| at(&feeding.path, &e))?,
+        left: model.left.with(&feeding.left),
+    });
+}
+
+/// The files `Params::load` reads `read`'s weights from.
+fn files_read(read: &ReadGraph) -> List<String> {
+    return match read.graph.in_place {
+        Some(external) => external.with(&read.left).files(),
+        null => read.left.files(),
+    };
+}
+
+fn directory_of(path: &String) -> String {
+    return match path.rsplit_once("/") {
+        Some([directory, _]) => directory.to_string(),
+        null => "",
+    };
+}
+
 /// The graph at `path`, specialized by `options` and checked.
 pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Options) -> Result<Model, String> {
-    let mut read = read_graph(&path, spelling, bytes)?;
+    return check_read(read_whole(&path, spelling, bytes)?, &options);
+}
+
+/// `check` of a model whose weights stay in its file. Drops `content`.
+pub fn check_in_place(
+    path: &String,
+    spelling: Spelling,
+    content: Stream<u8>,
+    options: &Options,
+) -> Result<Model, String> with Stream {
+    return check_read(read_in_place(&path, spelling, move content)?, &options);
+}
+
+/// `given`, specialized by `options` and checked.
+pub fn check_read(given: ReadGraph, options: &Options) -> Result<Model, String> {
+    let { path, graph: mut read, left } = given;
     bind_dims(&mut read, &options.dims).map_err(&|e| at(&path, &e))?;
     keep_outputs(&mut read, &options.outputs).map_err(&|e| at(&path, &e))?;
     read = float8_as_bits(read).map_err(&|e| at(&path, &e))?;
@@ -122,7 +211,9 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     for let [output, axis] of options.arg_max.entries() {
         core = rewritten(core, &path, |g, c| take_arg_max(&mut g, &c, &output, axis).map(&|_| true))?;
     }
-    return Result::Ok(Model { ..cut(core, &path)?, decode: options.decode, cache: options.cache });
+    return Result::Ok(
+        leaving(Model { ..cut(core, &path)?, decode: options.decode, cache: options.cache }, &left),
+    );
 }
 
 /// The model of `given`, from the file at `path`: in the operations a backend
@@ -160,44 +251,26 @@ fn rewritten<E: Display>(
     return reinfer(graph).map_err(&|e| at(&path, &e));
 }
 
-/// The graph read off `content` with its weights' payloads left in the file at
-/// `path`, specialized by `options` and checked, as `embed: false` asks. Drops
-/// `content`.
-pub fn check_in_place(
-    path: &String,
-    spelling: Spelling,
-    content: Stream<u8>,
-    options: &Options,
-) -> Result<Model, String> with Stream {
-    if spelling matches { _::Text } {
-        (move content).drop();
-        return Result::Err(
-            at(
-                &path,
-                &"`embed: false` leaves the weights in a `type: \"onnx\"` file's protobuf, and this is `type: \"onnxtext\"`",
-            ),
-        );
+/// `model`, its weights `left` in their files read from there.
+fn leaving(model: Model, left: &InPlace) -> Model {
+    if left.ranges.is_empty() {
+        return model;
     }
-    let slim = leave_weights(move content).map_err(&|e| at(&path, &e))?;
-    let model = check(&path, spelling, slim.model, &options)?;
-    if slim.ranges.is_empty() {
-        return Result::Ok(model);
-    }
-    // A path the reader was handed content for names a file.
-    let file = file_name_of(&path);
     let mut in_place = model.graph.in_place.unwrap_or(InPlace { ranges: HashMap::<String, WeightRange>::new() });
     let mut initializers = model.graph.initializers;
     for let vi of &mut initializers {
-        if let Some([start, end]) = slim.ranges.get(vi.name) {
-            in_place.ranges[vi.name] = WeightRange { file, start, end };
+        if let Some(range) = left.ranges.get(vi.name) {
+            in_place.ranges[vi.name] = range;
             vi.data = null;
         }
     }
-    in_place.lens[file] = slim.len;
-    return Result::Ok(Model {
+    for let [file, len] of left.lens.entries() {
+        in_place.lens[file] = len;
+    }
+    return Model {
         ..model,
         graph: { ..model.graph, initializers, in_place: Option::Some(in_place) },
-    });
+    };
 }
 
 /// What a graph's weights are checked against: nothing, one checkpoint file,

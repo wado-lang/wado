@@ -77,6 +77,24 @@ impl Opsets {
         return null;
     }
 
+    /// These imports and those of `other`, a graph to be read with this one.
+    /// `Err` where the two import a domain at different versions, since a node
+    /// keeps no version of its own.
+    pub fn with(&self, other: &Opsets) -> Result<Opsets, String> {
+        let mut all = self;
+        for let [domain, version] of other.imports {
+            if let Some(own) = self.of_domain(domain) {
+                if own != version {
+                    let spelled = if domain == "" { "the default domain" } else { domain };
+                    return Result::Err(`it imports opset ${version} of ${spelled}, and the model ${own}`);
+                }
+            } else {
+                all.imports.push([domain, version]);
+            }
+        }
+        return Result::Ok(all);
+    }
+
     /// The version of the domain that defines `op`.
     pub fn of(&self, op: OnnxOp) -> Option<i64> {
         return match op.name().rsplit_once(".") {

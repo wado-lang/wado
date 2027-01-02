@@ -52,11 +52,14 @@ use {
 } from "./types.wado";
 
 /// The tensors a `decode` entry loops over: the input taking each row's token,
-/// the mask of the positions so far, and the output a step picks from.
+/// the mask of the positions so far, the output a step picks from, and the input
+/// numbering the token's position, where the graph takes one. Each step adds 1
+/// to every element of that one.
 export struct Decode {
     pub ids: String,
     pub mask: String,
     pub logits: String,
+    pub positions: Option<String> = null,
 }
 
 impl Deserialize for Decode;
@@ -85,6 +88,7 @@ internal fn decoding_axes(
     for let vi of &taken {
         if vi.name == decode.ids
             || vi.name == decode.mask
+            || decode.positions matches { Some(p) && p == vi.name }
             || conditions.into_iter().any(&|c| c.decider == Decider::Input(vi.name)) {
             continue;
         }
@@ -123,6 +127,25 @@ internal fn decoding_axes(
             return refused(`${g.past} must be a buffer the pass writes in place, as ${g.symbol} grows`);
         }
     }
+    if let Some(positions) = decode.positions {
+        if positions == decode.ids || positions == decode.mask || !taken.into_iter().any(&|vi| vi.name == positions) {
+            return refused(`${positions} is no input outside the cache, the token and the mask`);
+        }
+        if checked.elements[positions] != ElementKind::I64 {
+            return refused(`${positions} must be an i64 tensor`);
+        }
+        let lengths = |tensor: &String| -> List<String> {
+            let mut read: List<String> = [];
+            for let axis of checked.shapes[tensor].axes {
+                read.extend(&axis.extent.poly().symbols());
+            }
+            return read;
+        };
+        let own = lengths(&decode.ids);
+        if let Some(other) = lengths(&positions).into_iter().find(&|s| !own.contains(&s)) {
+            return refused(`${positions} must number the token alone, and ${other} is no length of ${decode.ids}`);
+        }
+    }
     // The program holds the branches the first step takes.
     for let c of &conditions {
         let Lengths(p) = c.decider else {
@@ -151,7 +174,15 @@ internal fn decoding_axes(
             }
         }
     }
-    return Result::Ok(DecodingAxes { ids: decode.ids, mask: decode.mask, logits: decode.logits, total });
+    return Result::Ok(
+        DecodingAxes {
+            ids: decode.ids,
+            mask: decode.mask,
+            logits: decode.logits,
+            positions: decode.positions,
+            total,
+        },
+    );
 }
 
 /// `decode`: [`DECODED`] over inputs on the host, its tokens read back, run as
@@ -167,7 +198,7 @@ internal fn emit_decode(
     rows_past: Option<String>,
 ) -> Result<(), EmitError> {
     let checked = context.checked;
-    let Prepared { names, crossing, padded, .. } = context.prepared;
+    let Prepared { names, crossing, grown, padded, .. } = context.prepared;
     let lengths = match &rows_past {
         Some(past) => EntryLengths::Apart(Apart { total: axes.total, past: past }),
         null => EntryLengths::Room(Room { symbol: axes.total, spelled: "(steps - 1) as i64" }),
@@ -242,7 +273,7 @@ token's among them, and the cache the ones before it.";
     w.blank();
     let [rows_axis, ids_axis] = [checked.shapes[axes.ids].axes[0], checked.shapes[axes.ids].axes[1]];
     let held_rows = if rows_axis.extent.lone_symbol() matches { Some(r) && padded.contains(&r) } {
-        `to_extent(${context.caller.value_of(capacity_call("rows as i64", &checked, &padded, &mut symbols)?)})`;
+        `to_extent(${context.caller.value_of(capacity_call("rows as i64", &checked, &padded, &grown, &mut symbols)?)})`;
     } else {
         "rows";
     };
@@ -277,7 +308,7 @@ fn slotted(prepared: &Prepared, checked: &Checked) -> Option<[List<String>, List
     let Prepared { names, crossing, grown, padded, .. } = prepared;
     let held = |length: String| -> Option<String> {
         let mut unbound = Symbols::of(&([] as List<Carrier>), &names, checked.counts, |_, _| unreachable());
-        let Ok(capacity) = capacity_call(`${length} as i64`, &checked, &padded, &mut unbound) else {
+        let Ok(capacity) = capacity_call(`${length} as i64`, &checked, &padded, &grown, &mut unbound) else {
             return null;
         };
         return Option::Some(`to_extent(${capacity}?)`);
@@ -317,8 +348,12 @@ fn slotted(prepared: &Prepared, checked: &Checked) -> Option<[List<String>, List
 /// cache of fixed capacity, over `DECODE_ROWS`. `place` runs a request's prompt
 /// alone through `compute` and writes its cache into its row; `decode` runs
 /// every row's steps in one call. Nothing is emitted where `slotted` gives
-/// nothing.
+/// nothing, or where the graph takes the positions, which `decode` would have to
+/// number by each slot's past.
 internal fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes) {
+    if axes.positions matches { Some(_) } {
+        return;
+    }
     let EntryContext { graph, checked, prepared, .. } = context;
     let Prepared { names, crossing, .. } = prepared;
     let bk = BACKEND_PARAM;
@@ -502,7 +537,13 @@ fn emit_decoded(
         if a.crossed matches { _::Input } {
             decoded.add_param({ name: a.ident, type: `&${bk}::Tensor<${a.element}, ${a.axes}>` });
             if a.tensor != axes.ids && a.tensor != axes.mask {
-                build_arguments.push(`&${a.ident}`);
+                build_arguments.push(
+                    if axes.positions matches { Some(p) && p == a.tensor } {
+                        `&advanced::<${bk}, ${a.axes}>(&mut backend, &${a.ident}, &step)`;
+                    } else {
+                        `&${a.ident}`;
+                    },
+                );
                 continue;
             }
             start.push(a.erased_from(`&${a.ident}`));
