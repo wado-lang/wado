@@ -42,7 +42,8 @@ claude mcp add skein -- wado run "$PWD/src/stdio.wado"
 Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
 needs.
 
-Over HTTP, it runs on a Cloudflare Worker, here or deployed:
+Over HTTP, it runs on a Cloudflare Worker, here or deployed. Install what
+[the Worker needs](../cloudflare-worker/README.md#run) first:
 
 ```sh
 wado run tools/keys.wado > ../cloudflare-worker/.env

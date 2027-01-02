@@ -49,7 +49,8 @@ location counts its own.
 - **One request at a time per instance.** An instance two requests share loses
   some of what the guest writes after `task return`, such as access-log lines.
   `worker.mjs` keeps a pool of instances and takes one back once it is idle, so
-  a guest's globals outlive a request. One that trapped is dropped.
+  a guest's globals outlive a request. One that trapped is dropped, and so is
+  one that started with another environment.
 - **An environment named in the config.** The guest reads the variables and
   secrets that the `GUEST_ENV` binding lists, and no other binding.
 - **`ctx.waitUntil`.** A guest goes on writing after `task return` — `http_bin`

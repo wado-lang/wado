@@ -79,8 +79,10 @@ internal fn query_of(url: &Url) -> List<[String, String]> {
 }
 
 /// Whether `url`, which a stranger wrote, may be asked for: HTTPS, and a host
-/// with a public name, so that no address of this server's own network is asked
-/// (draft-ietf-oauth-client-id-metadata-document-00 §6.5).
+/// with a public name, not an address
+/// (draft-ietf-oauth-client-id-metadata-document-00 §6.5). The name may still
+/// resolve to an address of this server's own network, which only what connects
+/// can tell.
 pub fn is_public(url: &Url) -> bool {
     let Some([_, last]) = url.host.rsplit_once(".") else {
         return false;

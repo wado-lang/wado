@@ -14,21 +14,26 @@ const { Fields, Request, Response: WasiResponse } = types;
 
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
-// Instances no request is using. Starting one costs several times what a request
-// does, so a request takes one from here.
-const idle = [];
+// The instances no request is using. Starting one costs several times what a
+// request does, so a request takes one from here. A guest keeps the environment
+// it started with, and a Worker outlives a change of its bindings, so these serve
+// one environment, `variables`, and a change of it begins another pool.
+let pool = { variables: "", idle: [] };
 
 // Resolves to an instance that this request alone uses until `release`. Two
 // requests never share one: jco keeps one timer per instance, in the context of
 // the request that set it, and a Worker drops a request's timers when it ends.
 async function acquire(env) {
-  const pooled = idle.pop();
-  if (pooled) return pooled;
   // `GUEST_ENV` names what the guest may read, so a secret meant for the Worker
   // itself stays with it.
   const names = (env.GUEST_ENV ?? "").split(" ").filter((name) => typeof env[name] === "string");
-  const cli = createCli(names.map((name) => [name, env[name]]));
-  const instance = { trapped: false, settled: cli.settled };
+  const environment = names.map((name) => [name, env[name]]);
+  const variables = JSON.stringify(environment);
+  if (pool.variables !== variables) pool = { variables, idle: [] };
+  const pooled = pool.idle.pop();
+  if (pooled) return pooled;
+  const cli = createCli(environment);
+  const instance = { trapped: false, settled: cli.settled, pool };
   const exports = await instantiate((name) => {
     const core = CORES[name];
     if (!core) throw new Error(`transpiled output asks for an unknown core module: ${name}`);
@@ -49,7 +54,7 @@ async function acquire(env) {
 async function release(instance) {
   await instance.whenIdle();
   await instance.settled();
-  if (!instance.trapped) idle.push(instance);
+  if (!instance.trapped) instance.pool.idle.push(instance);
 }
 
 const METHODS = ["get", "head", "post", "put", "delete", "connect", "options", "trace", "patch"];

@@ -215,8 +215,12 @@ internal fn send_proven(
             NONCES = {};
         }
         NONCES[origin] = nonce;
-        if is_retry || !wants_nonce(&response) {
+        if !wants_nonce(&response) {
             return Result::Ok(response);
+        }
+        // Not an answer, so it says nothing of the session.
+        if is_retry {
+            return Result::Err(`${origin} keeps asking for another nonce`);
         }
         is_retry = true;
     }

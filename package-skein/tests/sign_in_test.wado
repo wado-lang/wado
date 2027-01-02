@@ -25,6 +25,8 @@ struct Network {
     /// The public half of the client's key, by its `kid`.
     client_keys: HashMap<String, Jwk> = {},
     nonce: i32 = 1,
+    /// Whether each request finds a new nonce.
+    is_restless: bool = false,
     /// Each `jti` seen: a proof or an assertion is good for one request.
     seen: HashSet<String> = HashSet::<String>::new(),
     /// The key the sign-in is bound to.
@@ -113,6 +115,9 @@ impl Network {
             assert header(&request, "authorization") == `DPoP ${token}`;
         }
 
+        if self.is_restless {
+            self.nonce += 1;
+        }
         let nonce = `n${self.nonce}`;
         if claims.nonce != Option::Some(nonce) {
             return Result::Ok({
@@ -321,6 +326,21 @@ test "a session that ended is told from a server that is down" {
         network.token_status = Some(status);
         assert signed_in(&mut skein, &mut Network { client_keys: network.client_keys, token_status: Some(status) }) matches { Err(Unavailable(_)) };
     }
+}
+
+test "a nonce that keeps changing ends no session" {
+    let mut network = Network {};
+    let mut skein = BlueskySignIn {
+        keys: [client_key(&mut network, "k1")],
+    };
+    let Ok(grant) = signed_in(&mut skein, &mut network) else {
+        panic("Alice may sign in");
+    };
+    network.is_restless = true;
+    let renewed = with Web => &mut network do {
+        skein.renew(grant.renewal.unwrap());
+    };
+    assert renewed matches { Err(Unavailable(reason)) && reason.contains("nonce") };
 }
 
 /// Why Skein will not sign `account` in where `url` answers `body`.
