@@ -3729,9 +3729,7 @@ pub(super) fn primitive_float_limit_owner(
 /// Whether the place `expr` is stored in an element, rather than reached
 /// through a reference.
 fn reaches_element(expr: &ast::Expr) -> bool {
-    match expr {
-        ast::Expr::Index(_) => true,
-        ast::Expr::FieldAccess(fa) => reaches_element(&fa.expr),
-        _ => false,
-    }
+    std::iter::once(expr)
+        .chain(source_place::place_bases(expr))
+        .any(|place| matches!(place, ast::Expr::Index(_)))
 }

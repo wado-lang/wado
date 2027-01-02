@@ -13,7 +13,9 @@ use crate::tir::{
     FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, hoist_block, walk_loop,
 };
-use crate::tir_place::{is_literal, lent_from, past_reinterprets, step};
+use crate::tir_place::{
+    is_literal, lent_from, past_reinterprets, past_reinterprets_mut, step, step_mut,
+};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
 
@@ -136,28 +138,20 @@ fn settle_value(value: &mut TirExpr, bind: &mut dyn FnMut(&mut TirExpr)) {
 
 /// Hand `bind` each value `place` is found by, in the order they are evaluated.
 pub fn settle_place(table: &TypeTable, place: &mut TirExpr, bind: &mut dyn FnMut(&mut TirExpr)) {
-    match &mut place.kind {
-        TirExprKind::FieldAccess { expr: base, .. }
-        | TirExprKind::VariantPayload { expr: base, .. }
-        | TirExprKind::Reinterpret { expr: base }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
-            expr: base,
-        } => settle_place(table, base, bind),
-        TirExprKind::Index { expr: base, index } => {
-            settle_place(table, base, bind);
+    let place = past_reinterprets_mut(place);
+    if let Some((_, base)) = step_mut(place) {
+        settle_place(table, base, bind);
+        if let TirExprKind::Index { index, .. } = &mut place.kind {
             settle_value(index, bind);
         }
-        TirExprKind::Call { .. } if table.is_reference(place.type_id) => {
+    } else if table.is_reference(place.type_id) {
+        if let TirExprKind::Call { .. } = place.kind {
             for arg in arguments_mut(place).expect("a call has arguments") {
                 settle(table, arg, bind);
             }
         }
-        _ => {
-            if !table.is_reference(place.type_id) && !is_root(place) {
-                settle_value(place, bind);
-            }
-        }
+    } else if !is_root(place) {
+        settle_value(place, bind);
     }
 }
 

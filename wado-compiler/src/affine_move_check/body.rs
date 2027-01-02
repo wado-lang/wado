@@ -725,9 +725,9 @@ impl<'t, 's> Walker<'t, 's> {
     /// field.
     fn refuse_move_out_of_drop(&mut self, moved: &'t TirExpr) {
         let mut at = moved;
-        while let TirExprKind::FieldAccess { expr: base, .. } = &at.kind {
+        while let Some((Step::Field, base)) = step(at) {
             let holder = if base.marks().capture_box {
-                &**base
+                base
             } else {
                 past_deref(base)
             };

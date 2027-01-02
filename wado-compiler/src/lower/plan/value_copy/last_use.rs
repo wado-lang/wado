@@ -3716,20 +3716,16 @@ fn field_let_run(stmts: &[TirStmt], end: usize) -> Option<usize> {
 /// The field index a projection chain applies directly to its root local
 /// (`base.top.f.g` → `top`). `None` for a whole local or any other shape.
 fn top_field_of(expr: &TirExpr) -> Option<u32> {
-    match &expr.kind {
-        TirExprKind::FieldAccess {
-            expr: inner,
-            field_index,
-            ..
-        } => {
-            let inner = past_deref(inner);
-            if matches!(inner.kind, TirExprKind::Local { .. }) {
-                Some(*field_index)
-            } else {
-                top_field_of(inner)
-            }
-        }
-        _ => None,
+    let (Some((Step::Field, base)), TirExprKind::FieldAccess { field_index, .. }) =
+        (step(expr), &expr.kind)
+    else {
+        return None;
+    };
+    let base = past_deref(base);
+    if local_index(base).is_some() {
+        Some(*field_index)
+    } else {
+        top_field_of(base)
     }
 }
 

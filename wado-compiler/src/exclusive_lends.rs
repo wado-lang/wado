@@ -395,14 +395,13 @@ impl<'a> Checker<'a> {
 
     /// What `named` evaluates on the way to the place it names.
     fn evaluate(&mut self, named: &'a Expr) {
-        match named {
-            Expr::Ident(_) => {}
-            Expr::FieldAccess(access) => self.evaluate(&access.expr),
-            Expr::Index(index) => {
-                self.evaluate(&index.expr);
+        if let Some((_, base)) = source_place::step(named) {
+            self.evaluate(base);
+            if let Expr::Index(index) = named {
                 self.visit_expr(&index.index);
             }
-            _ => self.visit_expr(named),
+        } else if !matches!(named, Expr::Ident(_)) {
+            self.visit_expr(named);
         }
     }
 

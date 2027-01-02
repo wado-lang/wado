@@ -50,6 +50,7 @@ use crate::elaborator::types::{RealTypeParams, VariantCaseData, VariantInfo};
 use crate::escape::bytes_value;
 use crate::intrinsic::Intrinsic;
 use crate::primitive::PrimitiveType;
+use crate::source_place;
 use crate::syntax::BUILTIN_NAMESPACE;
 use crate::{Span, token};
 
@@ -458,10 +459,8 @@ fn lending_slot<'d>(
 
 /// Whether `arg` is a place rooted at a variable, or a borrow of one.
 fn names_a_place(arg: &Expr) -> bool {
-    match arg {
+    match source_place::innermost(arg) {
         Expr::Ident(_) => true,
-        Expr::FieldAccess(fa) => names_a_place(&fa.expr),
-        Expr::Index(ix) => names_a_place(&ix.expr),
         Expr::Unary(u) => u.op == ast::UnaryOp::MutRef && names_a_place(&u.expr),
         _ => false,
     }

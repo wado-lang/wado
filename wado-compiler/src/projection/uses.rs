@@ -18,9 +18,11 @@ use crate::synthesis::affine_drop::dropped_local;
 use crate::synthesis::common::{assign, ref_expr};
 use crate::tir::{
     CallArg, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access, hoist_block,
+    TirPattern, TirStmt, TirStmtKind, TypeId, field_access, hoist_block,
 };
-use crate::tir_place::{Step, is_literal, past_reinterprets, step, take_reborrowed};
+use crate::tir_place::{
+    Step, is_literal, past_reinterprets, past_reinterprets_mut, step, step_mut, take_reborrowed,
+};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -172,27 +174,21 @@ impl Uses<'_, '_> {
 
     /// Walk `expr`, leaving open the projections whose places it reaches.
     fn place(&mut self, expr: &mut TirExpr) {
-        match &mut expr.kind {
-            TirExprKind::FieldAccess { expr: base, .. }
-            | TirExprKind::VariantPayload { expr: base, .. }
-            | TirExprKind::Reinterpret { expr: base }
-            | TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
-                expr: base,
-            } => {
-                let outer = self.open.len();
-                self.place(base);
-                // The block reading the frame hands the reference on as it is.
-                if self.open.len() > outer
-                    && let Some(lent) = take_reborrowed(expr)
-                {
-                    expr.rewrite(lent);
-                }
-            }
-            TirExprKind::Index { expr: base, index } => {
-                self.place(base);
+        let expr = past_reinterprets_mut(expr);
+        let outer = self.open.len();
+        if let Some((_, base)) = step_mut(expr) {
+            self.place(base);
+            if let TirExprKind::Index { index, .. } = &mut expr.kind {
                 self.value(index);
+            } else if self.open.len() > outer
+                // The block reading the frame hands the reference on as it is.
+                && let Some(lent) = take_reborrowed(expr)
+            {
+                expr.rewrite(lent);
             }
+            return;
+        }
+        match &mut expr.kind {
             TirExprKind::Block(block) => self.block(block, Tail::Lends),
             TirExprKind::LabeledBlock { label, block, .. } => {
                 self.target(Some(label.clone()), block);
