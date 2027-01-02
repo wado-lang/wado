@@ -32,6 +32,11 @@ its own: `skein` is [Skein](../package-skein/README.md), and `kite` is
 npx cf dev --mode skein
 ```
 
+```sh
+./build.sh ../package-kite/src/service.wado -D HOST_KEEPS_PACE=true
+npx cf dev --mode kite
+```
+
 Each allows a client address 60 requests a minute, through the `RATE_LIMITER`
 binding, and answers `429` past that. Cloudflare counts approximately, and each
 location counts its own.
@@ -44,6 +49,10 @@ An isolate keeps that pace in its memory, and Cloudflare spreads requests over
 isolates. So Kite binds `SERVICE`, a Durable Object that serves every request in
 one place. It stays in memory for 10 minutes after the last request, and runs near
 whoever called it first, so it is farther from everyone else.
+
+`KEEP_MS` names the hosts whose answers that object keeps in its storage, and for
+how long. Kite's is the host of the papers, for a day. What is kept needs no turn,
+and outlives the object's memory and a deploy.
 
 ## What the platform requires
 

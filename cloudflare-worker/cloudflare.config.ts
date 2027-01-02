@@ -11,9 +11,10 @@ const SERVERS = {
       RATE_LIMITER: perClient("1002"),
       // One object serves all, so that arXiv sees one pace.
       SERVICE: bindings.durableObject({ worker: "kite", exportName: "Service" }),
-      // The pace arXiv asks for. `package-kite/src/arxiv.wado` cites it, and keeps
-      // it within one instance.
+      // The pace arXiv asks for, which `package-kite/src/arxiv.wado` cites.
       REQUEST_GAPS_MS: bindings.json({ "export.arxiv.org": 3_000, "arxiv.org": 15_000 }),
+      // A paper's page changes only when its authors send another version.
+      KEEP_MS: bindings.json({ "arxiv.org": 24 * 60 * 60_000 }),
     },
     exports: { Service: exports.durableObject({ storage: "sqlite" }) },
   },

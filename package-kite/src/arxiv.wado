@@ -33,6 +33,16 @@ pub struct Sites {
     pages: Shared<Pace> = Shared::new(Pace::new(PAGE_GAP)),
 }
 
+impl Sites {
+    /// For a host that keeps the pace itself.
+    pub fn without_pace() -> Sites {
+        return Sites {
+            queries: Shared::new(Pace::new(0)),
+            pages: Shared::new(Pace::new(0)),
+        };
+    }
+}
+
 impl ArXiv for Sites {
     fn query(&self, params: List<[String, String]>) -> Result<String, String> with (Client, MonotonicClock) {
         resume match fetch(self.queries, "https://export.arxiv.org", "/api/query", params) {

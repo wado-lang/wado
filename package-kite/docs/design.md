@@ -42,4 +42,6 @@ client that has left would hold up everyone behind it.
 
 An instance keeps its pace from one request to the next. On Cloudflare, requests
 go to many instances in many places, which cannot see each other. So there one
-Durable Object serves them all, and spaces the requests of its instances.
+Durable Object serves them all, and spaces the requests in the instances' place. It
+also keeps each paper's page for a day, so an id without a version may give the
+version of the day before.
