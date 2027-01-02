@@ -1,0 +1,21 @@
+// A `NumberLiteral` is read and written as the number it spells, and a number of
+// a `core:value::Value` is one.
+
+use { to_string, from_string } from "core:json";
+use { Value, from_value } from "core:value";
+
+struct Price { amount: NumberLiteral }
+
+test {
+    let price = from_string::<Price>(`{"amount":123456789012345678.90}`).unwrap();
+    assert `${price.amount}` == "123456789012345678.90";
+    assert to_string(&price).unwrap() == `{"amount":123456789012345678.90}`;
+}
+
+test {
+    let v: Value = from_string("9007199254740993").unwrap();
+    assert to_string(&v).unwrap() == "9007199254740993";   // as it was spelled
+    assert from_value::<i64>(&v).unwrap() == 9007199254740993;
+    let one: Value = from_string("1.0").unwrap();
+    assert one == Value::Number(1);                        // equal as numbers
+}

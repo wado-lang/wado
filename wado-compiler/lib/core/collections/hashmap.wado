@@ -712,11 +712,13 @@ impl<K: Hash + Inspect, V> HashMap<K, V> {
         key: K,
         value: V,
     ) -> Result<(), DeserializeError> {
-        // The losing insert keeps the first value, so a repeat re-assigns.
-        if !self.try_insert(key, value) {
+        let existing = self.place(&key);
+        if existing >= 0 {
             report_duplicate_field(policy, &key)?;
-            self[key] = value;
+            self.log.values[existing] = value;
+            return Result::Ok(());
         }
+        self.log.push(key, value);
         return Result::Ok(());
     }
 }

@@ -481,7 +481,7 @@ assert text(0xFF) == "255" && text(0b101) == "5" && text(0o17) == "15";
 assert text(1.50) == "1.50" && text(1_000.5) == "1000.5" && text(-0.0) == "-0.0";
 ```
 
-Only a literal is one. Arithmetic over literals, such as `1 + 2`, is a number:
+Arithmetic over literals, such as `1 + 2`, is a number and no `NumberLiteral`:
 
 <!-- {"fixture":"error_number_literal_arithmetic.wado"} -->
 
@@ -498,9 +498,19 @@ largest finite value.
 > Not yet implemented: `let x: i32 = 1.0` is a compile error, though `i32::from`
 > takes a `NumberLiteral` of `1.0`.
 
-A `NumberLiteral` derives no `Eq`, `Ord`, `Hash`, `Serialize` or `Deserialize`.
-The texts `9` and `10`, or `1` and `1.0`, compare as no number does. Convert both
-to one type and compare those:
+A program makes one at run time from text or from a number:
+
+- `NumberLiteral::from_str` takes JSON's number grammar, with an `e` of either
+  case. `007`, `1_000`, `0xFF`, `inf`, and an exponent of more than 18 digits are
+  an `Err`.
+- Every integer type converts with `From`, as its decimal.
+- Every float type converts with `TryFrom`, as its shortest decimal, which always
+  has a point or an exponent: `1.0`. A NaN or an infinity is an `Err`.
+
+It [serializes](./spec-serialization.md#serialized-shapes) as a number.
+
+A `NumberLiteral` has no `Eq`, `Ord` or `Hash`. The texts `9` and `10`, or `1` and
+`1.0`, compare as no number does. `a.cmp_value(&b)` compares the numbers:
 
 <!-- {"fixture":"error_number_literal_comparison.wado"} -->
 
@@ -510,7 +520,8 @@ let b: NumberLiteral = 10;
 a < b;                       // compile error: operator `<` cannot be applied to type `NumberLiteral`
 ```
 
-Rationale: [WEP: The Type of a Numeric Literal](./wep-2027-01-01-numeric-literal-types.md).
+Rationale: [WEP: The Type of a Numeric Literal](./wep-2027-01-01-numeric-literal-types.md),
+[WEP: Exact Numbers in Serde](./wep-2027-01-02-exact-numbers-in-serde.md).
 
 ## String Literals
 

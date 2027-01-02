@@ -47,6 +47,13 @@ global EXPONENT_DIGITS_MAX: i32 = 18;
 global F64_DIGITS: i32 = 15;
 global F64_EXPONENT: i64 = 307;
 
+/// The most digits the shortest decimal of an f64 has.
+global F64_SHORTEST_DIGITS_MAX: i32 = 17;
+
+/// The most decimal digits that fit a u64 whatever they are.
+global U64_SAFE_DIGITS: i32 = 19;
+global U128_TENTH: u128 = u128::MAX / 10;
+
 /// Why a literal is no value of an integer type.
 internal enum IntegerFault {
     Fraction,
@@ -138,10 +145,13 @@ impl NumberLiteral {
     /// The f64 whose shortest decimal is this number, where there is one: `0.1`
     /// has one, and `9007199254740993` has none.
     pub fn to_exact_f64(&self) -> Option<f64> {
+        let scan = self.scan();
+        if scan.count > F64_SHORTEST_DIGITS_MAX {
+            return null;
+        }
         let Ok(rounded) = f64::from_str(self.text.as_str_slice()) else {
             return null;
         };
-        let scan = self.scan();
         let short = scan.count == 0 || scan.count <= F64_DIGITS && -F64_EXPONENT <= scan.lead() <= F64_EXPONENT;
         if short || NumberLiteral::of_float(&rounded, rounded).cmp_value(&self) matches { _::Equal } {
             return Option::Some(rounded);
@@ -238,28 +248,57 @@ impl NumberLiteral {
         };
     }
 
-    /// The value as its sign and its magnitude.
-    fn whole(&self) -> Result<[bool, u128], IntegerFault> {
-        let scan = self.scan();
-        if scan.exp < 0 {
-            return Result::Err(IntegerFault::Fraction);
-        }
+    /// The digits `scan` located, as an integer where `u128` holds it.
+    fn digits_of(&self, scan: &Scan) -> Option<u128> {
         let text = self.text.as_str_slice();
-        let mut magnitude: u128 = 0;
+        if scan.count <= U64_SAFE_DIGITS {
+            let mut digits: u64 = 0;
+            for let mut i = scan.first; i <= scan.last; i += 1 {
+                let b = text.byte_at(i);
+                if b != b'.' {
+                    digits = digits * 10 + (b - b'0') as u64;
+                }
+            }
+            return Option::Some(digits as u128);
+        }
+        let mut digits: u128 = 0;
         for let mut i = scan.first; i <= scan.last; i += 1 {
             let b = text.byte_at(i);
             if b == b'.' {
                 continue;
             }
             let digit = (b - b'0') as u128;
-            if magnitude > (u128::MAX - digit) / 10 {
-                return Result::Err(IntegerFault::OutOfRange);
+            if digits > U128_TENTH || digits * 10 > u128::MAX - digit {
+                return null;
             }
-            magnitude = magnitude * 10 + digit;
+            digits = digits * 10 + digit;
         }
+        return Option::Some(digits);
+    }
+
+    /// The number in lowest terms, as an integer and the power of ten it is
+    /// times, where `i128` holds the integer.
+    internal fn scaled(&self) -> Option<[i128, i64]> {
+        let scan = self.scan();
+        if let Some(digits) = self.digits_of(&scan) && digits <= i128::MAX as u128 {
+            let value = digits as i128;
+            return Option::Some([if scan.negative { -value } else { value }, scan.exp]);
+        }
+        return null;
+    }
+
+    /// The value as its sign and its magnitude.
+    fn whole(&self) -> Result<[bool, u128], IntegerFault> {
+        let scan = self.scan();
+        if scan.exp < 0 {
+            return Result::Err(IntegerFault::Fraction);
+        }
+        let Some(mut magnitude) = self.digits_of(&scan) else {
+            return Result::Err(IntegerFault::OutOfRange);
+        };
         // A nonzero value is past `u128` within 39 steps.
         for let mut i: i64 = 0; i < scan.exp; i += 1 {
-            if magnitude > u128::MAX / 10 {
+            if magnitude > U128_TENTH {
                 return Result::Err(IntegerFault::OutOfRange);
             }
             magnitude *= 10;

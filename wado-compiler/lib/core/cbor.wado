@@ -195,9 +195,14 @@ fn write_exact_number(buf: &mut ByteList, v: &NumberLiteral) -> Result<(), Seria
     if v.is_integer_text() {
         return write_integer(&mut buf, &v);
     }
-    let [negative, digits, exponent] = v.decimal();
     write_head(&mut buf, MAJOR_TAG, TAG_DECIMAL_FRACTION);
     write_head(&mut buf, MAJOR_ARRAY, 2);
+    if let Some([mantissa, exponent]) = v.scaled() {
+        write_int_i64(&mut buf, exponent);
+        write_int_i128(&mut buf, mantissa);
+        return Result::Ok(());
+    }
+    let [negative, digits, exponent] = v.decimal();
     write_int_i64(&mut buf, exponent);
     let sign = if negative { "-" } else { "" };
     return write_integer(&mut buf, &NumberLiteral::of_text(`${sign}${digits}`));

@@ -34,11 +34,16 @@ The data model a `Serializer` accepts is:
   types widened to `i32` / `u32`;
 - floats as `f32` and `f64`. `f16` and `bf16` are written as the `f32` they
   widen to, and read back by rounding the number once, straight to the half;
+- an exact number, as a [`NumberLiteral`](./spec-literals.md#numberliteral);
 - `bool`, `char`, a string, a byte string, and null;
 - a sequence, a map with runtime keys, and a struct with fields named at compile
   time;
 - a variant case, written as its type name, its case name, and its
   discriminant, either alone or with one payload.
+
+A format writes a `NumberLiteral` exactly or refuses it, and reads one without
+rounding. Every other number type is read at its own precision, which loses
+what the type cannot hold.
 
 Failure is one of two fixed error types, whichever direction failed.
 `SerializeError` carries a kind (`UnsupportedValue`, `Custom`) and a message.
@@ -114,6 +119,7 @@ The standard library's own impls:
 | Type                                 | Written as                                 |
 | ------------------------------------ | ------------------------------------------ |
 | integers, floats, `bool`, `char`     | the matching data model entry              |
+| `NumberLiteral`                      | a number                                   |
 | `String`                             | a string                                   |
 | `ByteList`, `ByteArray`, `ByteSlice` | a byte string                              |
 | `()`                                 | null                                       |
@@ -124,7 +130,7 @@ The standard library's own impls:
 | `HashSet<T>`, `TreeSet<T>`           | a sequence                                 |
 
 A text format spells every map key as a string, so a key there must be a scalar:
-an integer, a float, `bool`, `char` or a string. A non-string key is written as
+a number, `bool`, `char` or a string. A non-string key is written as
 the string of its spelling (`{"1": …}` for the integer `1`) and parsed back from
 it. Any other key type is an `UnsupportedValue` error on writing and an
 `UnexpectedType` error on reading. A binary format with keys of its own, such as
@@ -241,6 +247,59 @@ most 2^53 - 1, the largest integer a JavaScript number holds exactly, and as a
 JSON string of decimal digits beyond it. It writes `i128` and `u128` as such a
 string whatever the value. Reading any number type, integer or float, accepts a
 string holding exactly one number token as well as the bare number.
+
+A `NumberLiteral` is read as it is spelled and written as its text, bare
+whatever its size:
+
+<!-- {"fixture":"spec_serialization_numbers.wado"} -->
+
+```wado
+struct Price { amount: NumberLiteral }
+
+test {
+    let price = from_string::<Price>(`{"amount":123456789012345678.90}`).unwrap();
+    assert `${price.amount}` == "123456789012345678.90";
+    assert to_string(&price).unwrap() == `{"amount":123456789012345678.90}`;
+}
+```
+
+`to_bytes_canonical` writes the `f64` nearest it, as RFC 8785 writes every
+number, and refuses one past the range.
+
+## CBOR Module (`core:cbor`)
+
+`core:cbor` writes an integer type as an integer, and as a bignum past 64 bits.
+It writes `f32` and `f64` at their own widths. `to_bytes_canonical` writes an
+`f64` as an `f32` where that loses nothing. A NaN and an infinity are floats
+like any other.
+
+A `NumberLiteral` spelled with no point and no exponent is an integer or a
+bignum. Any other is the `f64` whose shortest decimal it is, where there is one,
+and otherwise a decimal fraction (RFC 8949 §3.4.4, tag 4). A reader takes each of
+those forms as a `NumberLiteral`, but a NaN or an infinity is an `Err`. A bignum
+of more than 1024 bytes is an `Err` both ways.
+
+## Dynamic Values (`core:value`)
+
+A `core:value::Value` holds a value of any shape, and each number in it as a
+`NumberLiteral`. So reading a document and writing it back changes no number,
+and `from_value` decides what type one becomes:
+
+<!-- {"fixture":"spec_serialization_numbers.wado"} -->
+
+```wado
+let v: Value = from_string("9007199254740993").unwrap();
+assert to_string(&v).unwrap() == "9007199254740993";   // as it was spelled
+assert from_value::<i64>(&v).unwrap() == 9007199254740993;
+let one: Value = from_string("1.0").unwrap();
+assert one == Value::Number(1);                        // equal as numbers
+```
+
+Two numbers are equal when they are one number, however each is spelled. A NaN
+or an infinity is a `NonFinite`, equal to itself. `from_value` reads a number as
+`core:json` does, a string holding exactly one included.
+
+Rationale: [WEP: Exact Numbers in Serde](./wep-2027-01-02-exact-numbers-in-serde.md).
 
 ## Command-Line Arguments (`core:args`)
 

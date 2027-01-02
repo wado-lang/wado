@@ -132,10 +132,14 @@ derived impl would write `{"text":"1.5"}`.
 
 - `serialize_number` writes a number spelled with no point and no exponent as an
   integer, or as a bignum past 64 bits. It writes any other as a float where an
-  `f64` holds it, and otherwise as a decimal fraction (tag 4). RFC 8949 § 6.2
-  asks for that order: "Decimal representation should only be used on the CBOR
-  side if that is specified in a protocol." An `f64` holds the number that its
-  shortest decimal spells. So `0.1` is held, and `9007199254740993.0` is not.
+  `f64` holds it, and otherwise as a decimal fraction (tag 4). An `f64` holds the
+  number that its shortest decimal spells. So `0.1` is held, and
+  `0.10000000000000001` is not.
+- RFC 8949 § 6.2 suggests rounding JSON's fractions to binary64: "Decimal
+  representation should only be used on the CBOR side if that is specified in a
+  protocol." That would lose what a `NumberLiteral` is for. So a fraction that
+  some C library printed with 17 digits is a decimal fraction here, which is
+  longer, and which a decoder without tag 4 cannot read.
 - `deserialize_number` reads an integer, a bignum of any length, a float and a
   decimal fraction. A NaN or an infinity is an `Err`.
 - `deserialize_any` calls `visit_number` for a bignum past 128 bits and for a
@@ -191,11 +195,11 @@ written back with every number exact.
 
 ## Roadmap
 
-- [ ] `NumberLiteral::from_str`, `cmp_value`, and the conversions from the number
+- [x] `NumberLiteral::from_str`, `cmp_value`, and the conversions from the number
   types.
-- [ ] `serialize_number`, `deserialize_number` and `visit_number`, in every format
+- [x] `serialize_number`, `deserialize_number` and `visit_number`, in every format
   of the standard library.
-- [ ] `Value::Number` and `Value::NonFinite`, with the cost measured on JSON and
+- [x] `Value::Number` and `Value::NonFinite`, with the cost measured on JSON and
   on CBOR.
-- [ ] CBOR's decimal fractions, and bignums past 128 bits.
+- [x] CBOR's decimal fractions, and bignums past 128 bits.
 - [ ] Jade's `Number` on `NumberLiteral`.
