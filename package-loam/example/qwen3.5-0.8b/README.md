@@ -12,7 +12,9 @@ whole text. A file runs it on each device:
     wado run-webgpu -f no-contract-checks webgpu.wado
     wado run-pjrt -f no-contract-checks pjrt.wado
 
-`wado run-pjrt` runs on XLA's CPU plugin unless `--plugin` names another. Each continues every prompt `generate.json` records, and says whether it picks
+`wado run-pjrt` runs on XLA's CPU plugin unless `--plugin` names another.
+
+Each continues every prompt `generate.json` records, and says whether it picks
 the tokens onnxruntime picks. A pass picks its token on the device and reads
 back that token alone.
 
