@@ -34,7 +34,9 @@ test "server/discover names the one version, and may be cached" {
     assert reply.body.contains(`"resultType":"complete"`);
     assert reply.body.contains(`"cacheScope":"public"`);
     assert reply.body.contains(`"ttlMs":300000`);
-    assert reply.body.contains(`"io.modelcontextprotocol/serverInfo":{"name":"shelf","version":"7"}`);
+    assert reply.body.contains(
+        `"io.modelcontextprotocol/serverInfo":{"name":"shelf","title":"The Shelf","version":"7"}`,
+    );
     assert !reply.body.contains("instructions");
 }
 

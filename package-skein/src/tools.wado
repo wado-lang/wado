@@ -10,10 +10,10 @@ use { Field, name_of, one, Source } from "./projection.wado";
 pub variant Tool {
     /// Search Bluesky posts
     ///
-    /// Search public Bluesky posts of all time; for a recent topic, give `since`.
-    /// For older hits, search again with `until` set to the last `createdAt`,
-    /// sorted by `recent`. Read the replies of a hit by passing its `uri` to
-    /// feed.getPostThread.
+    /// Search Bluesky posts of all time; for a recent topic, give `since`.
+    /// For more hits, pass the `cursor` of the answer. Where it has none, search
+    /// again with `until` set to the last `createdAt`, sorted by `recent`. Read the
+    /// replies of a hit by passing its `uri` to feed.getPostThread.
     #[wire(name = "feed.searchPosts")]
     SearchPosts(SearchPosts),
     /// Read a Bluesky thread
@@ -64,6 +64,8 @@ pub struct SearchPosts {
     pub until: Option<Text<Date>> = null,
     /// How many to return.
     pub limit: Count<LongPage> = Count::<LongPage>::new(10),
+    /// The `cursor` of the previous page, to read the next one.
+    pub cursor: Option<Text<Filled>> = null,
     /// Exactly the fields to return. Ask for no more than you need.
     pub fields: AtLeastOne<PostField> = default_post_fields(),
 }

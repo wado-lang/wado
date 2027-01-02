@@ -24,17 +24,25 @@ const MAX_IDLE = 8;
 // `wasi:http` client of each. `idle` are those no request is using. Starting one
 // costs several times what a request does, so a request takes one from there. The
 // oldest goes first: what a guest keeps in memory is then there for the next
-// request, unless two come at once.
-const poolOf = (client) => ({ client, idle: [], started: 0 });
+// request, unless two come at once. A guest keeps the environment it started with,
+// and a Worker outlives a change of its bindings, so these all started with one
+// environment, `variables`.
+const poolOf = (client) => ({ client, variables: "", idle: [], started: 0 });
 
 // Resolves to an instance that this request alone uses until `release`. Two
 // requests never share one: jco keeps one timer per instance, in the context of
 // the request that set it, and a Worker drops a request's timers when it ends.
-async function acquire(pool) {
+async function acquire(pool, env) {
+  // `GUEST_ENV` names what the guest may read, so a secret meant for the Worker
+  // itself stays with it.
+  const names = (env.GUEST_ENV ?? "").split(" ").filter((name) => typeof env[name] === "string");
+  const environment = names.map((name) => [name, env[name]]);
+  const variables = JSON.stringify(environment);
+  if (pool.variables !== variables) Object.assign(pool, { variables, idle: [] });
   const pooled = pool.idle.shift();
   if (pooled) return pooled;
-  const cli = createCli();
-  const instance = { order: pool.started++, trapped: false, settled: cli.settled };
+  const cli = createCli(environment);
+  const instance = { order: pool.started++, variables, trapped: false, settled: cli.settled };
   const exports = await instantiate((name) => {
     const core = CORES[name];
     if (!core) throw new Error(`transpiled output asks for an unknown core module: ${name}`);
@@ -55,7 +63,7 @@ async function acquire(pool) {
 async function release(pool, instance) {
   await instance.whenIdle();
   await instance.settled();
-  if (instance.trapped) return;
+  if (instance.trapped || instance.variables !== pool.variables) return;
   pool.idle.push(instance);
   pool.idle.sort((a, b) => a.order - b.order);
   pool.idle.splice(MAX_IDLE);
@@ -106,8 +114,8 @@ function streamed(body) {
   });
 }
 
-async function serve(request, pool, ctx) {
-  const instance = await acquire(pool);
+async function serve(request, pool, env, ctx) {
+  const instance = await acquire(pool, env);
   const url = new URL(request.url);
   const [headers] = toWasiRequest(request, url);
 
@@ -186,7 +194,7 @@ export class Service extends DurableObject {
     // An object without a timer leaves memory after 10 idle seconds.
     clearTimeout(this.#awake);
     this.#awake = setTimeout(() => {}, AWAKE_MS);
-    return serve(request, this.#pool, this.ctx);
+    return serve(request, this.#pool, this.env, this.ctx);
   }
 }
 
@@ -200,6 +208,6 @@ export default {
       if (!success) return new Response("Too Many Requests", { status: 429 });
     }
     if (env.SERVICE) return env.SERVICE.getByName("only").fetch(request);
-    return serve(request, pool, ctx);
+    return serve(request, pool, env, ctx);
   },
 };

@@ -10,7 +10,7 @@ use { hmac_sha384, sha384 } from "core:digest";
 use { bytes as random_bytes } from "core:secure_random";
 use { Random } from "wasi:random";
 use { BYTES } from "./modular.wado";
-use { BASE, Coordinate, Point, Scalar, multiply } from "./p384.wado";
+use { Coordinate, Point, Scalar, multiply, multiply_base } from "./p384.wado";
 
 #[synopsis]
 test {
@@ -177,10 +177,7 @@ impl P384PublicKey {
 
         let inverse = s.inverse();
         let q = Point::from_affine(self.x, self.y).unwrap();
-        let sum = multiply([
-            [e * inverse, BASE],
-            [r * inverse, q.multiples()],
-        ]);
+        let sum = multiply_base(e * inverse).plus(&multiply(r * inverse, &q.multiples()));
         let Some([x, _]) = sum.to_affine() else {
             return false;
         };
@@ -201,10 +198,7 @@ fn nonzero_scalar(bytes: ByteSlice) -> Option<Scalar> {
 fn base_times(k: Scalar) -> [Coordinate, Coordinate]
     contract !k.is_zero()
 {
-    let product = multiply([
-        [k, BASE],
-    ]);
-    return product.to_affine().expect("only a multiple of `n` gives the identity");
+    return multiply_base(k).to_affine().expect("only a multiple of `n` gives the identity");
 }
 
 /// `v || separator || rest`.

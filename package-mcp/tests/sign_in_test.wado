@@ -1,0 +1,476 @@
+//! Signing in, from the client's first request to the session it ends with. The
+//! service is an imaginary one, and `Web` answers with documents of its own.
+
+use { encode_url } from "core:base64";
+use { HashMap } from "core:collections";
+use { sha256 } from "core:digest";
+use { from_string } from "core:json";
+use { format_query, parse_query } from "core:url";
+use { Random } from "wasi:random";
+use { AsconAead128Key } from "wado-lang:crypto-ascon";
+use { Departure, Grant, Refusal, Service, SignIn, Web, WebRequest, WebResponse } from "../src/lib.wado";
+use { Seals } from "../src/seal.wado";
+use { Gate, Page, Visit } from "../src/sign_in.wado";
+use { Shelf } from "./shelf.wado";
+
+global CLIENT: String = "https://app.example/client.json";
+global BACK: String = "https://app.example/back?from=mcp";
+global VERIFIER: String = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
+struct Documents {
+    client: String = `{"client_id":"https://app.example/client.json","client_name":"<App>","redirect_uris":["https://app.example/back?from=mcp","http://localhost/back"]}`,
+}
+
+impl Web for Documents {
+    fn send(&self, request: WebRequest) -> Result<WebResponse, String> {
+        resume Result::Ok(WebResponse {
+            status: if request.url == CLIENT { 200 } else { 404 },
+            body: self.client,
+        });
+    }
+}
+
+/// Signs in any account but `nobody`, and redeems each code once.
+struct Library {
+    redeemed: List<String> = [],
+    state: String = "s1",
+}
+
+impl SignIn for Library {
+    type Started = String;
+    type Session = String;
+    type Renewal = i32;
+    type Server = Shelf;
+
+    fn about(&self) -> Service {
+        return Service {
+            server: "Shelf",
+            name: "The Library",
+            account_label: "Card",
+            account_example: "12345",
+            access: "It can read your shelf.",
+        };
+    }
+
+    fn start(&mut self, _origin: String, account: String) -> Result<Departure<String>, String> {
+        if account == "nobody" {
+            return Result::Err("no such card");
+        }
+        return Result::Ok({
+            url: "https://library.example/enter",
+            state: self.state,
+            issuer: "https://library.example",
+            started: account,
+        });
+    }
+
+    fn finish(&mut self, started: String, code: String) -> Result<Grant<String, i32>, Refusal> {
+        if self.redeemed.contains(&code) {
+            return Result::Err(Refusal::Ended("already redeemed"));
+        }
+        self.redeemed.push(code);
+        return Result::Ok({ session: started, expires_in: 100, renewal: Some(1) });
+    }
+
+    fn renew(&mut self, renewal: i32) -> Result<Grant<String, i32>, Refusal> {
+        if renewal > 1 {
+            return Result::Err(Refusal::Unavailable("closed"));
+        }
+        return Result::Ok({ session: "renewed", expires_in: 100, renewal: Some(renewal + 1) });
+    }
+
+    fn server(&self, session: String) -> Shelf {
+        return Shelf {};
+    }
+}
+
+fn gate(now: i64 = 1000, issuer: String = "https://mcp.example", keys: List<u8> = [1]) -> Gate {
+    return Gate {
+        addresses: { issuer, path: "/mcp" },
+        seals: Seals {
+            keys: keys.into_iter().map(|k| AsconAead128Key::from_bytes(&ByteList::filled(16, k)).unwrap()).collect(),
+            audience: `${issuer}/mcp`,
+        },
+        now,
+    };
+}
+
+fn visited(gate: Gate, visit: Visit, service: &mut Library, documents: Documents = Documents {}) -> Page with Random {
+    return with Web => &documents do {
+        gate.visit(&mut service, &visit);
+    };
+}
+
+fn header(page: &Page, name: String) -> String {
+    for let [given, value] of page.headers {
+        if given == name {
+            return value;
+        }
+    }
+    return "";
+}
+
+/// The `name=value` a page sets, as the browser sends it back.
+fn cookie(page: &Page) -> String {
+    return header(&page, "set-cookie").split_once(";").unwrap().0.to_string();
+}
+
+/// A valid authorization request, less what `changes` replaces. An empty value
+/// leaves the parameter out.
+fn request(changes: HashMap<String, String> = {}) -> Visit {
+    let mut query: HashMap<String, String> = {
+        response_type: "code",
+        client_id: CLIENT,
+        redirect_uri: BACK,
+        code_challenge: encode_url(&sha256(&VERIFIER)),
+        code_challenge_method: "S256",
+        state: "c&1",
+        resource: "https://mcp.example/mcp",
+    };
+    for let [name, value] of changes.entries() {
+        query[name] = value;
+        if value.is_empty() {
+            query.remove(name);
+        }
+    }
+    return { is_post: false, path: "/authorize", query: format_query(query) };
+}
+
+/// What the form on `page` sends once `account` is typed in.
+fn filled(page: &Page, account: String) -> Visit {
+    let [_, rest] = page.body.split_once(`name="request" value="`).unwrap();
+    let sealed = rest.split_once("\"").unwrap().0.to_string();
+    return {
+        is_post: true,
+        path: "/authorize",
+        origin: Some("https://mcp.example"),
+        cookie: cookie(&page),
+        body: format_query({ request: sealed, account }),
+    };
+}
+
+/// The service sending the browser back from `page`, the answer to the form.
+fn return_from(page: &Page, query: String = "code=x&state=s1&iss=https://library.example") -> Visit {
+    return { is_post: false, path: "/callback", query, cookie: cookie(&page) };
+}
+
+/// The parameters the client is sent back with.
+fn sent_back(page: &Page) -> HashMap<String, String> {
+    assert page.status == 303;
+    return parse_query(header(&page, "location").split_once("?").unwrap().1);
+}
+
+/// The code a whole sign-in of `account` ends with.
+fn code_for(account: String, service: &mut Library) -> String with Random {
+    let form = visited(gate(), request(), &mut service);
+    let departed = visited(gate(), filled(&form, account), &mut service);
+    return sent_back(&visited(gate(), return_from(&departed), &mut service))["code"];
+}
+
+fn redeem(code: String, changes: HashMap<String, String> = {}) -> Visit {
+    let mut body: HashMap<String, String> = {
+        grant_type: "authorization_code",
+        code,
+        code_verifier: VERIFIER,
+        client_id: CLIENT,
+    };
+    for let [name, value] of changes.entries() {
+        body[name] = value;
+    }
+    return { is_post: true, path: "/token", body: format_query(body) };
+}
+
+fn refresh(token: String, client_id: String = CLIENT) -> Visit {
+    return {
+        is_post: true,
+        path: "/token",
+        body: format_query({ grant_type: "refresh_token", refresh_token: token, client_id }),
+    };
+}
+
+struct Tokens {
+    access_token: String,
+    token_type: String,
+    expires_in: i64,
+    refresh_token: String,
+}
+
+fn tokens(page: &Page) -> Tokens {
+    assert page.status == 200, page.body;
+    assert header(&page, "cache-control") == "no-store";
+    return from_string::<Tokens>(page.body).unwrap();
+}
+
+/// The `error` of a token endpoint's answer.
+fn error(page: &Page) -> String {
+    struct Failed {
+        error: String,
+    }
+
+    return from_string::<Failed>(page.body).unwrap().error;
+}
+
+test "a client without a token is told where to get one" {
+    let Err(page) = gate().admit::<String>(&null) else {
+        panic("no token admits nobody");
+    };
+    assert page.status == 401;
+    assert header(&page, "www-authenticate") == `Bearer resource_metadata="https://mcp.example/.well-known/oauth-protected-resource/mcp"`;
+
+    let mut library = Library {};
+    let found = visited(gate(), { is_post: false, path: "/.well-known/oauth-protected-resource/mcp" }, &mut library);
+    assert found.status == 200;
+    assert found.body.contains(`"resource":"https://mcp.example/mcp"`);
+    assert found.body.contains(`"authorization_servers":["https://mcp.example"]`);
+
+    let server = visited(gate(), { is_post: false, path: "/.well-known/oauth-authorization-server" }, &mut library);
+    assert server.body.contains(`"issuer":"https://mcp.example"`);
+    assert server.body.contains(`"token_endpoint_auth_methods_supported":["none"]`);
+    assert server.body.contains(`"client_id_metadata_document_supported":true`);
+}
+
+test "signing in ends with a session, and again after each refresh" {
+    let mut library = Library {};
+    let form = visited(gate(), request(), &mut library);
+    assert form.status == 200;
+    assert form.body.contains("&lt;App&gt;") && !form.body.contains("<App>"), "a client's name is text";
+    assert form.body.contains("<b>app.example</b>");
+
+    let departed = visited(gate(), filled(&form, " 42 "), &mut library);
+    assert departed.status == 303;
+    assert header(&departed, "location") == "https://library.example/enter";
+
+    let returned = visited(gate(), return_from(&departed), &mut library);
+    assert header(&returned, "location").starts_with("https://app.example/back?from=mcp&code=");
+    let answer = sent_back(&returned);
+    assert answer["state"] == "c&1";
+    assert answer["iss"] == "https://mcp.example";
+
+    let first = tokens(&visited(gate(), redeem(answer["code"]), &mut library));
+    assert first.token_type == "Bearer" && first.expires_in == 100;
+    assert gate(1099).admit::<String>(&Some(`Bearer ${first.access_token}`)) matches { Ok(s) && s == "42" };
+    let Err(late) = gate(1100).admit::<String>(&Some(`Bearer ${first.access_token}`)) else {
+        panic("the token has expired");
+    };
+    assert header(&late, "www-authenticate").contains(`error="invalid_token"`);
+
+    let second = tokens(&visited(gate(), refresh(first.refresh_token), &mut library));
+    assert gate().admit::<String>(&Some(`bearer ${second.access_token}`)) matches { Ok(s) && s == "renewed" };
+    let third = visited(gate(), refresh(second.refresh_token), &mut library);
+    assert third.status == 503, "the client keeps a token that may work later";
+}
+
+test "a request that is not right sends the browser nowhere" {
+    let wrong: List<HashMap<String, String>> = [
+        { client_id: "" },
+        { client_id: "app" },
+        { client_id: "http://app.example/client.json" },
+        { client_id: "https://app.example/" },
+        { client_id: "https://app.example/a/../client.json" },
+        { client_id: "https://127.0.0.1/client.json" },
+        { client_id: "https://127.0.0.0x1/client.json" },
+        { client_id: "https://10.0.0.0x/client.json" },
+        { client_id: "https://127.0.0.%31/client.json" },
+        { client_id: "https://app.example/other.json" },
+        { redirect_uri: "" },
+        { redirect_uri: "https://app.example/back" },
+        { redirect_uri: "http://localhost/elsewhere" },
+        { redirect_uri: "http://localhost.evil.example/back" },
+        { response_type: "token" },
+        { code_challenge: "" },
+        { code_challenge_method: "" },
+        { code_challenge_method: "plain" },
+        { resource: "https://other.example/mcp" },
+    ];
+    let mut library = Library {};
+    for let changes of wrong {
+        let page = visited(gate(), request(changes), &mut library);
+        assert page.status == 400, `${changes:?}`;
+        assert header(&page, "location") == "";
+        assert header(&page, "set-cookie") == "";
+    }
+    let mut twice = request();
+    twice.query.push_str("&state=2");
+    assert visited(gate(), twice, &mut library).status == 400;
+    let mut empty = request({ resource: "" });
+    empty.query.push_str("&resource=&scope=");
+    assert visited(gate(), empty, &mut library).status == 200, "an empty parameter is one left out";
+}
+
+test "a program on the user's own computer may listen on any port" {
+    let mut library = Library {};
+    let six = Documents { client: Documents {}.client.replace("http://localhost/back", "http://[::1]/back") };
+    assert visited(gate(), request({ redirect_uri: "http://[::1]:3118/back" }), &mut library, six).status == 200;
+    let page = visited(gate(), request({ redirect_uri: "http://localhost:3118/back" }), &mut library);
+    assert page.status == 200;
+    assert page.body.contains("It runs on this computer.");
+}
+
+test "a client's document must be that client's, and a public client's" {
+    let others = [
+        `{"client_id":"https://evil.example/c","client_name":"A","redirect_uris":["${BACK}"]}`,
+        `{"client_id":"${CLIENT}","client_name":"A","redirect_uris":["${BACK}"],"token_endpoint_auth_method":"private_key_jwt"}`,
+        `{"client_id":"${CLIENT}","redirect_uris":["${BACK}"]}`, "<html>",
+    ] as List<String>;
+    let mut library = Library {};
+    for let client of others {
+        assert visited(gate(), request(), &mut library, Documents { client }).status == 400, client;
+    }
+}
+
+test "only the form this browser was shown counts as consent" {
+    let mut library = Library {};
+    let form = visited(gate(), request(), &mut library);
+
+    // A page elsewhere that sends a form this server made for its author.
+    let mut foreign = filled(&form, "42");
+    foreign.cookie = "";
+    assert visited(gate(), foreign, &mut library).status == 400;
+    foreign.cookie = "__Host-mcp-browser=another";
+    assert visited(gate(), foreign, &mut library).status == 400;
+    let mut from_elsewhere = filled(&form, "42");
+    from_elsewhere.origin = Some("https://evil.example");
+    assert visited(gate(), from_elsewhere, &mut library).status == 403;
+
+    assert visited(gate(1600), filled(&form, "42"), &mut library).status == 400, "the form has expired";
+    assert header(&form, "content-security-policy").contains("frame-ancestors 'none'");
+}
+
+test "two sign-ins under way in one browser each end" {
+    let mut library = Library {};
+    let first = visited(gate(), request(), &mut library);
+    let departed = visited(gate(), filled(&first, "42"), &mut library);
+    library.state = "s2";
+    let other = visited(gate(), filled(&first, "43"), &mut library);
+
+    let mut back = return_from(&departed);
+    back.cookie = `${cookie(&departed)}; ${cookie(&other)}`;
+    assert sent_back(&visited(gate(), back, &mut library)).get("code") matches { Some(_) };
+    back.query = back.query.replace("s1", "s2");
+    assert sent_back(&visited(gate(), back, &mut library)).get("code") matches { Some(_) };
+}
+
+test "a request too long for a cookie is refused at once" {
+    let mut library = Library {};
+    let long = visited(gate(), request({ state: "s".repeat(2000) }), &mut library);
+    assert long.status == 400 && long.body.contains("too long");
+
+    // The longest one that is taken, with nothing of the service's own.
+    let form = visited(gate(), request({ state: "s".repeat(1600) }), &mut library);
+    assert cookie(&visited(gate(), filled(&form, "42"), &mut library)).len() < 3000;
+}
+
+test "a client's name cannot turn the text around it" {
+    let mut library = Library {};
+    let client = Documents {}.client.replace("<App>", "App\u{202E}\u{2066}");
+    assert visited(gate(), request(), &mut library, Documents { client }).body.contains(
+        "<b>App</b>, from <b>app.example</b>",
+    );
+}
+
+test "a second tab does not spoil the first" {
+    let mut library = Library {};
+    let first = visited(gate(), request(), &mut library);
+    let mut again = request();
+    again.cookie = `other=1; ${cookie(&first)}`;
+    assert cookie(&visited(gate(), again, &mut library)) == cookie(&first);
+}
+
+test "a wrong account is asked for again" {
+    let mut library = Library {};
+    let form = visited(gate(), request(), &mut library);
+    let again = visited(gate(), filled(&form, "nobody"), &mut library);
+    assert again.status == 200;
+    assert again.body.contains("no such card") && again.body.contains(`value="nobody"`);
+}
+
+test "the service's answer is taken from the browser and the service it belongs to" {
+    let mut library = Library {};
+    let form = visited(gate(), request(), &mut library);
+    let departed = visited(gate(), filled(&form, "42"), &mut library);
+    for let query of [
+        "code=x&state=s2&iss=https://library.example", "code=x&iss=https://library.example",
+        "code=x&state=s1&iss=https://evil.example", "code=x&state=s1",
+    ] as List<String> {
+        assert visited(gate(), return_from(&departed, query), &mut library).status == 400, query;
+    }
+    let mut elsewhere = return_from(&departed);
+    elsewhere.cookie = "";
+    assert visited(gate(), elsewhere, &mut library).status == 400;
+    assert visited(gate(1600), return_from(&departed), &mut library).status == 400;
+}
+
+test "a user who says no is sent back to the client" {
+    let mut library = Library {};
+    let form = visited(gate(), request(), &mut library);
+    let departed = visited(gate(), filled(&form, "42"), &mut library);
+    let refused = return_from(&departed, "error=access_denied&state=s1&iss=https://library.example");
+    let answer = sent_back(&visited(gate(), refused, &mut library));
+    assert answer["error"] == "access_denied";
+    assert answer["state"] == "c&1";
+    assert answer.get("code") matches { null };
+}
+
+test "a code is redeemed once, in time, and by the client it was issued to" {
+    let mut library = Library {};
+    let code = code_for("42", &mut library);
+    let wrong: List<HashMap<String, String>> = [
+        { code_verifier: "another" },
+        { client_id: "https://evil.example/c" },
+        { redirect_uri: "https://app.example/other" },
+        { code: "made-up" },
+    ];
+    for let changes of wrong {
+        let page = visited(gate(), redeem(code, changes), &mut library);
+        assert page.status == 400 && error(&page) == "invalid_grant", `${changes:?}`;
+    }
+    assert error(&visited(gate(1060), redeem(code), &mut library)) == "invalid_grant";
+    assert error(&visited(gate(), redeem(code, { resource: "https://other.example" }), &mut library)) == "invalid_target";
+    assert error(&visited(gate(), redeem(code, { grant_type: "password" }), &mut library)) == "unsupported_grant_type";
+    assert error(&visited(gate(), { is_post: true, path: "/token" }, &mut library)) == "invalid_request";
+
+    // None of those used it up.
+    tokens(&visited(gate(), redeem(code), &mut library));
+    assert error(&visited(gate(), redeem(code), &mut library)) == "invalid_grant";
+}
+
+test "what is sealed for one purpose, client or server serves no other" {
+    let mut library = Library {};
+    let code = code_for("42", &mut library);
+    let held = tokens(&visited(gate(), redeem(code), &mut library));
+
+    assert gate().admit::<String>(&Some(`Bearer ${held.refresh_token}`)) matches { Err(_) };
+    assert gate().admit::<String>(&Some(`Bearer ${code}`)) matches { Err(_) };
+    assert gate().admit::<String>(&Some(held.access_token)) matches { Err(_) };
+    assert gate(1000, "https://other.example").admit::<String>(&Some(`Bearer ${held.access_token}`)) matches { Err(_) };
+    assert error(&visited(gate(), refresh(held.access_token), &mut library)) == "invalid_grant";
+    assert error(&visited(gate(), refresh(held.refresh_token, "https://evil.example/c"), &mut library)) == "invalid_grant";
+}
+
+test "a key is replaced while what it sealed is still in use" {
+    let mut library = Library {};
+    let code = code_for("42", &mut library);
+    let held = tokens(&visited(gate(), redeem(code), &mut library));
+    let token = Option::Some(`Bearer ${held.access_token}`);
+    assert gate(1000, "https://mcp.example", [2, 1]).admit::<String>(&token) matches { Ok(_) };
+    assert gate(1000, "https://mcp.example", [2]).admit::<String>(&token) matches { Err(_) };
+}
+
+test "a cookie needs HTTPS, but for a server on the user's own machine" {
+    let mut library = Library {};
+    let form = visited(gate(), request(), &mut library);
+    assert header(&form, "set-cookie").starts_with("__Host-mcp-browser=");
+    assert header(&form, "set-cookie").ends_with("; Path=/; HttpOnly; SameSite=Lax; Max-Age=600; Secure");
+
+    let local = visited(gate(1000, "http://127.0.0.1:8080"), request({ resource: "" }), &mut library);
+    assert header(&local, "set-cookie").starts_with("mcp-browser=");
+    assert !header(&local, "set-cookie").contains("Secure");
+}
+
+test "another path or method is refused" {
+    let mut library = Library {};
+    assert visited(gate(), { is_post: false, path: "/other" }, &mut library).status == 404;
+    assert visited(gate(), { is_post: false, path: "/token" }, &mut library).status == 405;
+    assert visited(gate(), { is_post: true, path: "/callback" }, &mut library).status == 405;
+    assert visited(gate(), { is_post: true, path: "/.well-known/oauth-authorization-server" }, &mut library).status == 405;
+}

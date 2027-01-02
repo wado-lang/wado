@@ -5,7 +5,9 @@ import { chunks } from "./bytes.js";
 /// The interfaces one instance imports, and `settled`, which resolves once none
 /// of that instance's writes is in flight. A write lands only while `worker.mjs`
 /// holds its request open, so each instance answers for its own.
-export function createCli() {
+///
+/// `variables` is the environment the guest reads, as name and value pairs.
+export function createCli(variables) {
   const inFlight = new Set();
 
   async function drain(kind, stream) {
@@ -34,6 +36,11 @@ export function createCli() {
 
   return {
     imports: {
+      environment: {
+        getArguments: () => [],
+        getEnvironment: () => variables,
+        getInitialCwd: () => undefined,
+      },
       types: { OutputStream: class OutputStream {} },
       stdout: output("stdout"),
       stderr: output("stderr"),

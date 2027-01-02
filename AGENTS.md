@@ -210,10 +210,10 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-jwt/` — JSON Web Tokens over JWS Compact, signed and verified by keys that name their own algorithm.
 - `package-kite/` — an MCP server that searches arXiv and reads its papers as Markdown, over stdio, under `wado serve` or on a Cloudflare Worker.
 - `package-marl/` — a CommonMark subset in Wado.
-- `package-mcp/` — a server framework for the Model Context Protocol: one variant declares the tools, served over stdio or HTTP.
+- `package-mcp/` — a server framework for the Model Context Protocol: one variant declares the tools, served over stdio or HTTP, to users who sign in at another service where it needs them to.
 - `package-re/` — linear-time regular expressions in ECMA-262's syntax.
 - `package-rill/` — fine-grained reactivity: signals, and the DOM bound to them, on `package-web`.
-- `package-skein/` — an MCP server that reads public Bluesky posts and profiles, over stdio, under `wado serve` or on a Cloudflare Worker.
+- `package-skein/` — an MCP server that reads Bluesky posts and profiles: over stdio what is public, and on a Cloudflare Worker what the account that signs in can see.
 - `package-loam/` — a tensor compiler in Wado: an ONNX graph becomes Wado source, shapes checked at build time.
 - `package-wado/` — the Wado language as a package: `Wado.g4`, the grammar of Wado's whole syntax, and the parser Gale builds from it; the seed of a self-hosted compiler.
 - `package-wadopoet/` — builders for generated Wado source, and the reserved vocabulary a minted name must avoid.
