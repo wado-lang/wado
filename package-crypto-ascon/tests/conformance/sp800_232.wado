@@ -1,0 +1,226 @@
+//! Ascon-AEAD128 as SP 800-232 prints it: on bit strings, step by step, in the
+//! specification's names. It is slow, and takes any number of bits.
+
+/// A bit string. A byte's first bit is its least significant one (§A.1).
+internal type Bits = List<bool>;
+
+/// The first `len` bits of `bytes`.
+internal fn bits_of(bytes: &ByteList, len: i32) -> Bits {
+    let mut out = Bits::with_capacity(len);
+    for let i of 0..<len {
+        out.push(bytes[i / 8] >> (i % 8) as u8 & 1 == 1);
+    }
+    return out;
+}
+
+/// The bytes that whole bytes of `bits` are.
+internal fn bytes_of(bits: &Bits) -> ByteList
+    contract bits.len() % 8 == 0
+{
+    let mut out = ByteList::filled(bits.len() / 8, 0);
+    for let i of 0..<bits.len() {
+        if bits[i] {
+            out[i / 8] |= 1 as u8 << (i % 8) as u8;
+        }
+    }
+    return out;
+}
+
+/// The bit string of a 64-bit integer, least significant bit first (§A.1).
+internal fn int64(x: u64) -> Bits {
+    let mut out = Bits::with_capacity(64);
+    for let i of 0..<64 {
+        out.push(x >> i as u64 & 1 == 1);
+    }
+    return out;
+}
+
+/// `X[i:j]`, both ends included, and empty when `i > j` (Table 4).
+fn part(x: &Bits, i: i32, j: i32) -> Bits {
+    return x.slice(i, i32::max(j + 1, i)).to_list() as Bits;
+}
+
+fn zeros(s: i32) -> Bits {
+    return Bits::filled(s, false);
+}
+
+/// `X || Y || …`.
+internal fn concat(parts: List<Bits>) -> Bits {
+    let mut out: Bits = [];
+    for let p of &parts {
+        out.extend(&p);
+    }
+    return out;
+}
+
+internal fn xor(x: &Bits, y: &Bits) -> Bits
+    contract x.len() == y.len()
+{
+    let mut out = x;
+    for let i of 0..<out.len() {
+        out[i] = out[i] != y[i];
+    }
+    return out;
+}
+
+/// Algorithm 1. The last block is shorter than `r`, and may be empty.
+internal fn parse(x: &Bits, r: i32) -> List<Bits> {
+    let l = x.len() / r;
+    let mut blocks: List<Bits> = [];
+    for let i of 0..<l {
+        blocks.push(part(&x, i * r, (i + 1) * r - 1));
+    }
+    blocks.push(part(&x, l * r, x.len() - 1));
+    return blocks;
+}
+
+/// Algorithm 2.
+internal fn pad(x: &Bits, r: i32) -> Bits {
+    let j = r - 1 - x.len() % r;  // (-|X| - 1) mod r
+    return concat([
+        x,
+        [true],
+        zeros(j),
+    ]);
+}
+
+/// Table 5.
+global CONST: List<u64> = [
+    0x3c, 0x2d, 0x1e, 0x0f, 0xf0, 0xe1, 0xd2, 0xc3, 0xb4, 0xa5, 0x96, 0x87, 0x78, 0x69, 0x5a, 0x4b,
+];
+
+/// Equation 7, where a product is AND and a sum is XOR.
+internal fn sbox(x: [bool, bool, bool, bool, bool]) -> [bool, bool, bool, bool, bool] {
+    let [x0, x1, x2, x3, x4] = x;
+    return [
+        sum([x4 & x1, x3, x2 & x1, x2, x1 & x0, x1, x0]),
+        sum([x4, x3 & x2, x3 & x1, x3, x2 & x1, x2, x1, x0]),
+        sum([x4 & x3, x4, x2, x1, true]),
+        sum([x4 & x0, x4, x3 & x0, x3, x2, x1, x0]),
+        sum([x4 & x1, x4, x3, x1 & x0, x1]),
+    ];
+}
+
+fn sum(terms: [..bool]) -> bool {
+    let mut out = false;
+    for let t of terms {
+        out = out != t;
+    }
+    return out;
+}
+
+/// `X ⊕ (X ⋙ a) ⊕ (X ⋙ b)`, which equations 8 to 12 give each word.
+fn sigma(x: &Bits, a: i32, b: i32) -> Bits {
+    let mut out = Bits::with_capacity(64);
+    for let j of 0..<64 {
+        out.push(sum([x[j], x[(j + a) % 64], x[(j + b) % 64]]));
+    }
+    return out;
+}
+
+/// Ascon-p[rnd] (§3).
+internal fn ascon_p(rnd: i32, state: &Bits) -> Bits {
+    let mut s = parse(&state, 64);
+    for let i of 0..<rnd {
+        // §3.2, equations 3 and 4.
+        s[2] = xor(&s[2], &int64(CONST[16 - rnd + i]));
+        // §3.3, equation 5.
+        for let j of 0..<64 {
+            [s[0][j], s[1][j], s[2][j], s[3][j], s[4][j]] = sbox([s[0][j], s[1][j], s[2][j], s[3][j], s[4][j]]);
+        }
+        // §3.4.
+        s[0] = sigma(&s[0], 19, 28);
+        s[1] = sigma(&s[1], 61, 39);
+        s[2] = sigma(&s[2], 1, 6);
+        s[3] = sigma(&s[3], 10, 17);
+        s[4] = sigma(&s[4], 7, 41);
+    }
+    return concat(s);
+}
+
+/// The steps Algorithms 3 and 4 begin with alike.
+fn initialize(k: &Bits, n: &Bits, a: &Bits) -> Bits {
+    let iv = int64(0x00001000808c0001);
+    let mut s = concat([iv, k, n]);
+    s = ascon_p(12, &s);
+    s = xor(&s, &concat([zeros(192), k]));
+    if a.len() > 0 {
+        let mut blocks = parse(&a, 128);
+        let m = blocks.len() - 1;
+        blocks[m] = pad(&blocks[m], 128);
+        for let i of 0..=m {
+            s = ascon_p(8, &concat([
+                xor(&part(&s, 0, 127), &blocks[i]),
+                part(&s, 128, 319),
+            ]));
+        }
+    }
+    return xor(&s, &concat([
+        zeros(319),
+        [true],
+    ]));
+}
+
+/// The steps Algorithms 3 and 4 end with alike, which give the tag.
+fn finalize(k: &Bits, state: &Bits) -> Bits {
+    let s = ascon_p(12, &xor(&state, &concat([
+        zeros(128),
+        k,
+        zeros(64),
+    ])));
+    return xor(&part(&s, 192, 319), &k);
+}
+
+/// Ascon-AEAD128.enc (Algorithm 3).
+internal fn encrypt(k: &Bits, n: &Bits, a: &Bits, p: &Bits) -> [Bits, Bits] {
+    let mut s = initialize(&k, &n, &a);
+
+    let blocks = parse(&p, 128);
+    let last = blocks.len() - 1;
+    let l = blocks[last].len();
+    let mut c: List<Bits> = [];
+    for let i of 0..<last {
+        let taken = xor(&part(&s, 0, 127), &blocks[i]);
+        s = concat([taken, part(&s, 128, 319)]);
+        c.push(taken);
+        s = ascon_p(8, &s);
+    }
+    s = concat([
+        xor(&part(&s, 0, 127), &pad(&blocks[last], 128)),
+        part(&s, 128, 319),
+    ]);
+    c.push(part(&s, 0, l - 1));
+
+    return [
+        concat(c),
+        finalize(&k, &s),
+    ];
+}
+
+/// Ascon-AEAD128.dec (Algorithm 4), or `null` for its `fail`. A tag shorter than
+/// 128 bits is a truncated one (§4.2.1).
+internal fn decrypt(k: &Bits, n: &Bits, a: &Bits, c: &Bits, t: &Bits) -> Option<Bits> {
+    let mut s = initialize(&k, &n, &a);
+
+    let blocks = parse(&c, 128);
+    let last = blocks.len() - 1;
+    let l = blocks[last].len();
+    let mut p: List<Bits> = [];
+    for let i of 0..<last {
+        p.push(xor(&part(&s, 0, 127), &blocks[i]));
+        s = concat([blocks[i], part(&s, 128, 319)]);
+        s = ascon_p(8, &s);
+    }
+    p.push(xor(&part(&s, 0, l - 1), &blocks[last]));
+    let rest = xor(&part(&s, l, 127), &concat([
+        [true],
+        zeros(127 - l),
+    ]));
+    s = concat([blocks[last], rest, part(&s, 128, 319)]);
+
+    let tag = finalize(&k, &s);
+    if part(&tag, 0, t.len() - 1) != t {
+        return null;
+    }
+    return Some(concat(p));
+}

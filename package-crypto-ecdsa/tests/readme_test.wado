@@ -1,11 +1,11 @@
-use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 
 test "signs with one key and verifies with the other" {
-    let private_key = P256PrivateKey::generate();
+    let private_key = P384PrivateKey::generate();
     let signature = private_key.sign(&"a message");
 
-    // A public key travels as its two coordinates, 32 bytes each.
+    // A public key travels as its two coordinates, 48 bytes each.
     let sent = private_key.public_key();
-    let received = P256PublicKey::from_coordinates(&sent.x(), &sent.y()).unwrap();
+    let received = P384PublicKey::from_coordinates(&sent.x(), &sent.y()).unwrap();
     assert received.verify(&"a message", &signature);
 }

@@ -1,4 +1,4 @@
-//! The curve P-256 (SP 800-186 §3.2.1.3): `y^2 = x^3 - 3x + b` over the integers
+//! The curve P-384 (SP 800-186 §3.2.1.4): `y^2 = x^3 - 3x + b` over the integers
 //! modulo `p`, a group of prime order `n`.
 //!
 //! A point is held in projective coordinates, `(X : Y : Z)` for
@@ -8,15 +8,26 @@
 //! Costello and Batina, "Complete addition formulas for prime order elliptic
 //! curves" (2016).
 
-use { Limbs, Modulus, Prime, Residue } from "./modular.wado";
+use { LIMBS, Limbs, Modulus, Prime, Residue } from "./modular.wado";
 
-global P: Modulus = Modulus::new([0xffffffff, 0xffffffff, 0xffffffff, 0, 0, 0, 1, 0xffffffff]);
-global N: Modulus = Modulus::new(
-    [0xfc632551, 0xf3b9cac2, 0xa7179e84, 0xbce6faad, 0xffffffff, 0xffffffff, 0, 0xffffffff],
+global P: Modulus = Modulus::new(
+    [
+        0xffffffff, 0, 0, 0xffffffff, 0xfffffffe, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff,
+    ],
 );
-global B: Coordinate = Coordinate::of([
-    0x27d2604b, 0x3bce3c3e, 0xcc53b0f6, 0x651d06b0, 0x769886bc, 0xb3ebbd55, 0xaa3a93e7, 0x5ac635d8,
-]);
+global N: Modulus = Modulus::new(
+    [
+        0xccc52973, 0xecec196a, 0x48b0a77a, 0x581a0db2, 0xf4372ddf, 0xc7634d81, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff,
+    ],
+);
+global B: Coordinate = Coordinate::of(
+    [
+        0xd3ec2aef, 0x2a85c8ed, 0x8a2ed19d, 0xc656398d, 0x5013875a, 0x0314088f, 0xfe814112, 0x181d9c6e, 0xe3f82d19,
+        0x988e056b, 0xe23ee7e4, 0xb3312fa7,
+    ],
+);
 
 /// The prime the coordinates are taken modulo.
 internal struct FieldPrime {
@@ -54,8 +65,14 @@ internal struct Multiples {
 
 /// The multiples of the base point `G`.
 internal global BASE: Multiples = Point {
-    x: Coordinate::of([0xd898c296, 0xf4a13945, 0x2deb33a0, 0x77037d81, 0x63a440f2, 0xf8bce6e5, 0xe12c4247, 0x6b17d1f2]),
-    y: Coordinate::of([0x37bf51f5, 0xcbb64068, 0x6b315ece, 0x2bce3357, 0x7c0f9e16, 0x8ee7eb4a, 0xfe1a7f9b, 0x4fe342e2]),
+    x: Coordinate::of([
+        0x72760ab7, 0x3a545e38, 0xbf55296c, 0x5502f25d, 0x82542a38, 0x59f741e0, 0x8ba79b98, 0x6e1d3b62, 0xf320ad74,
+        0x8eb1c71e, 0xbe8b0537, 0xaa87ca22,
+    ]),
+    y: Coordinate::of([
+        0x90ea0e5f, 0x7a431d7c, 0x1d7e819d, 0x0a60b1ce, 0xb5f0b8c0, 0xe9da3113, 0x289a147c, 0xf8f41dbd, 0x9292dc29,
+        0x5d9e98bf, 0x96262c6f, 0x3617de4a,
+    ]),
     z: Coordinate::one(),
 }.multiples();
 
@@ -176,7 +193,7 @@ impl Multiples {
 internal fn multiply(terms: List<[Scalar, Multiples]>) -> Point {
     let digits = terms.into_iter().map(|term| term.0.to_limbs()).collect();
     let mut out = Point::identity();
-    for let i of 0..<64 {
+    for let i of 0..<LIMBS * 8 {
         out = out.double().double().double().double();
         for let t of 0..<terms.len() {
             out = out.plus(&terms[t].1.select(window(&digits[t], i)));
@@ -187,5 +204,5 @@ internal fn multiply(terms: List<[Scalar, Multiples]>) -> Point {
 
 /// The `i`th 4-bit digit from the most significant.
 fn window(limbs: &Limbs, i: i32) -> u32 {
-    return limbs[7 - i / 8] >> (28 - i % 8 * 4) as u32 & 15;
+    return limbs[LIMBS - 1 - i / 8] >> (28 - i % 8 * 4) as u32 & 15;
 }

@@ -1,21 +1,21 @@
 use { Jwk, KeyError, PrivateJwk } from "../src/lib.wado";
-use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { KeyError as EcdsaKeyError, P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 use { from_string, to_string } from "core:json";
 
-// The key of RFC 7515 A.3.
+// The key of RFC 6979 A.2.6.
 
-global X: String = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU";
-global Y: String = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0";
-global D: String = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI";
-global PUBLIC: String = `{"kty":"EC","crv":"P-256","x":"${X}","y":"${Y}"}`;
-global PRIVATE: String = `{"kty":"EC","crv":"P-256","x":"${X}","y":"${Y}","d":"${D}"}`;
+global X: String = "7DpOQVtOGaRWhhgCn0J_pdqai8SukuAuBqrlKGswDGTe-PDqkFWGYGSiVFFUgLwT";
+global Y: String = "gBXZty19VyROqO-awMYhiWcIpZNn-d-59UyoSz8cnbEoiyMcOuDU_nNE_SUzJkcg";
+global D: String = "a509rS4bjBwFsZh1tmWfTeI8O2Z78pe6mqR3QHhxN9iW1XJOTHCoJfhyyepg0u31";
+global PUBLIC: String = `{"kty":"EC","crv":"P-384","x":"${X}","y":"${Y}"}`;
+global PRIVATE: String = `{"kty":"EC","crv":"P-384","x":"${X}","y":"${Y}","d":"${D}"}`;
 
-fn public_key(json: String) -> Result<P256PublicKey, KeyError> {
-    return P256PublicKey::try_from(from_string::<Jwk>(json).unwrap());
+fn public_key(json: String) -> Result<P384PublicKey, KeyError> {
+    return P384PublicKey::try_from(from_string::<Jwk>(json).unwrap());
 }
 
-fn private_key(json: String) -> Result<P256PrivateKey, KeyError> {
-    return P256PrivateKey::try_from(from_string::<PrivateJwk>(json).unwrap());
+fn private_key(json: String) -> Result<P384PrivateKey, KeyError> {
+    return P384PrivateKey::try_from(from_string::<PrivateJwk>(json).unwrap());
 }
 
 test "a public key round-trips through its JWK" {
@@ -36,28 +36,28 @@ fn with_members(members: String) -> String {
 }
 
 test "a JWK of another type or curve is refused" {
-    assert public_key(`{"kty":"EC","crv":"P-384","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
-    assert public_key(`{"kty":"EC","crv":"p-256","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
-    assert public_key(`{"kty":"ec","crv":"P-256","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
+    assert public_key(`{"kty":"EC","crv":"P-521","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
+    assert public_key(`{"kty":"EC","crv":"p-384","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
+    assert public_key(`{"kty":"ec","crv":"P-384","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
     assert public_key(`{"kty":"RSA","n":"AQ","e":"AQAB"}`) matches { Err(KeyError::Unsupported) };
 }
 
 test "a parameter that is not a key's is refused" {
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}=","y":"${Y}"}`) matches { Err(KeyError::Malformed) };
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${X}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::NotOnCurve)) };
+    assert public_key(`{"kty":"EC","crv":"P-384","x":"${X}=","y":"${Y}"}`) matches { Err(KeyError::Malformed) };
+    assert public_key(`{"kty":"EC","crv":"P-384","x":"${X}","y":"${X}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::NotOnCurve)) };
 }
 
 test "a JWK is a key only for what it says it is for" {
-    assert public_key(with_members(`"use":"sig","alg":"ES256","key_ops":["verify"]`)) matches { Ok(_) };
+    assert public_key(with_members(`"use":"sig","alg":"ES384","key_ops":["verify"]`)) matches { Ok(_) };
     assert public_key(with_members(`"use":"enc"`)) matches { Err(KeyError::WrongUse) };
-    assert public_key(with_members(`"alg":"ES384"`)) matches { Err(KeyError::WrongUse) };
-    assert public_key(with_members(`"alg":"es256"`)) matches { Err(KeyError::WrongUse) };
+    assert public_key(with_members(`"alg":"ES512"`)) matches { Err(KeyError::WrongUse) };
+    assert public_key(with_members(`"alg":"es384"`)) matches { Err(KeyError::WrongUse) };
     assert public_key(with_members(`"key_ops":["sign"]`)) matches { Err(KeyError::WrongUse) };
     assert public_key(with_members(`"key_ops":[]`)) matches { Err(KeyError::WrongUse) };
 
     let private = PrivateJwk::from(private_key(PRIVATE).unwrap());
-    assert P256PrivateKey::try_from(PrivateJwk { ..private, key_ops: Some(["sign", "verify"]) }) matches { Ok(_) };
-    assert P256PrivateKey::try_from(PrivateJwk { ..private, key_ops: Some(["verify"]) }) matches { Err(KeyError::WrongUse) };
+    assert P384PrivateKey::try_from(PrivateJwk { ..private, key_ops: Some(["sign", "verify"]) }) matches { Ok(_) };
+    assert P384PrivateKey::try_from(PrivateJwk { ..private, key_ops: Some(["verify"]) }) matches { Err(KeyError::WrongUse) };
 }
 
 test "a JWK writes the members it has" {
@@ -67,12 +67,12 @@ test "a JWK writes the members it has" {
         use: Some("sig"),
         key_ops: Some(["verify"]),
     };
-    assert to_string(&jwk).unwrap() == `{"kty":"EC","kid":"1","use":"sig","crv":"P-256","x":"${X}","y":"${Y}","key_ops":["verify"]}`;
+    assert to_string(&jwk).unwrap() == `{"kty":"EC","kid":"1","use":"sig","crv":"P-384","x":"${X}","y":"${Y}","key_ops":["verify"]}`;
 }
 
 test "a private JWK with another key's coordinates is refused" {
-    let other = PrivateJwk::from(P256PrivateKey::generate());
-    assert P256PrivateKey::try_from(PrivateJwk { ..other, d: D }) matches { Err(KeyError::Mismatched) };
+    let other = PrivateJwk::from(P384PrivateKey::generate());
+    assert P384PrivateKey::try_from(PrivateJwk { ..other, d: D }) matches { Err(KeyError::Mismatched) };
 }
 
 test "KeyError renders its reason" {
