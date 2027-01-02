@@ -46,6 +46,10 @@ impl ExprTypes for CtrlFlowCtx<'_> {
     fn loops_over_walk(&self, for_of: &ast::ForOfStmt) -> bool {
         self.types.loops_over_walk(for_of.id)
     }
+
+    fn walks_in_place(&self, for_of: &ast::ForOfStmt) -> bool {
+        self.types.walks_in_place(for_of.id)
+    }
 }
 
 /// Result type of `block` — its trailing expression's type, or `Unit`, or

@@ -60,6 +60,32 @@ test "a cell replaced since" {
     }
 }
 
+fn replace(c: &mut Shared<Point>) -> i32 {
+    c = Shared::new(Point { x: 5, y: 6 });
+    return 1;
+}
+
+fn add_first(c: Shared<Point>, n: i32, p: &Point) -> i32 {
+    c.value.x = 99;
+    return p.x + n;
+}
+
+test "a cell replaced by a later argument" {
+    let mut c = Shared::new(Point { x: 1, y: 2 });
+    assert add_first(c, replace(&mut c), &c.value) == 6;
+}
+
+fn past_one(n: &mut i32) -> bool {
+    n += 1;
+    return n > 1;
+}
+
+test "a cell written in a guard" {
+    let mut found = Option::Some(Shared::new(1));
+    let seen = match &mut found { Some(c) && past_one(&mut c.value) => c.value, _ => 0 };
+    assert seen == 2;
+}
+
 test "an argument evaluated before the lend" {
     ORIGIN = Point { x: 1, y: 2 };
     assert sum(&ORIGIN, bump()) == 4;

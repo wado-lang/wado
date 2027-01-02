@@ -1542,6 +1542,11 @@ impl ExprTypes for Semantics {
     fn loops_over_walk(&self, for_of: &ForOfStmt) -> bool {
         Self::loops_over_walk(self, for_of.id)
     }
+
+    fn walks_in_place(&self, for_of: &ForOfStmt) -> bool {
+        self.fact_home(ModuleSemantics::FOR_OF_ITERATORS, for_of.id)
+            .is_some_and(|(_home, sem)| sem.types.walks_in_place(for_of.id))
+    }
 }
 
 /// A positional handle into [`Semantics`].

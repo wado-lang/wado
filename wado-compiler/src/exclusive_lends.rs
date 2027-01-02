@@ -12,7 +12,7 @@ mod place;
 
 use self::certain_writes::CertainWrites;
 use self::given::{Given, arguments};
-use self::place::{Named, Place, named};
+use self::place::{Named, Place, Storage, named};
 use crate::ast::{
     AstId, AstVisitor, Block, ClosureExpr, Expr, Item, Pattern, UnaryOp, walk_pattern,
 };
@@ -273,7 +273,10 @@ impl<'a> Checker<'_, 'a> {
                 closure.outer.push(used.clone());
             }
         }
-        if used.access == Access::Write && self.guarded.contains(&used.place.root) {
+        // The arm binds a cell, and not what the cell holds.
+        let bound =
+            used.place.storage == Storage::Variable && self.guarded.contains(&used.place.root);
+        if used.access == Access::Write && bound {
             let message = format!(
                 "`{}` is written in a guard, which only tests the arm; write it in the arm's body",
                 used.spelled()

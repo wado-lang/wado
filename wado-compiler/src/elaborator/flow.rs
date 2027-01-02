@@ -31,6 +31,9 @@ pub(crate) trait ExprTypes {
 
     /// Whether `for_of` runs its body where a walk yields.
     fn loops_over_walk(&self, for_of: &ForOfStmt) -> bool;
+
+    /// Whether `for_of` advances an iterator in the place its operand names.
+    fn walks_in_place(&self, for_of: &ForOfStmt) -> bool;
 }
 
 /// What a check knows at a point some path reaches.
@@ -321,6 +324,10 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
                 // yields none, and goes on past the loop.
                 if self.types.loops_over_walk(f) {
                     self.parts(f.iterable.past_vouched());
+                } else if self.types.walks_in_place(f) && source_place::lent(&f.iterable).is_none()
+                {
+                    self.reach_place(&f.iterable);
+                    self.place(&f.iterable, Access::Write);
                 } else {
                     self.given([&f.iterable]);
                 }

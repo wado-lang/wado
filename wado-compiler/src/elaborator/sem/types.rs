@@ -642,6 +642,12 @@ impl TypeAnnotations {
         (self.all(|facts| &facts.desugars, id)).any(|kind| *kind == DesugarKind::ForOfWalk)
     }
 
+    /// Whether the `for` at `id` advances an iterator in the place its operand
+    /// names, in any of the walks over it.
+    pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
+        (self.all(|facts| &facts.for_of_iterator, id)).any(|info| info.in_place.is_some())
+    }
+
     /// Every dispatch recorded for the call at `id`, one per walk that reached
     /// it. A checker must satisfy all of them: a tuple `for-of` body dispatches
     /// once per element, and one element's callee is not the others'.

@@ -150,6 +150,30 @@ test "a cell in a mutable variable" {
     add(&c.value, c);
 }
 
+// A loop over an iterator in a place advances it there.
+struct Upto { n: i32 }
+
+impl Iterator for Upto {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 3 { return null; }
+        self.n += 1;
+        return Option::Some(self.n);
+    }
+}
+
+global mut UPTO: Upto = Upto { n: 0 };
+
+fn drain(it: &Upto) -> i32 {
+    for let _n of UPTO {}
+    return it.n;
+}
+
+test "an iterator walked in place" {
+    drain(&UPTO);
+    if let Upto { n } = &mut UPTO { for let _n of UPTO {} n += 10; }
+}
+
 __DATA__
 {
   "compile_error": ":42:24: analysis error: `&mut c.value` and `&c.value` are of one place, and this call holds both at once",
@@ -180,6 +204,8 @@ __DATA__
     ":138:51: analysis error: `xs` is written while `&xs` is lent, until the loop ends",
     ":140:30: analysis error: `&mut ORIGIN.x` and `&mut ORIGIN.x` are of one place, and this call holds both at once",
     ":145:54: analysis error: `&mut self.cell.value` and `&self.cell.value` are of one place, and this call holds both at once",
-    ":150:5: analysis error: this call is lent `&c.value`, and writes there by another route"
+    ":150:5: analysis error: this call is lent `&c.value`, and writes there by another route",
+    ":173:5: analysis error: this call is lent `&UPTO`, and writes there by another route",
+    ":174:51: analysis error: `UPTO` is written while `&mut UPTO` is lent, until the arm ends"
   ]
 }
