@@ -6,7 +6,7 @@ far away, and its string brings it to hand.
 
 | Tool     | Gives                                                                          |
 | -------- | ------------------------------------------------------------------------------ |
-| `search` | papers, by words, title, author, category and date                             |
+| `search` | papers, by words, author, category and date                                    |
 | `get`    | the abstract, comment, journal reference and DOI of papers, by their ids       |
 | `read`   | a paper's outline, and then the sections asked for, as Markdown with TeX in it |
 
@@ -50,8 +50,8 @@ the TeX. `read` then answers with the address of the PDF.
 
 arXiv asks a program for one request every 3 seconds to its API and every 15
 seconds to its pages, and Kite keeps to both. A call waits for its turn, up to 20
-seconds (50 on Cloudflare), and past that it says when to try again. The last 8 papers read are kept, so
-reading another section of one asks arXiv for nothing.
+seconds (50 on Cloudflare), and past that it says when to try again. The last 8
+papers read are kept, so reading another section of one asks arXiv for nothing.
 
 ## Run
 
