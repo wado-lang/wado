@@ -256,8 +256,7 @@ none failing, all they returned is what `gzipAt` writes from all the pieces.
 Where `gzipAt` decodes all the pieces under that window, and each call's
 `max_output` allows all it writes, no call fails and the calls end the member.
 Where it decodes them under that window, it decodes them the same under 32 KiB
-(`gzipAt_widens`). `Room` asks
-the heap `update_split` asks. -/
+(`gzipAt_widens`). `Room` asks the heap `update_split` asks. -/
 theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat}
     {fr fb T : Nat} (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
     (hroom : fr + wide 5800 < 2 ^ 32) (hfb : fr + wide 5800 ≤ fb) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
