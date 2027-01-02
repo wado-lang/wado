@@ -328,3 +328,40 @@ test "the walk and the body perform" {
     }
     assert seen == [1, 2, 3, 4] as List<i32>;
 }
+
+
+fn growing(mut xs: List<i32>, n: i32) -> yield List<i32> {
+    yield xs;
+    xs.push(n);
+    yield xs;
+    if n > 0 {
+        for let ys of growing(xs, n - 1) { yield ys; }
+    }
+}
+
+test "an element is the body's own" {
+    let mut all: List<List<i32>> = [];
+    for let mut xs of growing([], 1) {
+        all.push(xs);
+        xs.push(9);
+    }
+    assert all == [[], [1], [1], [1, 0]];
+}
+
+fn halves(n: i32) -> yield i32 {
+    yield n;
+    for let m of halves(if n > 1 { n / 2 } else { return; }) { yield m; }
+}
+
+fn halves_then(n: i32) -> yield i32 {
+    yield n;
+    for let m of halves_then(if n > 1 { n / 2 } else { return; }) { yield m; }
+    yield -n;
+}
+
+test "an argument ends the walk" {
+    let mut seen: List<i32> = [];
+    for let n of halves(4) { seen.push(n); }
+    for let n of halves_then(2) { seen.push(n); }
+    assert seen == [4, 2, 1, 2, 1, -2];
+}

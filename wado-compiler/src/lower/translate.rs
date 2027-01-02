@@ -2228,39 +2228,20 @@ impl FunctionTranslator<'_, '_> {
                 .get(specialized.functor_id as usize)
         {
             let nir_receiver = self.specialized_local(*index, name, specialized, callee.span);
-            let call_method_borrow = functor.call_method.borrow();
-            // `ArenaCallArg::is_mut` means "the callee may write the caller's
-            // storage through this slot", which is a `&mut` parameter — the
-            // same source `call_args_in_param_order` reads. A declared-`mut`
-            // binding is the callee's own local and says nothing about the
-            // caller's.
-            let params_is_mut: Vec<bool> = {
-                let type_table = self.base.type_table.borrow();
-                call_method_borrow
-                    .params
-                    .iter()
-                    .map(|p| type_table.is_mut_ref(p.type_id))
-                    .collect()
-            };
-            // The receiver is the functor; it heads `args` so the list lines up
-            // with `call_method`'s full parameter list including `self`.
+            let method = FunctionRef::from_resolved(
+                &functor.call_method.borrow(),
+                functor.module_source.clone(),
+            );
+            // The functor is `self`, so the arguments start at parameter 1.
             let receiver = ArenaCallArg {
                 expr: nir_receiver.into(),
-                is_mut: params_is_mut.first().copied().unwrap_or(false),
+                is_mut: self.param_is_mut(&method, 0),
             };
             let nir_args = CallArgs::method(
                 receiver,
-                args.iter()
-                    .zip(
-                        params_is_mut
-                            .into_iter()
-                            .skip(1)
-                            .chain(std::iter::repeat(false)),
-                    )
-                    .map(|(arg, is_mut)| ArenaCallArg {
-                        expr: self.convert_operand(arg),
-                        is_mut,
-                    }),
+                (1..).zip(args).map(|(i, arg)| {
+                    self.convert_call_arg_at(arg, self.param_is_mut(&method, i), Some(&method), i)
+                }),
             );
             let func = nir::FunctionRef::closure_call(&functor.module_source, &functor.struct_name);
             let func_id = self.base.interner.borrow_mut().resolve(&func);
@@ -3127,22 +3108,23 @@ impl FunctionTranslator<'_, '_> {
         // Either source saying the callee writes the caller's storage through
         // this slot settles it. The syntax alone misses a receiver, whose
         // `is_mut` TIR leaves unset, and a `&mut` boxing rehomed into a cell the
-        // callee still writes through. A builtin called at its template has no
-        // row among the functions, so its declaration answers.
-        let plan = &self.base.value_copy;
-        let mut_ref_params = plan.mut_ref_params.get(&callee.module_source, &callee.name);
-        let builtin = plan.builtins.get(callee);
+        // callee still writes through.
         args.iter()
             .enumerate()
-            .map(|(i, a)| {
-                let declared = match (mut_ref_params, builtin) {
-                    (Some(row), _) => row.get(i).copied().unwrap_or(false),
-                    (None, Some(declaration)) => declaration.mut_params.contains(&i),
-                    (None, None) => false,
-                };
-                (&a.expr, a.is_mut || declared)
-            })
+            .map(|(i, a)| (&a.expr, a.is_mut || self.param_is_mut(callee, i)))
             .collect()
+    }
+
+    /// Whether `callee` declares the parameter at `param_index` a `&mut`, through
+    /// which it may write the caller's storage. A builtin called at its template
+    /// has no row among the functions, so its declaration answers.
+    fn param_is_mut(&self, callee: &FunctionRef, param_index: usize) -> bool {
+        let plan = &self.base.value_copy;
+        match plan.mut_ref_params.get(&callee.module_source, &callee.name) {
+            Some(row) => row.get(param_index).copied().unwrap_or(false),
+            None => (plan.builtins.get(callee))
+                .is_some_and(|declaration| declaration.mut_params.contains(&param_index)),
+        }
     }
 
     fn convert_field(&self, field: &TirField) -> NirField {

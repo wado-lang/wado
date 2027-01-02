@@ -119,7 +119,7 @@ struct CallTurn<'a, 'l> {
 impl CallTurn<'_, '_> {
     /// Where `stmt` only yields what a recursive walk does: the call that gives
     /// that walk this one's turn, and what to run where it answers to stop.
-    fn passed_on(&self, stmt: &TirStmt) -> Option<(TirExpr, TirBlock)> {
+    fn passed_on(&mut self, stmt: &TirStmt) -> Option<(TirExpr, TirBlock)> {
         let TirStmtKind::WalkLoop { call, lent, body } = &stmt.kind else {
             return None;
         };
@@ -137,6 +137,7 @@ impl CallTurn<'_, '_> {
             return None;
         }
         let mut call = call.clone();
+        self.visit_expr(&mut call);
         give_turn(&mut call, self.turn.clone());
         let mut leave = (**leave).clone();
         // The walk called has left itself by then.
