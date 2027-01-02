@@ -1285,8 +1285,8 @@ theorem gzipAt_past (data : ByteArray) (t : Nat) {W : Nat} (h : ∀ h i, gzipHea
   · have := h _ _ hh
     simp [this, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- A member the spec decodes under a window within 32 KiB, it decodes the same
-under 32 KiB. -/
+/-- Where the spec decodes a member under a window of at most 32 KiB, it decodes
+it the same under 32 KiB. -/
 theorem gzipAt_widens {data : ByteArray} {t W : Nat} {r : ByteArray × Nat} (hW : W ≤ 32768)
     (h : gzipAt data t W = .ok r) : gzipAt data t = .ok r := by
   rcases hh : gzipHeader data t with e | ⟨hd, i⟩

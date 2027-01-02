@@ -792,7 +792,8 @@ theorem grun_gzipAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : TranslatedI
     · cases hD
     simp only [trLen] at hq
     rw [← Zlib.Resume.inflateRun_rest] at h
-    rw [gzipAt_run x 0 hH hi, Zlib.Window.inflateRun_widens hW h]
+    refine gzipAt_widens hW ?_
+    rw [gzipAt_run x 0 hH hi, h]
     simp only [trRes, chkOf] at hck
     by_cases h1 : crc32 st.out = UInt32.ofNat (lev x ((st.pos + 7) / 8) 4)
     · by_cases h2 : UInt32.ofNat st.out.size = UInt32.ofNat (lev x ((st.pos + 7) / 8 + 4) 4)
