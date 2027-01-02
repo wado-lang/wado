@@ -82,13 +82,15 @@ the fork `wado-lang/wasi-gfx-runtime`:
 1. Where the fork's main and upstream's differ under `.github/`, have the user
    press "Sync fork" on GitHub first. Pushing a workflow change needs the
    `workflow` OAuth scope, which the session's token lacks.
-2. Cut a new branch from upstream main (`chore/wasmtime-<N>`), and keep the old
-   ones, whose revs Wado's history pins. Cherry-pick the commits under the
-   pinned rev that upstream still lacks. Where upstream lacks the new wasmtime,
-   raise the workspace's `wasmtime` and `wasmtime-wasi` bounds, and
+2. Cut a new branch from upstream main, named `chore/` and what it moves to, as
+   no branch of the fork is named yet. Keep the old ones, whose revs Wado's
+   history pins. Cherry-pick the commits under the pinned rev that upstream
+   still lacks. Where upstream lacks the new wasmtime, raise the workspace's
+   `wasmtime` and `wasmtime-wasi` bounds, and
    `cargo update -p wasmtime -p wasmtime-wasi --precise <version>`. Then run
-   `cargo test --workspace --exclude cts` and push. Main is what an upstream
-   pull request can target; the user sends that pull request.
+   `cargo test --workspace --exclude cts` and push to the fork. Nothing goes
+   upstream as a pull request, since its guidelines want commit messages and
+   descriptions written by a human: draft an issue for the user to file.
 3. Point `[patch.crates-io]` in `wado-run-webgpu/Cargo.toml` at the pushed rev,
    for both crates.
 4. Move `wgpu-core` and `wgpu-types` in `wado-run-webgpu/Cargo.toml` to the

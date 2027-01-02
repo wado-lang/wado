@@ -668,9 +668,10 @@ fn an_integer_selects_the_adapter_at_that_index() {
 }
 
 /// WebGPU spends an adapter on its first device, so a pinned one is a new
-/// adapter for each request.
+/// adapter for each request. It answers whatever the program requests, where
+/// an unknown feature level otherwise gets no adapter.
 #[test]
-fn each_request_opens_a_device_and_an_unknown_feature_level_gets_no_adapter() {
+fn each_request_opens_a_device_of_its_own_pinned_or_not() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let path = dir.path().join("devices.wado");
     std::fs::write(
@@ -697,15 +698,14 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter) {
     )
     .expect("writing the program");
     let path = path.to_str().unwrap();
-    for args in [&[path][..], &["--gpu-adapter", "0", path]] {
+    for (args, printed) in [
+        (&[path][..], "true true\nfalse\n"),
+        (&["--gpu-adapter", "0", path], "true true\ntrue\n"),
+    ] {
         let output = run(args);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{args:?} stderr: {stderr}");
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
-            "true true\nfalse\n",
-            "{args:?}"
-        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout), printed, "{args:?}");
     }
 }
 

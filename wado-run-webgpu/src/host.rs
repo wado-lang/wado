@@ -107,13 +107,13 @@ impl Host {
         &self,
         options: Option<&GpuRequestAdapterOptions>,
     ) -> wasmtime::Result<Option<Adapter>> {
-        if !names_a_feature_level(options) {
-            return Ok(None);
-        }
         if let Some(pinned) = self.gpu.pinned {
             return Ok(adapters(&self.gpu.instance, &self.gpu.options)
                 .into_iter()
                 .nth(pinned));
+        }
+        if !names_a_feature_level(options) {
+            return Ok(None);
         }
         let options = RequestAdapterOptions {
             apply_limit_buckets: self.gpu.options.apply_limit_buckets,
@@ -178,7 +178,7 @@ impl WasiWebGpuCtxView for Host {
 /// Run a component that exports `wasi:cli/run`, on the GPU already found.
 pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<(), CliExit> {
     let guest = options.guest(program)?;
-    polled(gpu, options.log_level, async |gpu, polls| {
+    polled(gpu, async |gpu, polls| {
         let host = Host {
             guest,
             gpu,
@@ -201,7 +201,7 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
 /// Serve `wado test` the tests it hands over, on the GPU already found.
 pub async fn serve(session: Session, gpu: Gpu) -> Result<(), CliExit> {
     let log_level = session.log_level();
-    polled(gpu, log_level, async |gpu, polls| {
+    polled(gpu, async |gpu, polls| {
         let device = gpu.identity.clone();
         test_serve::serve(
             session,
@@ -223,11 +223,9 @@ pub async fn serve(session: Session, gpu: Gpu) -> Result<(), CliExit> {
 /// `body`, on `gpu` and with a poller of its instance, which ends with it.
 async fn polled(
     gpu: Gpu,
-    log_level: LogLevel,
     body: impl AsyncFnOnce(Arc<Gpu>, Polls) -> Result<(), CliExit>,
 ) -> Result<(), CliExit> {
-    let (polls, poller) =
-        spawn_poller(Arc::clone(&gpu.instance), log_level).map_err(anyhow::Error::from)?;
+    let (polls, poller) = spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
     let ran = body(Arc::new(gpu), polls.clone()).await;
     // Joined rather than left to the exit: the driver's teardown at exit
     // deadlocks with a poll, or with the instance's drop, still running on
@@ -245,9 +243,10 @@ enum Poll {
 }
 
 /// wgpu fires a callback only when its instance is polled, and the host crate
-/// asks the notifier for a poll rather than polling itself. Each request waits
-/// until every submission has finished: the host crate's own poller checks
-/// every 1 ms instead, and the wake-up it misses cost GPT-2 13% a token.
+/// asks the notifier for a poll rather than polling itself. The host crate's
+/// own loop runs until every notifier is dropped, which a worker still
+/// answering prevents, so this one can be told to stop. Each request waits in
+/// the driver until every submission has finished.
 #[derive(Clone)]
 struct Polls(mpsc::Sender<Poll>);
 
@@ -267,10 +266,7 @@ impl PollNotifier for Polls {
     }
 }
 
-fn spawn_poller(
-    instance: Arc<Instance>,
-    log_level: LogLevel,
-) -> io::Result<(Polls, JoinHandle<()>)> {
+fn spawn_poller(instance: Arc<Instance>) -> io::Result<(Polls, JoinHandle<()>)> {
     let (sender, requests) = mpsc::channel();
     let poller = thread::Builder::new()
         .name("wasi-webgpu-poll".into())
@@ -279,13 +275,9 @@ fn spawn_poller(
                 if requests.try_iter().any(|poll| matches!(poll, Poll::Stop)) {
                     return;
                 }
-                // wgpu loses the device a poll fails on, which settles what the
-                // guest waits for on it.
-                if let Err(error) = instance.poll_all_devices(true)
-                    && log_level >= LogLevel::Warn
-                {
-                    eprintln!("wado-run-webgpu: warning: a GPU device was lost: {error}");
-                }
+                instance
+                    .poll_all_devices(true)
+                    .expect("a lost device is reported to its callback, not here");
             }
         })?;
     Ok((Polls(sender), poller))
