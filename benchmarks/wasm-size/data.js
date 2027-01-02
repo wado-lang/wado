@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798856108470,
+  "lastUpdate": 1798857115843,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110189,6 +110189,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/714dd6f73b1a5a95e9880f15b2d6ae9b7a0fff16"
         },
         "date": 1798856107702,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ed0059b391b10dadee568218a8fe007202759f47",
+          "message": "Merge pull request #3489 from wado-lang/gfx/optimistic-meitner-fwd993\n\nfeat(html): read any HTML into the tree a browser makes of it",
+          "timestamp": "2027-01-02T01:29:43Z",
+          "tree_id": "fb1527d9b45c14ce720d0866aee9f1aa022b45ba",
+          "url": "https://github.com/wado-lang/wado/commit/ed0059b391b10dadee568218a8fe007202759f47"
+        },
+        "date": 1798857114921,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
