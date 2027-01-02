@@ -5,16 +5,13 @@
 //! generic body is checked per instance. See
 //! `docs/wep-2026-12-22-second-class-references.md`.
 
-use crate::Lints;
-use crate::ast::{AstVisitor, Attribute, Expr, attrs_allow, inner_attrs_allow, lint, walk_expr};
-use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
+use crate::compiler_host::Diagnostic;
 use crate::flat_package::FlatPackage;
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexMap;
+use crate::instance_lint::InstanceLint;
 use crate::lower::plan::value_copy::funcset::FuncKeyMap;
 use crate::lower::plan::value_copy::{mut_ref_params, register_type_templates};
-use crate::module_source::ModuleSource;
 use crate::name;
-use crate::semantics::Semantics;
 use crate::tir::{
     CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, TypeId,
@@ -24,88 +21,18 @@ use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-/// Where the lint reports: the modules it reports in, each with the extents of
-/// the code an `allow` waives it for. Read off the source before the AST is
-/// gone, for the check that runs once the functions are monomorphized.
-#[derive(Default)]
-pub struct StaleReferenceScope {
-    waived: IndexMap<ModuleSource, Vec<(u32, u32)>>,
-}
-
-impl StaleReferenceScope {
-    pub fn collect(sem: &Semantics, lints: Lints) -> Self {
-        let mut scope = Self::default();
-        if lints == Lints::Off {
-            return scope;
-        }
-        for (src, module) in lints.modules(&sem.modules) {
-            if inner_attrs_allow(&module.inner_attributes, lint::STALE_REFERENCE) {
-                continue;
-            }
-            let mut waivers = Waivers::default();
-            for item in &module.items {
-                waivers.visit_item(item);
-            }
-            scope.waived.insert(src.clone(), waivers.extents);
-        }
-        scope
-    }
-}
-
-fn waived(extents: &[(u32, u32)], span: &Span) -> bool {
-    extents
-        .iter()
-        .any(|&(start, end)| start <= span.start && span.end <= end)
-}
-
-/// The extent of each piece of code an `allow(stale_reference)` covers.
-#[derive(Default)]
-struct Waivers {
-    open: Option<(u32, u32)>,
-    extents: Vec<(u32, u32)>,
-}
-
-impl AstVisitor<'_> for Waivers {
-    fn visit_attributed(&mut self, attrs: &[Attribute], body: impl FnOnce(&mut Self)) {
-        if self.open.is_some() || !attrs_allow(attrs, lint::STALE_REFERENCE) {
-            body(self);
-            return;
-        }
-        self.open = Some((u32::MAX, 0));
-        body(self);
-        let (start, end) = self.open.take().unwrap();
-        if start <= end {
-            self.extents.push((start, end));
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &Expr) {
-        if let Some((start, end)) = &mut self.open {
-            let span = expr.span();
-            *start = (*start).min(span.start);
-            *end = (*end).max(span.end);
-        }
-        walk_expr(self, expr);
-    }
-}
-
-/// Every stale read in the functions of `flat` that `scope` reports in, one
-/// warning per read however many instances share it.
-pub fn stale_reference_diagnostics(
-    flat: &FlatPackage,
-    scope: &StaleReferenceScope,
-) -> Vec<Diagnostic> {
+/// Every stale read in the functions of `flat` that `lint` judges.
+pub fn stale_reference_diagnostics(flat: &FlatPackage, lint: &InstanceLint) -> Vec<Diagnostic> {
     register_type_templates(flat);
     let mut_ref_params = mut_ref_params(flat);
     let type_table = flat.type_table.borrow();
-    let mut seen: IndexSet<(ModuleSource, u32, u32)> = IndexSet::default();
-    let mut out = Vec::new();
+    let mut reports = lint.reports();
     for func in &flat.functions {
         let func = func.borrow();
-        let (Some(body), Some(extents)) = (&func.body, scope.waived.get(&func.module_source))
-        else {
+        let Some(body) = &func.body else { continue };
+        if !lint.judges(&func.module_source) {
             continue;
-        };
+        }
         let mut walk = Walk {
             func: &func,
             type_table: &type_table,
@@ -115,23 +42,12 @@ pub fn stale_reference_diagnostics(
         };
         walk.visit_block(body);
         for read in walk.found {
-            if waived(extents, &read.span)
-                || !seen.insert((func.module_source.clone(), read.span.start, read.span.end))
-            {
-                continue;
-            }
-            out.push(Diagnostic {
-                severity: Severity::Warning,
-                code: Code::StaleReference,
-                message: read.message(&func, &type_table),
-                span: Some(DiagnosticSpan::from_span(
-                    &read.span,
-                    Some(func.module_source.source_path().as_str()),
-                )),
+            reports.warn(&func.module_source, read.span, || {
+                read.message(&func, &type_table)
             });
         }
     }
-    out
+    reports.into_diagnostics()
 }
 
 /// A place a `&` was taken of: a local, the field and dereference steps from

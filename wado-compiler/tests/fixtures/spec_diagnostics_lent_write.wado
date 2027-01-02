@@ -1,0 +1,21 @@
+fn first(xs: &List<i32>, emptied: fn()) -> i32 {
+    emptied();
+    return xs[0];
+}
+
+test {
+    let cell = Shared::new([1, 2] as List<i32>);
+    let clear = || cell.value = [];
+    if cell.value.len() > 2 {
+        first(&cell.value, clear);  // warns: `clear` writes what `first` is lent
+    }
+
+    let xs = cell.value;
+    assert first(&xs, clear) == 1;  // a copy is lent, which `clear` does not reach
+}
+
+__DATA__
+{
+    "test": {},
+    "warnings": [{"contains": ["this call may write what is lent"], "count": 1}]
+}

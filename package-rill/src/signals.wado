@@ -81,8 +81,8 @@ fn new_dep() -> Dep {
 
 /// Whether every dependency still holds what was read, bringing each memo
 /// among them up to date first.
-fn unchanged(deps: &List<Seen>) -> bool {
-    for let seen of &deps {
+fn unchanged(deps: List<Seen>) -> bool {
+    for let seen of deps {
         if let Some(core) = seen.dep.readers.value.memo {
             refresh(core);
         }
@@ -98,7 +98,7 @@ fn refresh(core: Shared<MemoCore>) {
         _::Fresh => {
         },
         _::Check => {
-            if unchanged(&core.value.deps) {
+            if unchanged(core.value.deps) {
                 core.value.freshness = Freshness::Fresh;
             } else {
                 (core.value.recompute)();
@@ -186,11 +186,9 @@ impl Track for Computation {
     }
 }
 
-/// Empties `owned` before disposing of any of it, so a disposer that reaches
-/// the same list finds nothing left to dispose of.
-fn dispose_all(owned: &mut List<fn() with Dom>) with Dom {
-    let detached = owned;
-    owned = [];
+/// Disposes of what its owner no longer lists, so a disposer that reaches the
+/// owner finds nothing left to dispose of.
+fn dispose_all(detached: List<fn() with Dom>) with Dom {
     for let dispose of detached {
         dispose();
     }
@@ -315,7 +313,9 @@ impl<T> Memo<T> {
 fn release(watcher: Shared<EffectCore>) with Dom {
     unsubscribe_all(watcher.value.deps, watcher.value.id);
     watcher.value.deps = [];
-    dispose_all(&mut watcher.value.owned);
+    let owned = watcher.value.owned;
+    watcher.value.owned = [];
+    dispose_all(owned);
 }
 
 fn run(watcher: Shared<EffectCore>) with Dom {
@@ -375,7 +375,11 @@ pub fn scope(body: &mut fn() with (Track, Dom)) -> fn() with Dom with Dom {
         body();
     };
     let owned = Shared::new(computation.owned);
-    return || dispose_all(&mut owned.value);
+    return || {
+        let detached = owned.value;
+        owned.value = [];
+        dispose_all(detached);
+    };
 }
 
 /// Runs `body` with its reads untracked and what it creates never disposed
@@ -404,7 +408,7 @@ pub fn flush() with Dom {
             }
             ran.push(marked.value.id);
             // Marked through a memo that came out the same.
-            if unchanged(&marked.value.deps) {
+            if unchanged(marked.value.deps) {
                 continue;
             }
             run(marked);

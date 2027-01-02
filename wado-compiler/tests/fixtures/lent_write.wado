@@ -1,0 +1,108 @@
+// `lent_write` warns where a cell or a `global` may be written while a place in
+// it is lent, by a route the compiler cannot be certain of.
+struct Point { x: i32, y: i32 }
+struct Pair { left: List<i32>, right: List<i32> }
+struct Held { cell: Shared<Pair> }
+
+global mut TABLE: List<i32> = [1, 2];
+
+fn add(p: &Point, c: Shared<Point>, go: bool) -> i32 {
+    if go { c.value.x += 100; }
+    return p.x;
+}
+
+fn clear(go: bool) {
+    if go { TABLE = []; }
+}
+
+fn by_branch() -> i32 {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    return add(&c.value, c, false);
+}
+
+fn in_an_arm() -> i32 {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    let other = Point { x: 3, y: 4 };
+    if let Point { x, .. } = &mut c.value {
+        add(&other, c, false);
+        x += 1;
+    }
+    return c.value.x;
+}
+
+fn in_a_loop() -> i32 {
+    let mut n = 0;
+    for let v of &TABLE {
+        clear(v == 9);
+        n += v;
+    }
+    return n;
+}
+
+fn by_a_closure() -> i32 {
+    let c = Shared::new([1, 2] as List<i32>);
+    let push = || c.value.push(3);
+    return count_then(&c.value, push);
+}
+
+fn count_then(xs: &List<i32>, then: fn()) -> i32 {
+    then();
+    return xs.len();
+}
+
+trait Bump with () { fn bump(&self); }
+struct Bumper { cell: Shared<u8> }
+impl Bump for Bumper {
+    fn bump(&self) { if self.cell.value == 9 { self.cell.value = 0; } }
+}
+
+fn through_a_bound<T: Bump>(n: &u8, t: &T) -> u8 {
+    t.bump();
+    return n;
+}
+
+fn by_a_bound() -> u8 {
+    let cell = Shared::new(1 as u8);
+    return through_a_bound(&cell.value, &Bumper { cell });
+}
+
+impl Held {
+    fn left(&self) -> &mut List<i32> { yield &mut self.cell.value.left; }
+}
+
+fn grow(xs: &mut List<i32>, held: &Held, go: bool) {
+    if go { held.cell.value.left = []; }
+    xs.push(1);
+}
+
+fn through_a_projection() -> i32 {
+    let held = Held { cell: Shared::new(Pair { left: [], right: [] }) };
+    grow(&mut held.left(), &held, false);
+    return held.cell.value.left.len();
+}
+
+fn zero(a: &mut u16, b: &u16) -> u16 {
+    a = 0;
+    return b;
+}
+
+fn two_cells(a: Shared<u16>, b: Shared<u16>) -> u16 {
+    return zero(&mut a.value, &b.value);
+}
+
+test {
+    assert by_branch() == 1 && in_an_arm() == 2 && in_a_loop() == 3;
+    assert by_a_closure() == 3 && by_a_bound() == 1 && through_a_projection() == 1;
+    assert two_cells(Shared::new(1 as u16), Shared::new(2 as u16)) == 2;
+}
+
+__DATA__
+{
+    "test": {},
+    "warnings": [
+        {"contains": ["this call may write what is lent of a `Shared<Point>`", "fixtures/lent_write.wado:10:13"], "count": 2},
+        {"contains": ["this call may write what is lent of the global `TABLE`"], "count": 1},
+        {"contains": ["this call may write what is lent"], "count": 6},
+        {"contains": ["this call may be lent one place of a `Shared<u16>` twice"], "count": 1}
+    ]
+}

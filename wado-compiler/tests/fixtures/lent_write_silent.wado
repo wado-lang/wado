@@ -1,0 +1,85 @@
+// `lent_write` is silent where nothing can write what is lent.
+struct Point { x: i32, y: i32 }
+struct Pair { left: List<i32>, right: List<i32> }
+
+global FIXED: List<i32> = [1, 2];
+global mut COUNT: i32 = 0;
+
+fn total(xs: &List<i32>) -> i32 {
+    let mut n = 0;
+    for let x of &xs { n += x; COUNT += 1; }
+    return n;
+}
+
+fn a_read() -> i32 {
+    let c = Shared::new([1, 2] as List<i32>);
+    return total(&c.value) + total(&FIXED);
+}
+
+fn write_right(left: &List<i32>, pair: Shared<Pair>, go: bool) -> i32 {
+    if go { pair.value.right.push(1); }
+    return left.len();
+}
+
+fn another_field() -> i32 {
+    let pair = Shared::new(Pair { left: [1], right: [] });
+    return write_right(&pair.value.left, pair, true);
+}
+
+fn copy_into(from: &Point) -> Shared<Point> {
+    let made = Shared::new(Point { x: 0, y: 0 });
+    made.value.x = from.x;
+    return made;
+}
+
+fn a_new_cell() -> i32 {
+    let c = Shared::new(Point { x: 7, y: 0 });
+    return copy_into(&c.value).value.x;
+}
+
+fn move_x(into: &mut Point, from: &Point) { into.x = from.x; }
+
+fn two_new_cells() -> i32 {
+    let a = Shared::new(Point { x: 1, y: 0 });
+    let b = Shared::new(Point { x: 2, y: 0 });
+    for let _ of 0..<2 { move_x(&mut a.value, &b.value); }
+    return a.value.x;
+}
+
+fn through_the_lend() -> i32 {
+    let c = Shared::new([1, 2] as List<i32>);
+    for let x of &mut c.value { x += 1; }
+    c.value.push(c.value.len());
+    return c.value[0] + c.value[2];
+}
+
+fn names_of_one_element() -> i32 {
+    let c = Shared::new([Pair { left: [1], right: [2] }] as List<Pair>);
+    for let { left, right } of &mut c.value {
+        for let x of &right { left.push(x); }
+    }
+    return c.value[0].left.len();
+}
+
+fn add(p: &Point, c: Shared<Point>, go: bool) -> i32 {
+    if go { c.value.y += 100; }
+    return p.x;
+}
+
+#[allow(lent_write)]
+fn waived() -> i32 {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    return add(&c.value, c, false);
+}
+
+test {
+    assert a_read() == 6 && another_field() == 1 && a_new_cell() == 7;
+    assert two_new_cells() == 2 && through_the_lend() == 4 && waived() == 1;
+    assert names_of_one_element() == 2;
+}
+
+__DATA__
+{
+    "test": {},
+    "warnings_not_contains": ["lent_write"]
+}

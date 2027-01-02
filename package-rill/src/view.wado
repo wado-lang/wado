@@ -208,28 +208,28 @@ fn is_stored_as_written(name: String) -> bool {
 /// there while claiming, and anew where none fits. An adopted element takes
 /// the place wherever it was, and while hydrating claims what it holds, which
 /// was not made here.
-fn build_in(parent: &mut Build, view: View) -> Element with (Track, Dom) {
-    let served = if parent.claiming { parent.claim() } else { null };
+fn build_in(parent: Shared<Build>, view: View) -> Element with (Track, Dom) {
+    let served = if parent.value.claiming { parent.value.claim() } else { null };
     if let Some(claimed) = served && fits(claimed, &view.origin) {
-        run_steps(claimed, parent.report, true, view.steps);
+        run_steps(claimed, parent.value.report, true, view.steps);
         return claimed;
     }
-    let claims = parent.hydrating() && view.origin matches { Adopted(_) };
+    let claims = parent.value.hydrating() && view.origin matches { Adopted(_) };
     let made = make(view.origin);
-    parent.forget(made);
+    parent.value.forget(made);
     match served {
         Some(other) => {
-            parent.report(`was served <${other.local_name()}> where its view builds <${made.local_name()}>`);
-            parent.node.replace_child(made, other);
+            parent.value.report(`was served <${other.local_name()}> where its view builds <${made.local_name()}>`);
+            parent.value.node.replace_child(made, other);
         },
         null => {
-            if parent.claiming {
-                parent.report(`was served without the <${made.local_name()}> its view builds`);
+            if parent.value.claiming {
+                parent.value.report(`was served without the <${made.local_name()}> its view builds`);
             }
-            parent.insert(made);
+            parent.value.insert(made);
         },
     }
-    run_steps(made, parent.report, claims, view.steps);
+    run_steps(made, parent.value.report, claims, view.steps);
     return made;
 }
 
@@ -358,7 +358,7 @@ impl IntoChild for View {
     fn into_child(self) -> Child {
         return Child {
             step: |at: Shared<Build>| {
-                build_in(&mut at.value, self);
+                build_in(at, self);
             },
         };
     }
@@ -465,7 +465,7 @@ fn render_owned(at: Shared<Build>, in_place: bool, render: &fn() -> View with (T
     let mut node: Option<Element> = null;
     let dispose = scope(&mut || {
         let view = render();
-        node = Option::Some(if in_place { build_in(&mut at.value, view) } else { build(view) });
+        node = Option::Some(if in_place { build_in(at, view) } else { build(view) });
     });
     return Rendered { node: node.unwrap(), dispose };
 }
@@ -561,11 +561,11 @@ fn remove_rows<T>(rows: List<Row<T>>) with Dom {
     }
 }
 
-/// Empties `rows` before removing them, so a cleanup that reaches `rows` again
-/// finds none of them left to remove.
-fn clear_rows<T>(rows: &mut List<Row<T>>) with Dom {
-    let leaving = rows;
-    rows = [];
+/// Empties the rows of `state` before removing them, so a cleanup that reaches
+/// them again finds none left to remove.
+fn clear_rows<T>(state: Shared<Kept<T>>) with Dom {
+    let leaving = state.value.rows;
+    state.value.rows = [];
     remove_rows(leaving);
 }
 
@@ -588,7 +588,7 @@ fn keep_rows<T: Eq>(
     let state = Shared::new(Kept::<T> { building: true, rows: [], disposed: false });
     on_cleanup(|| {
         state.value.disposed = true;
-        clear_rows(&mut state.value.rows);
+        clear_rows(state);
         detach(anchor);
     });
     observe(|| {
@@ -619,7 +619,7 @@ fn keep_rows<T: Eq>(
                 break;
             }
         }
-        clear_rows(&mut state.value.rows);
+        clear_rows(state);
         // `render` or a cleanup may have disposed of the binding's owner,
         // whose cleanup removed only the rows not yet kept.
         if state.value.disposed {

@@ -33,7 +33,7 @@ impl Compiled {
     fn scan_forward(
         &self,
         dfa: &mut Option<Dfa>,
-        lookarounds: &Lookarounds,
+        lookarounds: Shared<Lookarounds>,
         scan: DfaScan,
         trailing: bool,
         oracle: &mut Oracle,
@@ -41,8 +41,8 @@ impl Compiled {
         earliest: bool,
     ) -> Answer {
         if dfa matches { null } {
-            let ahead: Option<List<i32>> = if trailing { Some(lookarounds.bytes.ahead()) } else { null };
-            dfa = Some(Dfa::new(self.program, scan, &lookarounds.programs, ahead));
+            let ahead: Option<List<i32>> = if trailing { Some(lookarounds.value.bytes.ahead()) } else { null };
+            dfa = Some(Dfa::new(self.program, scan, &lookarounds.value.programs, ahead));
         }
         return match &mut dfa {
             Some(built) => built.scan_forward(&mut oracle, start, earliest),
@@ -236,7 +236,7 @@ impl Regex {
             let answer = match starts {
                 _::From => self.compiled.value.scan_forward(
                     &mut self.lazy.value.trailing_forward,
-                    &lookarounds.value,
+                    lookarounds,
                     DfaScan::End,
                     true,
                     &mut oracle,
@@ -245,7 +245,7 @@ impl Regex {
                 ),
                 _::At => self.compiled.value.scan_forward(
                     &mut self.lazy.value.trailing_here,
-                    &lookarounds.value,
+                    lookarounds,
                     DfaScan::EndHere,
                     true,
                     &mut oracle,
@@ -265,7 +265,7 @@ impl Regex {
         let answer = match starts {
             _::From => self.compiled.value.scan_forward(
                 &mut self.lazy.value.forward,
-                &lookarounds.value,
+                lookarounds,
                 DfaScan::End,
                 false,
                 &mut oracle,
@@ -274,7 +274,7 @@ impl Regex {
             ),
             _::At => self.compiled.value.scan_forward(
                 &mut self.lazy.value.here,
-                &lookarounds.value,
+                lookarounds,
                 DfaScan::EndHere,
                 false,
                 &mut oracle,

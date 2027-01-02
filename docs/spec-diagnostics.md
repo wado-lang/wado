@@ -54,6 +54,7 @@ The lints are:
 | [`unused_must_use`](#the-unused_must_use-lint)             | a statement discarding a value of a `#[must_use]` type, such as a `Result`      |
 | [`unused_effects`](#the-unused_effects-lint)               | an entry of a `with` clause that nothing in the body needs                      |
 | [`stale_reference`](#the-stale_reference-lint)             | a use of a closure or a slice after a write to what it was made from            |
+| [`lent_write`](#the-lent_write-lint)                       | a write that may reach what is lent of a `Shared` or a `global`                 |
 | [`unportable_import`](#the-unportable_import-lint)         | an import of a module the host the component is built for lacks                 |
 
 ## The `shadowed_name` Lint
@@ -651,6 +652,53 @@ The lint is best effort and promises to find nothing, so no program is refused
 over it.
 
 Rationale: [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
+
+## The `lent_write` Lint
+
+The `lent_write` lint warns at a write that may reach a place in a
+[shared cell](./spec-memory.md#shared-cells) or in a `global` while that place
+is [lent](./spec-memory.md#lending). What the program then sees is unspecified.
+A write that certainly reaches it is an error instead.
+
+<!-- {"fixture":"spec_diagnostics_lent_write.wado"} -->
+
+```wado
+fn first(xs: &List<i32>, emptied: fn()) -> i32 {
+    emptied();
+    return xs[0];
+}
+
+test {
+    let cell = Shared::new([1, 2] as List<i32>);
+    let clear = || cell.value = [];
+    if cell.value.len() > 2 {
+        first(&cell.value, clear);  // warns: `clear` writes what `first` is lent
+    }
+
+    let xs = cell.value;
+    assert first(&xs, clear) == 1;  // a copy is lent, which `clear` does not reach
+}
+```
+
+The whole program is judged: a call writes what every function it may run
+writes, and lending by `&mut` counts as a write.
+
+- Two cells holding values of different types are apart, and so are two fields.
+  Two cells of one type may be one, unless one of them was made in the function
+  and nothing else holds it yet.
+- Calling a function value may run any function or closure of its type.
+- Where the component has an `export async fn`, a call that suspends may let
+  another task run any of its exports. A command runs once, and the tests run
+  one at a time, so neither has another task.
+- What a call that never returns writes does not count, since nothing after the
+  call reads the place.
+
+To fix a warning, lend less, or for a shorter time: hand over the cell and lend
+from it where the value is read, or lend a copy. Where the write never happens
+while the place is lent, `#[allow(lent_write)]` on the function or the module
+waives the warning.
+
+Rationale: [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#a-cell-or-a-global).
 
 ## The `unportable_import` Lint
 

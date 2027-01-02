@@ -28,7 +28,10 @@ use crate::token::Span;
 pub const TEST_WORLD: &str = "test";
 
 /// The world a program targets when nothing selects one.
-pub const DEFAULT_WORLD: &str = "wasi:cli/command";
+pub const DEFAULT_WORLD: &str = COMMAND_WORLD;
+
+/// The world of a command-line program, which a host runs once.
+pub const COMMAND_WORLD: &str = "wasi:cli/command";
 
 /// The packages only the test world's host supplies.
 const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:fuel"];

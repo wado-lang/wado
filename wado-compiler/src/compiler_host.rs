@@ -261,9 +261,10 @@ pub enum Code {
     BindingFreeLetElse,
     /// A pattern naming one float a rounding step can miss: `1.5 =>`.
     FloatLiteralPattern,
-    /// A read of a `&` that an assignment to its place left holding the old
-    /// value.
+    /// A use of a closure or a slice after a write to what it was made from.
     StaleReference,
+    /// A write that may reach what is lent of a cell or a `global`.
+    LentWrite,
     /// A `use` of a module only a `wado` host the component is not built for
     /// links.
     UnportableImport,
@@ -446,6 +447,7 @@ impl std::fmt::Display for Code {
             Code::UnusedMustUse => "UNUSED_MUST_USE",
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
+            Code::LentWrite => "LENT_WRITE",
             Code::UnportableImport => "UNPORTABLE_IMPORT",
             Code::LentPlaceUse => "LENT_PLACE_USE",
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",

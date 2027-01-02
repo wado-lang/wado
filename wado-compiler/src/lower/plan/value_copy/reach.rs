@@ -17,7 +17,7 @@ use crate::type_table::TypeTable;
 /// A `fn` type's parameter and return types. A `fn` value passes where one
 /// with other effects is expected, so only the shape says which closures a
 /// value of the type can be.
-type FnShape = (Vec<TypeId>, TypeId);
+pub type FnShape = (Vec<TypeId>, TypeId);
 
 /// The types the closures of each shape capture: what a `fn` value of that
 /// shape can hold.
@@ -70,7 +70,7 @@ impl ClosureCaptures {
 
 /// The shape of `ty`, past any newtype over it, `None` for a type that is no
 /// `fn`.
-fn fn_shape(ty: TypeId, type_table: &TypeTable) -> Option<FnShape> {
+pub fn fn_shape(ty: TypeId, type_table: &TypeTable) -> Option<FnShape> {
     match type_table.get(ty) {
         ResolvedType::Newtype { base_type, .. } => fn_shape(*base_type, type_table),
         ResolvedType::Function {

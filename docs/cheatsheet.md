@@ -739,6 +739,10 @@ hits.value == same.value;      // cells have no `==`; what they hold does
 `${hits:?}`;                   // "Shared(1)"
 ```
 
+A cell and a `global` are reached from anywhere. While a place in one is lent, a
+write that certainly reaches the place is an error, and one that may do so warns
+([`lent_write`](./spec-diagnostics.md#the-lent_write-lint)).
+
 A cell, and a type holding one, derives no `Eq`, `Ord`, `Hash` or `Serialize`.
 It holds no affine value, and does not cross a component boundary.
 

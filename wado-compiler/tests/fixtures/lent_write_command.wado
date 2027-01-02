@@ -1,0 +1,15 @@
+// A command runs once, so no other task writes what it lends while it prints.
+use { println, Stdout } from "core:cli";
+
+global mut SEEN: List<String> = [];
+
+export fn run() with Stdout {
+    SEEN = ["x", "y"];
+    for let s of &SEEN { println(s); }
+}
+
+__DATA__
+{
+    "stdout": "x\ny\n",
+    "warnings_not_contains": ["lent_write"]
+}

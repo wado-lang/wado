@@ -40,7 +40,8 @@ at its declaration.
 - A diagnostic whose answer depends on the type arguments is judged per
   instance, so a generic body never instantiated escapes it:
   `outranked_disagreement`, a `#[cm]` call's payload, a literal pattern over a
-  newtype, `stale_reference`, and a detached `&mut` written back. So does an
+  newtype, `stale_reference`, `lent_write`, and a detached `&mut` written back.
+  So does an
   import an impl the author did not write brings in where the type argument
   that selects it is built over the parameters of the generic function writing
   it, and nothing instantiates that function.

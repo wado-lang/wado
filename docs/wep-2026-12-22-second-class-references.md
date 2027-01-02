@@ -433,8 +433,8 @@ lend. No value is ever malformed. A build that
 [checks contracts](./spec-assertions.md#contract-checks) traps at the write
 instead.
 
-A suspension point counts as a call that may write any cell and any `global`,
-since another task may run there. A variable lent across one is safe.
+A suspension point counts as a call of every export that another task may be
+running there. A variable lent across one is safe.
 
 An error rests on certainty alone, so a better analysis turns a warning into an
 error only for a program that was already wrong.
@@ -498,17 +498,12 @@ examples there quote fixtures that compile.
   compiler holds to it at every optimization level.
 - [x] A write that certainly reaches what is lent of a cell or a `global` is an
   error, one a called function makes included.
+- [x] A write that may reach what is lent of a cell or a `global` warns, and so
+  does one that is certain but that the error does not see.
 - [ ] A build that checks contracts traps at a write to a cell or a `global`
-  that is lent.
-- [ ] A write that may reach what is lent of a cell or a `global` warns. So does
-  one that is certain but that the error does not see:
-  - into a cell that a `mut` variable or `&mut self` holds, where the lend lasts
-    past one call, and into a cell inside a cell;
-  - by a closure in a `mut` variable, or one a callee is given;
-  - by a method that an operator, a template or a trait bound calls, by a
-    trait's default body, and by a parameter's default;
-  - of a whole place on one path and of a part of it on another;
-  - through a name lent by `&mut`, while an inner `&` lends the same place.
+  that is lent, where the compiler did not rule one out. An option for the
+  compiler's developers checks every lend, so running the tests under it finds
+  a write the analysis missed.
 
 ## Known gaps
 

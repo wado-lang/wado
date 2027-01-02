@@ -381,7 +381,9 @@ test "show asks when once to show what was hidden" {
     };
 }
 
+#[allow(lent_write)]
 test "switch renders nothing once its key disposed of the owner" {
+    // The key handles `Dom` too, with the cell this test's own handler is lent.
     let dom = Shared::new(SurfaceDom::new());
     with &mut dom.value do {
         let box = new_element("div");
@@ -648,7 +650,10 @@ test "each restores its order after render moved a row while it was built" {
     };
 }
 
+#[allow(lent_write)]
 test "show leaves nothing behind once its first run disposed of its owner" {
+    // The condition handles `Dom` too, with the cell this test's own handler is
+    // lent.
     let dom = Shared::new(SurfaceDom::new());
     with &mut dom.value do {
         let box = new_element("div");

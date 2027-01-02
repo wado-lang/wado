@@ -48,6 +48,7 @@ pub mod format_spec;
 pub(crate) mod graph;
 pub mod hashmap;
 pub mod hex_suffix_lookalike;
+mod instance_lint;
 pub mod intern;
 pub mod intrinsic;
 pub mod kiln;
@@ -55,6 +56,7 @@ pub mod layered;
 pub mod lean;
 mod lend_order;
 mod lend_positions;
+mod lent_write;
 pub mod lexer;
 pub mod link;
 pub mod loader;
@@ -276,6 +278,7 @@ use wado_path_pattern::WadoPath;
 
 use crate::body_checks::check_bodies;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::instance_lint::InstanceLint;
 
 /// Result of compiling a Wado source file
 #[derive(Debug)]
@@ -2198,7 +2201,11 @@ fn build_after_load<H: CompilerHost>(
             (_, None) => logger.warn(diag.code, diag.message),
         }
     }
-    let stale_reference_scope = stale_reference::StaleReferenceScope::collect(&sem, options.lints);
+    let [stale_reference, lent_write] = [
+        (lint::STALE_REFERENCE, Code::StaleReference),
+        (lint::LENT_WRITE, Code::LentWrite),
+    ]
+    .map(|(name, code)| InstanceLint::collect(&sem, options.lints, name, code));
 
     let is_kiln_generator = match (options.target_world.as_deref(), sem.world_registry()) {
         (Some(tw), Some(reg)) => reg.is_generator_world(tw),
@@ -2781,7 +2788,9 @@ fn build_after_load<H: CompilerHost>(
     ) {
         return Err(Bail);
     }
-    for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
+    let stale_references = stale_reference::stale_reference_diagnostics(&flat, &stale_reference);
+    let lent_writes = lent_write::lent_write_diagnostics(&flat, &lent_write);
+    for diag in stale_references.into_iter().chain(lent_writes) {
         logger.warn_at(diag.code, diag.message, diag.span.unwrap());
     }
 

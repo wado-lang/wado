@@ -1,0 +1,115 @@
+// `lent_write` warns where a write is certain to reach what is lent, but by a
+// route the error for a certain one does not follow. Each function warns once.
+struct Point { x: i32, y: i32 }
+struct Inner { xs: List<i32>, ys: List<i32> }
+struct Outer { inner: Shared<Inner> }
+struct Holder { c: Shared<List<i32>> }
+
+global mut G: List<i32> = [1];
+
+fn a_mut_variable() {
+    let mut c = Shared::new([1] as List<i32>);
+    for let _ of &c.value { c.value.push(2); break; }
+    c = Shared::new([]);
+}
+
+impl Holder {
+    fn a_mut_self(&mut self) {
+        for let _ of &self.c.value { self.c.value.push(2); break; }
+    }
+}
+
+fn a_cell_in_a_cell(o: Shared<Outer>) {
+    for let _ of &o.value.inner.value.xs { o.value.inner.value.xs = []; break; }
+}
+
+fn a_closure_in_a_mut_variable() {
+    let c = Shared::new([1] as List<i32>);
+    let mut f = || c.value.push(1);
+    for let _ of &c.value { f(); break; }
+    f = || {};
+}
+
+impl Add for Holder {
+    type Output = i32;
+    fn add(&self, rhs: &Holder) -> i32 { self.c.value.push(rhs.c.value.len()); return 1; }
+}
+
+fn an_operator(h: Holder) {
+    for let _ of &h.c.value { h + h; break; }
+}
+
+impl Display for Holder {
+    fn fmt(&self, f: &mut Formatter) { self.c.value.push(1); f.write_str("h"); }
+}
+
+fn a_template(h: Holder) {
+    for let _ of &h.c.value { let _s = `<${h}>`; break; }
+}
+
+trait Touch with () {
+    fn cell(&self) -> Shared<List<i32>>;
+    fn touch(&self) { self.cell().value.push(1); }
+}
+impl Touch for Holder {
+    fn cell(&self) -> Shared<List<i32>> { return self.c; }
+}
+
+fn a_default_body(h: Holder) {
+    for let _ of &h.c.value { h.touch(); break; }
+}
+
+fn bump() -> i32 { G.push(1); return 1; }
+fn with_default(n: i32 = bump()) -> i32 { return n; }
+
+fn a_parameter_default() {
+    for let _ of &G { with_default(); break; }
+}
+
+fn either(go: bool, c: Shared<Point>) {
+    if go { c.value = Point { x: 0, y: 0 }; } else { c.value.x = 1; }
+}
+
+fn the_whole_or_a_part(c: Shared<Point>, go: bool) {
+    if let Point { x, .. } = &c.value {
+        either(go, c);
+        assert x < 9;
+    }
+}
+
+fn a_lent_name(c: Shared<Inner>) {
+    if let Inner { xs, ys } = &mut c.value {
+        for let x of &ys { xs.push(x); }
+        for let _ of &c.value.xs { xs.push(1); break; }
+    }
+}
+
+fn a_loop_name(c: Shared<List<Point>>) {
+    for let p of &mut c.value {
+        if let Point { x, .. } = &c.value[0] { p.x = 7; assert x < 9; }
+    }
+}
+
+test {
+    a_mut_variable();
+    a_closure_in_a_mut_variable();
+    a_parameter_default();
+    let mut h = Holder { c: Shared::new([1]) };
+    h.a_mut_self();
+    an_operator(h);
+    a_template(h);
+    a_default_body(h);
+    a_cell_in_a_cell(Shared::new(Outer { inner: Shared::new(Inner { xs: [1], ys: [] }) }));
+    the_whole_or_a_part(Shared::new(Point { x: 1, y: 2 }), true);
+    a_lent_name(Shared::new(Inner { xs: [1], ys: [2] }));
+    a_loop_name(Shared::new([Point { x: 1, y: 2 }]));
+}
+
+__DATA__
+{
+    "test": {},
+    "warnings": [
+        {"contains": ["this may write what is lent"], "count": 5},
+        {"contains": ["this call may write what is lent"], "count": 6}
+    ]
+}
