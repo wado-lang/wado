@@ -166,8 +166,9 @@ binding is covered end to end and not only to the point of compiling.
   never polls by itself: a call such as `on-submitted-work-done` asks the
   embedder's `PollNotifier` for a poll. The runner answers on a thread of its
   own that lives as long as the run, and each request waits there until every
-  submission has finished. The host crate's own poller checks every 1 ms
-  instead, and the wake-up it misses cost GPT-2 13% a token.
+  submission has finished. The host crate's own poller runs until every notifier
+  is dropped, and a worker still answering holds one, so the runner could not end
+  it with the run.
 - The version rides in every `#[cm]` path, so an `rc.3` rewrites all 2588 lines.
   Regenerating handles that. What nothing records is which version the bundled
   module was cut from, beyond the submodule the generated header names.
