@@ -1377,6 +1377,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             !self.infer_holes.in_body && self.infer_holes.is_empty(),
             "a body starts outside every other, with no variable open"
         );
+        assert!(
+            self.infer_holes.rendered.is_empty(),
+            "a template is walked inside a body, which types it"
+        );
         self.infer_holes.in_body = true;
         let mark = FactsMark {
             body: self.sem.types.body.lens(),
