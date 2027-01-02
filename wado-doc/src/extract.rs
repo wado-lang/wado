@@ -2,10 +2,9 @@
 //! program it is in.
 
 use wado_compiler::ast::{
-    self, AssociatedConst, BuiltinTypeDecl, EnumDecl, FlagsDecl, Function, GenericParam,
-    GlobalDecl, ImplBlock, InterfaceDecl, Item, Module, Newtype, Param, ResourceDecl, SelfKind,
-    StructDecl, StructField, TraitDecl, Type, UseItem, VariantDecl, Visibility, bound_name,
-    type_head_name,
+    AssociatedConst, BuiltinTypeDecl, EnumDecl, FlagsDecl, Function, GenericParam, GlobalDecl,
+    ImplBlock, InterfaceDecl, Item, Module, Newtype, ResourceDecl, StructDecl, StructField,
+    TraitDecl, Type, UseItem, VariantDecl, Visibility, bound_name, type_head_name,
 };
 use wado_compiler::attribute::SYNOPSIS;
 use wado_compiler::comment::{Comment, CommentKind, TriviaMap};
@@ -14,9 +13,11 @@ use wado_compiler::module_source::ModuleSource;
 use wado_compiler::primitive::PrimitiveType;
 use wado_compiler::semantics::Semantics;
 use wado_compiler::unparse::{
-    get_item_id, unparse_assoc_type_decl, unparse_attributes, unparse_contract_clause,
-    unparse_enum_signature, unparse_function_signature, unparse_generic_params_into,
-    unparse_struct_signature, unparse_trait_header, unparse_type_into,
+    get_item_id, unparse_assoc_const_signature, unparse_assoc_type_decl, unparse_attributes,
+    unparse_builtin_type_decl_signature, unparse_contract_clause, unparse_enum_signature,
+    unparse_flags_header, unparse_function_signature, unparse_generic_params_into,
+    unparse_global_signature, unparse_newtype_signature, unparse_struct_signature,
+    unparse_trait_header, unparse_type_into, unparse_variant_header,
 };
 use wado_compiler::{ParseResult, parse, stdlib, use_declaration};
 
@@ -220,8 +221,6 @@ fn dedent_synopsis(body: &str) -> String {
 }
 
 fn build_doc_trait(t: &TraitDecl) -> DocTrait {
-    let sig = unparse_trait_header(t);
-
     let associated_types = t
         .associated_types
         .iter()
@@ -243,7 +242,7 @@ fn build_doc_trait(t: &TraitDecl) -> DocTrait {
 
     DocTrait {
         name: t.name.clone(),
-        signature: sig,
+        signature: unparse_trait_header(t),
         doc: t.doc.clone(),
         associated_types,
         methods,
@@ -279,19 +278,10 @@ fn build_doc_struct(s: &StructDecl, impls: &[DocImpl], include_private: bool) ->
 }
 
 fn build_doc_type(t: &Newtype, impls: &[DocImpl], include_private: bool) -> DocType {
-    let mut sig = String::new();
-    if t.visibility.is_public() {
-        sig.push_str("pub ");
-    }
-    sig.push_str("type ");
-    sig.push_str(&t.name);
-    sig.push_str(" = ");
-    sig.push_str(&render_type(&t.ty));
-
     DocType {
         name: t.name.clone(),
         base_type: Some(render_type(&t.ty)),
-        signature: sig,
+        signature: unparse_newtype_signature(t),
         doc: t.doc.clone(),
         impls: collect_impl_members(&t.name, impls, include_private),
     }
@@ -304,38 +294,21 @@ fn build_doc_builtin_type(
     impls: &[DocImpl],
     include_private: bool,
 ) -> DocType {
-    let visibility = if t.visibility.is_public() { "pub " } else { "" };
     DocType {
         name: t.name.clone(),
         base_type: None,
-        signature: format!(
-            "{visibility}type {}{}",
-            t.name,
-            render_generic_params(&t.type_params)
-        ),
+        signature: unparse_builtin_type_decl_signature(t),
         doc: t.doc.clone(),
         impls: collect_impl_members(&t.name, impls, include_private),
     }
 }
 
 fn build_doc_global(g: &GlobalDecl) -> DocGlobal {
-    let mut sig = String::new();
-    if g.visibility.is_public() {
-        sig.push_str("pub ");
-    }
-    sig.push_str("global ");
-    if g.mutable {
-        sig.push_str("mut ");
-    }
-    sig.push_str(&g.name);
-    sig.push_str(": ");
-    sig.push_str(&render_type(&g.ty));
-
     DocGlobal {
         name: g.name.clone(),
         ty: render_type(&g.ty),
         mutable: g.mutable,
-        signature: sig,
+        signature: unparse_global_signature(g),
         doc: g.doc.clone(),
     }
 }
@@ -359,14 +332,6 @@ fn build_doc_enum(e: &EnumDecl, impls: &[DocImpl], include_private: bool) -> Doc
 }
 
 fn build_doc_variant(v: &VariantDecl, impls: &[DocImpl], include_private: bool) -> DocVariant {
-    let mut sig = String::new();
-    if v.visibility.is_public() {
-        sig.push_str("pub ");
-    }
-    sig.push_str("variant ");
-    sig.push_str(&v.name);
-    sig.push_str(&render_generic_params(&v.type_params));
-
     let cases: Vec<DocVariantCase> = v
         .cases
         .iter()
@@ -385,7 +350,7 @@ fn build_doc_variant(v: &VariantDecl, impls: &[DocImpl], include_private: bool) 
 
     DocVariant {
         name: v.name.clone(),
-        signature: sig,
+        signature: unparse_variant_header(v),
         cases,
         doc: v.doc.clone(),
         impls: collect_impl_members(&v.name, impls, include_private),
@@ -393,13 +358,6 @@ fn build_doc_variant(v: &VariantDecl, impls: &[DocImpl], include_private: bool) 
 }
 
 fn build_doc_flags(f: &FlagsDecl, impls: &[DocImpl], include_private: bool) -> DocFlags {
-    let mut sig = String::new();
-    if f.visibility.is_public() {
-        sig.push_str("pub ");
-    }
-    sig.push_str("flags ");
-    sig.push_str(&f.name);
-
     let members = f
         .flags
         .iter()
@@ -410,7 +368,7 @@ fn build_doc_flags(f: &FlagsDecl, impls: &[DocImpl], include_private: bool) -> D
         .collect();
     DocFlags {
         name: f.name.clone(),
-        signature: sig,
+        signature: unparse_flags_header(f),
         members,
         doc: f.doc.clone(),
         impls: collect_impl_members(&f.name, impls, include_private),
@@ -418,19 +376,10 @@ fn build_doc_flags(f: &FlagsDecl, impls: &[DocImpl], include_private: bool) -> D
 }
 
 fn build_doc_interface(e: &InterfaceDecl) -> DocEffect {
-    let mut sig = String::new();
-    if e.visibility.is_public() {
-        sig.push_str("pub ");
-    }
-    sig.push_str("interface ");
-    sig.push_str(&e.name);
-
-    let methods: Vec<DocFunction> = e.methods.iter().map(build_doc_operation).collect();
-
     DocEffect {
         name: e.name.clone(),
-        signature: sig,
-        methods,
+        signature: format!("{}interface {}", e.visibility.keyword(None), e.name),
+        methods: e.methods.iter().map(build_doc_function).collect(),
         doc: e.doc.clone(),
     }
 }
@@ -438,41 +387,22 @@ fn build_doc_interface(e: &InterfaceDecl) -> DocEffect {
 /// A resource's declared members plus, like a struct, whatever an `impl` adds —
 /// `Stream<T>::read_to_end` is not in the `resource` body.
 fn build_doc_resource(r: &ResourceDecl, impls: &[DocImpl], include_private: bool) -> DocResource {
-    let mut sig = String::new();
-    if r.visibility.is_public() {
-        sig.push_str("pub ");
-    }
-    sig.push_str("resource ");
-    sig.push_str(&r.name);
-    sig.push_str(&render_generic_params(&r.type_params));
-
     DocResource {
         name: r.name.clone(),
-        signature: sig,
-        operations: r.methods.iter().map(build_doc_operation).collect(),
+        signature: format!(
+            "{}resource {}{}",
+            r.visibility.keyword(None),
+            r.name,
+            render_generic_params(&r.type_params)
+        ),
+        operations: r.methods.iter().map(build_doc_function).collect(),
         doc: r.doc.clone(),
         impls: collect_impl_members(&r.name, impls, include_private),
     }
 }
 
-/// An interface operation or a resource method, neither of which the parser
-/// lets carry a `contract` clause.
-fn build_doc_operation(m: &Function) -> DocFunction {
-    DocFunction {
-        name: m.name.clone(),
-        signature: render_interface_method_signature(m),
-        attrs: unparse_attributes(&m.attrs),
-        contracts: Vec::new(),
-        doc: m.doc.clone(),
-    }
-}
-
 fn build_doc_function(f: &Function) -> DocFunction {
-    build_doc_function_with(f, own_contracts(f))
-}
-
-fn own_contracts(f: &Function) -> Vec<String> {
-    f.contracts().map(unparse_contract_clause).collect()
+    build_doc_function_with(f, f.contracts().map(unparse_contract_clause).collect())
 }
 
 /// `contracts` are the clauses that bind `f`, which a trait method's trait
@@ -557,39 +487,6 @@ fn render_generic_params(params: &[GenericParam]) -> String {
     out
 }
 
-fn render_param(param: &Param) -> String {
-    match param.self_kind {
-        SelfKind::Value => "self".to_string(),
-        SelfKind::Ref => "&self".to_string(),
-        SelfKind::MutRef => "&mut self".to_string(),
-        SelfKind::None => {
-            format!("{}: {}", param.name, render_type(&param.ty))
-        }
-    }
-}
-
-fn render_interface_method_signature(m: &ast::Function) -> String {
-    let mut sig = String::new();
-    if m.is_async {
-        sig.push_str("async ");
-    }
-    sig.push_str("fn ");
-    sig.push_str(&m.name);
-    sig.push('(');
-    for (i, param) in m.params.iter().enumerate() {
-        if i > 0 {
-            sig.push_str(", ");
-        }
-        sig.push_str(&render_param(param));
-    }
-    sig.push(')');
-    if let Some(ret) = &m.return_type {
-        sig.push_str(" -> ");
-        sig.push_str(&render_type(ret));
-    }
-    sig
-}
-
 /// Parse a bundled stdlib source. Bundled stdlib must always parse cleanly;
 /// a recovered lex or parse error here is a compiler bug, so fail loudly
 /// rather than silently produce partial docs (matches `parse_stdlib`
@@ -666,38 +563,14 @@ pub fn extract_stdlib_doc(
         }
     }
 
-    // Follow `use _ from "..."` (side-effect imports) to collect impl blocks on primitive types
-    let side_effect_sources = collect_side_effect_import_sources(&parsed.ast);
-    for se_source in &side_effect_sources {
-        if let Some(sub_source) = stdlib::get_stdlib_module(se_source) {
-            let sub_parsed = parse_stdlib_for_doc(se_source, sub_source);
-            let prim_types = collect_primitive_types_from_module(
-                &sub_parsed.ast,
-                include_private,
-                &scope.at(se_source),
-            );
-            merge_primitive_types(&mut doc.primitive_types, prim_types);
-        }
-    }
+    collect_side_effect_primitives(&mut doc, &parsed.ast, include_private, &scope);
 
     // Also collect from any pub use re-export sources that may have primitive impls
     for reexport_source in &reexport_sources {
         let sub_source = reexported_stdlib_module(module_name, reexport_source);
         let sub_parsed = parse_stdlib_for_doc(reexport_source, sub_source);
         let sub_scope = scope.at(reexport_source);
-        // Recursively follow side-effect imports from re-exported sub-modules
-        let sub_se_sources = collect_side_effect_import_sources(&sub_parsed.ast);
-        for sub_se in &sub_se_sources {
-            if let Some(se_source) = stdlib::get_stdlib_module(sub_se) {
-                let se_parsed = parse_stdlib_for_doc(sub_se, se_source);
-                let prim_types = collect_primitive_types_from_module(
-                    &se_parsed.ast,
-                    include_private,
-                    &sub_scope.at(sub_se),
-                );
-                merge_primitive_types(&mut doc.primitive_types, prim_types);
-            }
-        }
+        collect_side_effect_primitives(&mut doc, &sub_parsed.ast, include_private, &sub_scope);
         // Also check the re-exported module itself
         let prim_types =
             collect_primitive_types_from_module(&sub_parsed.ast, include_private, &sub_scope);
@@ -705,6 +578,27 @@ pub fn extract_stdlib_doc(
     }
 
     Some(doc)
+}
+
+/// Add to `doc` the `impl` blocks on primitive types in each stdlib module that
+/// `module`, read at `scope`, imports for its side effects (`use _ from "…"`).
+fn collect_side_effect_primitives(
+    doc: &mut DocModule,
+    module: &Module,
+    include_private: bool,
+    scope: &DocScope,
+) {
+    for import in &collect_side_effect_import_sources(module) {
+        if let Some(source) = stdlib::get_stdlib_module(import) {
+            let parsed = parse_stdlib_for_doc(import, source);
+            let primitives = collect_primitive_types_from_module(
+                &parsed.ast,
+                include_private,
+                &scope.at(import),
+            );
+            merge_primitive_types(&mut doc.primitive_types, primitives);
+        }
+    }
 }
 
 /// The source of a module a stdlib module re-exports. The page follows only
@@ -849,17 +743,9 @@ fn collect_impl_members(
 }
 
 fn build_doc_const(c: &AssociatedConst) -> DocFunction {
-    let mut sig = String::new();
-    if c.visibility.is_public() {
-        sig.push_str("pub ");
-    }
-    sig.push_str("const ");
-    sig.push_str(&c.name);
-    sig.push_str(": ");
-    unparse_type_into(&c.ty, &mut sig);
     DocFunction {
         name: c.name.clone(),
-        signature: sig,
+        signature: unparse_assoc_const_signature(c),
         attrs: Vec::new(),
         contracts: Vec::new(),
         doc: c.doc.clone(),
@@ -1213,15 +1099,27 @@ mod tests {
         assert_eq!(contracts(&doc.structs[1]), ["contract j >= 0"]);
     }
 
-    /// Every kind of item states its type parameters as declared.
     #[test]
-    fn type_parameters_are_as_declared() {
+    fn a_signature_is_as_declared() {
         let doc = page(
             "pub trait Combine<Rhs = Self> {\n    fn combine(&self, rhs: &Rhs) -> i32;\n}\n\n\
-             pub variant Held<affine T: Ord> {\n    Empty,\n    Full(T),\n}\n",
+             pub variant Held<affine T: Ord> {\n    Empty,\n    Full(T),\n}\n\n\
+             pub affine variant Owned {\n    One(Stream<u8>),\n}\n\n\
+             pub type Pairs<T> = List<[T, T]>;\n\n\
+             export flags Mode {\n    Read,\n}\n\n\
+             pub global mut COUNT: i32 = 0;\n\n\
+             pub interface Log {\n    fn emit(message: String, level: i32 = 1);\n}\n",
         );
         assert_eq!(doc.traits[0].signature, "pub trait Combine<Rhs = Self>");
         assert_eq!(doc.variants[0].signature, "pub variant Held<affine T: Ord>");
+        assert_eq!(doc.variants[1].signature, "pub affine variant Owned");
+        assert_eq!(doc.types[0].signature, "pub type Pairs<T> = List<[T, T]>");
+        assert_eq!(doc.flags[0].signature, "export flags Mode");
+        assert_eq!(doc.globals[0].signature, "pub global mut COUNT: i32");
+        assert_eq!(
+            doc.effects[0].methods[0].signature,
+            "fn emit(message: String, level: i32 = 1)"
+        );
     }
 
     #[test]

@@ -67,11 +67,7 @@ fn render_md_types_section(out: &mut String, doc: &DocModule, h2: &str, h3: &str
     writeln!(out, "\n{h2} Types").unwrap();
     let h4 = h(heading_level(h3) + 1);
     for t in &doc.types {
-        writeln!(out, "\n{h3} `{}`", t.signature).unwrap();
-        if let Some(ref d) = t.doc {
-            out.push('\n');
-            render_md_doc(out, d);
-        }
+        render_md_entity(out, &t.signature, t.doc.as_deref(), h3);
         render_md_impl_members(out, &t.impls, h4);
     }
 }
@@ -96,11 +92,7 @@ fn render_md_globals_section(out: &mut String, doc: &DocModule, h2: &str, h3: &s
     }
     writeln!(out, "\n{h2} Globals").unwrap();
     for g in &doc.globals {
-        writeln!(out, "\n{h3} `{}`", g.signature).unwrap();
-        if let Some(ref d) = g.doc {
-            out.push('\n');
-            render_md_doc(out, d);
-        }
+        render_md_entity(out, &g.signature, g.doc.as_deref(), h3);
     }
 }
 
@@ -181,11 +173,7 @@ fn render_md_primitive_types_section(
 }
 
 fn render_md_primitive_impl(out: &mut String, p: &DocPrimitiveType, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", p.name).unwrap();
-    if let Some(ref d) = p.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, &p.name, p.doc.as_deref(), h3);
     render_md_impl_members(out, &p.impls, h4);
 }
 
@@ -210,11 +198,7 @@ fn render_md_functions_section(out: &mut String, doc: &DocModule, h2: &str, h3: 
 }
 
 fn render_md_trait(out: &mut String, t: &DocTrait, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", t.signature).unwrap();
-    if let Some(ref d) = t.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, &t.signature, t.doc.as_deref(), h3);
     for assoc in &t.associated_types {
         render_md_entity(out, &assoc.signature, assoc.doc.as_deref(), h4);
     }
@@ -224,11 +208,7 @@ fn render_md_trait(out: &mut String, t: &DocTrait, h3: &str, h4: &str) {
 }
 
 fn render_md_struct(out: &mut String, s: &DocStruct, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", s.head()).unwrap();
-    if let Some(ref d) = s.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, s.head(), s.doc.as_deref(), h3);
     if s.fields.is_empty() && s.has_private_fields {
         writeln!(out, "\n_Fields are private._").unwrap();
     }
@@ -239,11 +219,7 @@ fn render_md_struct(out: &mut String, s: &DocStruct, h3: &str, h4: &str) {
 }
 
 fn render_md_enum(out: &mut String, e: &DocEnum, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", e.head()).unwrap();
-    if let Some(ref d) = e.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, e.head(), e.doc.as_deref(), h3);
     for case in &e.cases {
         render_md_entity(out, &case.name, case.doc.as_deref(), h4);
     }
@@ -251,11 +227,7 @@ fn render_md_enum(out: &mut String, e: &DocEnum, h3: &str, h4: &str) {
 }
 
 fn render_md_variant(out: &mut String, v: &DocVariant, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", v.signature).unwrap();
-    if let Some(ref d) = v.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, &v.signature, v.doc.as_deref(), h3);
     for case in &v.cases {
         render_md_entity(out, &case.signature, case.doc.as_deref(), h4);
     }
@@ -263,11 +235,7 @@ fn render_md_variant(out: &mut String, v: &DocVariant, h3: &str, h4: &str) {
 }
 
 fn render_md_flags(out: &mut String, f: &DocFlags, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", f.signature).unwrap();
-    if let Some(ref d) = f.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, &f.signature, f.doc.as_deref(), h3);
     for member in &f.members {
         render_md_entity(out, &member.name, member.doc.as_deref(), h4);
     }
@@ -275,22 +243,14 @@ fn render_md_flags(out: &mut String, f: &DocFlags, h3: &str, h4: &str) {
 }
 
 fn render_md_effect(out: &mut String, e: &DocEffect, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", e.signature).unwrap();
-    if let Some(ref d) = e.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, &e.signature, e.doc.as_deref(), h3);
     for m in &e.methods {
         render_md_function(out, m, h4);
     }
 }
 
 fn render_md_resource(out: &mut String, r: &DocResource, h3: &str, h4: &str) {
-    writeln!(out, "\n{h3} `{}`", r.signature).unwrap();
-    if let Some(ref d) = r.doc {
-        out.push('\n');
-        render_md_doc(out, d);
-    }
+    render_md_entity(out, &r.signature, r.doc.as_deref(), h3);
     for m in &r.operations {
         render_md_function(out, m, h4);
     }
