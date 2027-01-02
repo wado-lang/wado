@@ -287,3 +287,24 @@ fn body_error_node_does_not_panic_semantics() {
         );
     });
 }
+
+/// A radix literal without its digits is still a literal where a
+/// `NumberLiteral` is expected, and analysis goes past it. `wado compile` stops
+/// at the lexer error, so no fixture reaches this.
+#[test]
+fn malformed_number_literal_is_reported() {
+    futures::executor::block_on(async {
+        for (literal, error) in [("0x", "hex digit"), ("0b12", "invalid digit")] {
+            let source =
+                format!("export fn run() {{\n    let _n: NumberLiteral = {literal};\n}}\n");
+            let host = in_memory_host(&[(PATH, &source)]);
+            let mut engine = Engine::new();
+            engine.open_document(&uri(), source);
+            let diags = engine.diagnostics(&uri(), &host).await;
+            assert!(
+                errors(&diags).iter().any(|d| d.message.contains(error)),
+                "`{literal}` must be reported, got {diags:#?}"
+            );
+        }
+    });
+}

@@ -1,0 +1,561 @@
+//! Tokenization, § 13.2.5 of the HTML Standard. The standard's state machine
+//! reads a character at a time. The whole text is at hand here, so one function
+//! reads each construct, and ends where the states that read it would.
+
+use { Attribute, Doctype, LIMIT } from "./model.wado";
+use { read_reference } from "./references.wado";
+
+internal variant Token {
+    Doctype(DoctypeToken),
+    StartTag(Tag),
+    /// Its attributes are dropped.
+    EndTag(Tag),
+    Comment(StrSlice),
+    /// A target, and the data after it.
+    ProcessingInstruction([StrSlice, StrSlice]),
+    /// White space alone.
+    Space(StrSlice),
+    /// Characters that begin with another than white space, and hold no NUL.
+    Text(StrSlice),
+    Null,
+    End,
+}
+
+internal struct DoctypeToken {
+    internal doctype: Doctype,
+    /// Whether it is not written as one is.
+    internal force_quirks: bool,
+}
+
+internal struct Tag {
+    internal name: StrSlice,
+    internal attributes: List<Attribute> = [],
+    internal self_closing: bool = false,
+}
+
+/// What the text holds from here on: markup, or the text of an element in which
+/// only its own end tag is markup.
+internal enum Content {
+    Data,
+    Rcdata,
+    Rawtext,
+    Script,
+    Plaintext,
+}
+
+internal struct Tokenizer {
+    /// Its line breaks are all `\n`.
+    internal text: StrSlice,
+    at: i32 = 0,
+    internal content: Content = Content::Data,
+    /// The name of the last start tag: "An appropriate end tag token is an end
+    /// tag token whose tag name matches the tag name of the last start tag to
+    /// have been emitted".
+    internal last_start: StrSlice = "",
+    /// Characters read, but not handed on yet.
+    characters: StrSlice = "",
+}
+
+/// What an HTML text is before it is tokenized: "normalizing newlines".
+internal fn normalize(text: StrSlice) -> StrSlice {
+    if !text.contains("\r") {
+        return text;
+    }
+    return text.replace("\r\n", "\n").replace("\r", "\n").as_str_slice();
+}
+
+/// Whether `b` is white space in markup, which has no `\r` once normalized.
+fn is_space(b: u8) -> bool {
+    return b == b' ' || b == b'\n' || b == b'\t' || b == b'\x0c';
+}
+
+/// Whether `b` is white space in the text of a page, where a reference may give
+/// a `\r`.
+internal fn is_text_space(b: u8) -> bool {
+    return is_space(b) || b == b'\r';
+}
+
+fn ends_tag_name(b: u8) -> bool {
+    return is_space(b) || b == b'/' || b == b'>';
+}
+
+/// `text` as a tag's or an attribute's name, or a doctype's.
+fn lowered(text: StrSlice) -> StrSlice {
+    if !text.bytes().any(&|b| b.is_ascii_uppercase() || b == 0) {
+        return text;
+    }
+    return replaced(text.to_ascii_lowercase().as_str_slice());
+}
+
+/// `text` with U+FFFD for each NUL.
+fn replaced(text: StrSlice) -> StrSlice {
+    return if text.contains("\0") { text.replace("\0", "\u{FFFD}").as_str_slice() } else { text };
+}
+
+/// `text` with its references replaced too.
+fn decoded(text: StrSlice, in_attribute: bool) -> StrSlice {
+    if !text.contains("&") {
+        return replaced(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        if text.byte_at(at) == b'&' {
+            let [characters, after] = read_reference(text, at, in_attribute);
+            out.push_str(characters);
+            at = after;
+            continue;
+        }
+        let start = at;
+        while at < text.len() && text.byte_at(at) != b'&' {
+            at += 1;
+        }
+        out.push_str(replaced(text.slice(start, at)));
+    }
+    return out.as_str_slice();
+}
+
+/// Adds `attribute` unless there is one of its name already: "If there is already
+/// an attribute on the token with the exact same name, then … the new attribute
+/// must be removed from the token."
+internal fn add_attribute(attributes: &mut List<Attribute>, attribute: Attribute) {
+    if attributes.len() == LIMIT {
+        return;
+    }
+    for let other of &attributes {
+        if other.name == attribute.name {
+            return;
+        }
+    }
+    attributes.push(attribute);
+}
+
+impl Tokenizer {
+    /// `b` bytes on, or 0 past the end.
+    fn peek(&self, b: i32 = 0) -> u8 {
+        return if self.at + b < self.text.len() { self.text.byte_at(self.at + b) } else { 0 };
+    }
+
+    fn at_end(&self) -> bool {
+        return self.at >= self.text.len();
+    }
+
+    fn since(&self, start: i32) -> StrSlice {
+        return self.text.slice(start, self.at);
+    }
+
+    fn rest(&self, at: i32) -> StrSlice {
+        return self.text.slice(at, self.text.len());
+    }
+
+    fn skip_space(&mut self) {
+        while is_space(self.peek()) {
+            self.at += 1;
+        }
+    }
+
+    /// Reads up to the next `b` and past it, or to the end, and gives what is
+    /// before it.
+    fn through(&mut self, b: u8) -> StrSlice {
+        let start = self.at;
+        while !self.at_end() && self.text.byte_at(self.at) != b {
+            self.at += 1;
+        }
+        let before = self.since(start);
+        self.at = i32::min(self.at + 1, self.text.len());
+        return before;
+    }
+
+    /// Whether `token` is next, in any case, which then is read.
+    fn eat(&mut self, token: String) -> bool {
+        let end = self.at + token.len();
+        let found = end <= self.text.len()
+            && self.text.is_char_boundary(end)
+            && self.text.slice(self.at, end).eq_ignore_ascii_case(token);
+        if found {
+            self.at = end;
+        }
+        return found;
+    }
+
+    /// The next token. `foreign` says whether the adjusted current node is in
+    /// another namespace than HTML's.
+    internal fn next(&mut self, foreign: bool) -> Token {
+        loop {
+            if !self.characters.is_empty() {
+                return self.run();
+            }
+            if !self.content matches { _::Data } {
+                self.element_text();
+                continue;
+            }
+            if self.at_end() {
+                return Token::End;
+            }
+            match self.peek() {
+                b'<' => if let Some(token) = self.markup(foreign) {
+                    return token;
+                },
+                b'&' => {
+                    let [characters, after] = read_reference(self.text, self.at, false);
+                    self.characters = characters;
+                    self.at = after;
+                },
+                _ => {
+                    let start = self.at;
+                    while !self.at_end() && self.peek() != b'<' && self.peek() != b'&' {
+                        self.at += 1;
+                    }
+                    self.characters = self.since(start);
+                },
+            }
+        }
+    }
+
+    /// The first of the characters read that one token holds.
+    fn run(&mut self) -> Token {
+        let text = self.characters;
+        let first = text.byte_at(0);
+        let space = is_text_space(first);
+        let mut end = 1;
+        while first != 0 && end < text.len() {
+            let b = text.byte_at(end);
+            if b == 0 || space && !is_text_space(b) {
+                break;
+            }
+            end += 1;
+        }
+        self.characters = text.slice(end, text.len());
+        let piece = text.slice(0, end);
+        return if first == 0 {
+            Token::Null;
+        } else if space {
+            Token::Space(piece);
+        } else {
+            Token::Text(piece);
+        };
+    }
+
+    /// Reads the text of an element up to its end tag, which is markup again.
+    fn element_text(&mut self) {
+        let start = self.at;
+        self.at = match self.content {
+            _::Script => self.script_end(),
+            _::Plaintext => self.text.len(),
+            _ => self.element_end(),
+        };
+        let text = self.since(start);
+        self.characters = if self.content matches { _::Rcdata } { decoded(text, false) } else { replaced(text) };
+        self.content = Content::Data;
+    }
+
+    /// Whether the `<` at `at` begins an appropriate end tag.
+    fn is_end_tag(&self, at: i32) -> bool {
+        let name = at + 2;
+        let after = name + self.last_start.len();
+        return !self.last_start.is_empty()
+            && after < self.text.len()
+            && self.text.byte_at(at + 1) == b'/'
+            && ends_tag_name(self.text.byte_at(after))
+            && self.text.slice(name, after).eq_ignore_ascii_case(self.last_start);
+    }
+
+    fn element_end(&self) -> i32 {
+        for let at of self.at..<self.text.len() {
+            if self.text.byte_at(at) == b'<' && self.is_end_tag(at) {
+                return at;
+            }
+        }
+        return self.text.len();
+    }
+
+    /// Where a script's text ends. Within `<!--` and `-->`, the "escaped"
+    /// states, a `<script>` takes an end tag of its own with it, the "double
+    /// escaped" ones.
+    fn script_end(&self) -> i32 {
+        let text = self.text;
+        let mut escaped = false;
+        let mut doubled = false;
+        let mut dashes = 0;
+        let mut at = self.at;
+        while at < text.len() {
+            let b = text.byte_at(at);
+            if b == b'<' && !doubled && self.is_end_tag(at) {
+                return at;
+            }
+            if !escaped {
+                escaped = b == b'<' && self.rest(at).starts_with("<!--");
+                dashes = 2;
+                at += if escaped { 4 } else { 1 };
+                continue;
+            }
+            at += 1;
+            if b == b'-' {
+                dashes += 1;
+                continue;
+            }
+            if b == b'>' && dashes >= 2 {
+                escaped = false;
+                doubled = false;
+            }
+            dashes = 0;
+            if b != b'<' {
+                continue;
+            }
+            if doubled {
+                if at >= text.len() || text.byte_at(at) != b'/' {
+                    continue;
+                }
+                at += 1;
+            }
+            let start = at;
+            while at < text.len() && text.byte_at(at).is_ascii_alphabetic() {
+                at += 1;
+            }
+            if at < text.len()
+                && ends_tag_name(text.byte_at(at))
+                && text.slice(start, at).eq_ignore_ascii_case("script") {
+                doubled = !doubled;
+                at += 1;
+            }
+        }
+        return text.len();
+    }
+
+    /// Reads what the `<` here begins, if that is a token.
+    fn markup(&mut self, foreign: bool) -> Option<Token> {
+        let next = self.peek(1);
+        if next.is_ascii_alphabetic() {
+            self.at += 1;
+            let tag = self.tag()?;
+            self.last_start = tag.name;
+            return Some(Token::StartTag(tag));
+        }
+        match next {
+            b'/' => {
+                let after = self.peek(2);
+                if after.is_ascii_alphabetic() {
+                    self.at += 2;
+                    return Some(Token::EndTag(self.tag()?));
+                }
+                if self.at + 2 < self.text.len() {
+                    self.at += 2;
+                    if after == b'>' {
+                        self.at += 1;
+                        return null;
+                    }
+                    return Some(self.bogus_comment());
+                }
+            },
+            b'!' => {
+                self.at += 2;
+                return self.declaration(foreign);
+            },
+            b'?' => {
+                self.at += 1;
+                return self.processing_instruction();
+            },
+            _ => {
+            },
+        }
+        // The `<`, or the `</` the text ends with, is text.
+        let start = self.at;
+        self.at += if next == b'/' { 2 } else { 1 };
+        self.characters = self.since(start);
+        return null;
+    }
+
+    /// Reads a tag from its name on. One the text ends within is no token.
+    fn tag(&mut self) -> Option<Tag> {
+        let start = self.at;
+        while !self.at_end() && !ends_tag_name(self.peek()) {
+            self.at += 1;
+        }
+        let mut tag = Tag { name: lowered(self.since(start)) };
+        loop {
+            self.skip_space();
+            if self.at_end() {
+                return null;
+            }
+            let b = self.peek();
+            if b == b'>' {
+                self.at += 1;
+                return Some(tag);
+            }
+            if b == b'/' {
+                self.at += 1;
+                tag.self_closing = self.peek() == b'>';
+                continue;
+            }
+            add_attribute(&mut tag.attributes, self.attribute());
+        }
+    }
+
+    fn attribute(&mut self) -> Attribute {
+        let start = self.at;
+        // A name may begin with `=`.
+        self.at += 1;
+        while !self.at_end() && !ends_tag_name(self.peek()) && self.peek() != b'=' {
+            self.at += 1;
+        }
+        let name = lowered(self.since(start));
+        self.skip_space();
+        if self.peek() != b'=' {
+            return Attribute { name, value: "" };
+        }
+        self.at += 1;
+        self.skip_space();
+        return Attribute { name, value: decoded(self.attribute_value(), true) };
+    }
+
+    /// An attribute's value as it is written, but for its quotes.
+    fn attribute_value(&mut self) -> StrSlice {
+        let quote = self.peek();
+        if quote == b'"' || quote == b'\'' {
+            self.at += 1;
+            return self.through(quote);
+        }
+        let start = self.at;
+        while !self.at_end() && !is_space(self.peek()) && self.peek() != b'>' {
+            self.at += 1;
+        }
+        return self.since(start);
+    }
+
+    /// The markup declaration open state, the `<!` already read.
+    fn declaration(&mut self, foreign: bool) -> Option<Token> {
+        if self.eat("--") {
+            return Some(Token::Comment(replaced(self.comment())));
+        }
+        if self.eat("DOCTYPE") {
+            return Some(Token::Doctype(self.doctype()));
+        }
+        if foreign && self.rest(self.at).starts_with("[CDATA[") {
+            self.at += 7;
+            let rest = self.rest(self.at);
+            let end = rest.find("]]>");
+            self.characters = rest.slice(0, end.unwrap_or(rest.len()));
+            self.at += self.characters.len() + if end matches { Some(_) } { 3 } else { 0 };
+            return null;
+        }
+        return Some(self.bogus_comment());
+    }
+
+    /// The bogus comment state: a comment of what is next, up to a `>`.
+    fn bogus_comment(&mut self) -> Token {
+        return Token::Comment(replaced(self.through(b'>')));
+    }
+
+    /// The data of a comment, its `<!--` already read.
+    fn comment(&mut self) -> StrSlice {
+        let start = self.at;
+        for let empty of [">", "->"] as List<String> {
+            if self.eat(empty) {
+                return "";
+            }
+        }
+        while !self.at_end() {
+            if self.peek() == b'-' && self.peek(1) == b'-' {
+                let data = self.since(start);
+                if self.peek(2) == b'>' {
+                    self.at += 3;
+                    return data;
+                }
+                if self.peek(2) == b'!' && self.peek(3) == b'>' {
+                    self.at += 4;
+                    return data;
+                }
+            }
+            self.at += 1;
+        }
+        // The text ends within a comment, and with what may begin its end.
+        let data = self.since(start);
+        for let end of ["--!", "--", "-"] as List<String> {
+            if let Some(before) = data.strip_suffix(end) {
+                return before;
+            }
+        }
+        return data;
+    }
+
+    /// The processing instruction open state, from the `?` on. One the text
+    /// ends within is no token.
+    fn processing_instruction(&mut self) -> Option<Token> {
+        let start = self.at;
+        self.at += 1;
+        let first = self.peek();
+        if first.is_ascii_alphabetic() || first == b'_' {
+            while self.peek().is_ascii_alphanumeric() || self.peek() == b'-' || self.peek() == b'_' {
+                self.at += 1;
+            }
+            let target = self.since(start + 1);
+            let b = self.peek();
+            let disallowed = target.eq_ignore_ascii_case("xml") || target.eq_ignore_ascii_case("xml-stylesheet");
+            if !disallowed && (is_space(b) || b == b'?' || b == b'>') {
+                self.skip_space();
+                let data = self.through(b'>');
+                if self.text.byte_at(self.at - 1) != b'>' {
+                    return null;
+                }
+                return Some(Token::ProcessingInstruction([target, data.trim_suffix("?")]));
+            }
+        }
+        if self.at_end() {
+            return null;
+        }
+        self.at = start;
+        return Some(self.bogus_comment());
+    }
+
+    /// The rest of a doctype, its `<!DOCTYPE` already read.
+    fn doctype(&mut self) -> DoctypeToken {
+        self.skip_space();
+        let start = self.at;
+        while !self.at_end() && !is_space(self.peek()) && self.peek() != b'>' {
+            self.at += 1;
+        }
+        let mut doctype = Doctype { name: lowered(self.since(start)), public_id: null, system_id: null };
+        self.skip_space();
+        // Whether all up to here is as it should be.
+        let mut sound = !doctype.name.is_empty() && !self.at_end();
+        if sound && self.peek() != b'>' {
+            if self.eat("PUBLIC") {
+                [doctype.public_id, sound] = self.identifier();
+                self.skip_space();
+                if sound && self.peek() != b'>' {
+                    [doctype.system_id, sound] = self.identifier();
+                }
+            } else {
+                sound = self.eat("SYSTEM");
+                if sound {
+                    [doctype.system_id, sound] = self.identifier();
+                }
+            }
+            self.skip_space();
+            sound = sound && !self.at_end();
+        }
+        self.through(b'>');
+        return DoctypeToken { doctype, force_quirks: !sound };
+    }
+
+    /// A doctype's quoted identifier, as far as it goes, and whether it ends with
+    /// its quote.
+    fn identifier(&mut self) -> [Option<StrSlice>, bool] {
+        self.skip_space();
+        let quote = self.peek();
+        if quote != b'"' && quote != b'\'' {
+            return [null, false];
+        }
+        self.at += 1;
+        let start = self.at;
+        while !self.at_end() && self.peek() != quote && self.peek() != b'>' {
+            self.at += 1;
+        }
+        let identifier = replaced(self.since(start));
+        let closed = self.peek() == quote;
+        if closed {
+            self.at += 1;
+        }
+        return [Some(identifier), closed];
+    }
+}

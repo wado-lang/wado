@@ -1,0 +1,251 @@
+//! A page as a tree.
+
+use { parse_document, parse_fragment } from "./builder.wado";
+use { Attribute, Doctype, Namespace, ProcessingInstruction, Quirks, value_of } from "./model.wado";
+use { is_text_space } from "./tokenizer.wado";
+use { Tree } from "./tree.wado";
+
+/// A page read whole. It never changes once read, so a copy of it, and each
+/// `Element` of it, shares the one it was read into.
+pub struct Document {
+    tree: Shared<Tree>,
+    quirks: Quirks,
+}
+
+/// What an element, or a document, holds.
+pub variant Node {
+    /// In a document alone.
+    Doctype(Doctype),
+    Element(Element),
+    /// Never empty, and never next to another.
+    Text(StrSlice),
+    Comment(StrSlice),
+    ProcessingInstruction(ProcessingInstruction),
+}
+
+/// An element of a page.
+pub struct Element {
+    tree: Shared<Tree>,
+    at: i32,
+}
+
+impl Document {
+    /// Reads `text` as a browser does, which makes a tree of any text there is.
+    pub fn parse<S: AsStrSlice>(text: S) -> Document {
+        let page = parse_document(text.as_str_slice());
+        return Document { tree: Shared::new(page.tree), quirks: page.quirks };
+    }
+
+    pub fn quirks(&self) -> Quirks {
+        return self.quirks;
+    }
+
+    /// The `html` element, which every page has, written or not.
+    pub fn root(&self) -> Element {
+        for let node of self.children() {
+            if let Element(element) = node {
+                return element;
+            }
+        }
+        return unreachable();
+    }
+
+    /// The doctype, the `html` element, and the comments and processing
+    /// instructions around them.
+    pub fn children(&self) -> Nodes {
+        return Nodes { tree: self.tree, next: self.tree.value.nodes[0].first };
+    }
+}
+
+impl Element {
+    /// Reads `text` as what is in an element named `context`, as a browser does
+    /// what a script sets `innerHTML` to. The same text may read otherwise in
+    /// another element: `<td>` is a cell in a `tr`, and nothing in a `div`.
+    pub fn parse<S: AsStrSlice, C: AsStrSlice = String>(
+        text: S,
+        context: C = "div",
+        namespace: Namespace = Namespace::Html,
+    ) -> Element {
+        let parsed = parse_fragment(text.as_str_slice(), context.as_str_slice(), namespace);
+        return Element { tree: Shared::new(parsed.tree), at: 1 };
+    }
+
+    /// The name, in lower case but for the few of SVG that are not, as
+    /// `foreignObject`.
+    pub fn name(&self) -> StrSlice {
+        return match &self.tree.value.nodes[self.at].item {
+            Element(item) => item.name,
+            _ => unreachable(),
+        };
+    }
+
+    pub fn namespace(&self) -> Namespace {
+        return match &self.tree.value.nodes[self.at].item {
+            Element(item) => item.namespace,
+            _ => unreachable(),
+        };
+    }
+
+    pub fn attributes(&self) -> List<Attribute> {
+        return match &self.tree.value.nodes[self.at].item {
+            Element(item) => item.attributes.value,
+            _ => unreachable(),
+        };
+    }
+
+    /// The value of the attribute `name`, empty where the page gives none.
+    pub fn attribute<S: AsStrSlice>(&self, name: S) -> Option<StrSlice> {
+        return match &self.tree.value.nodes[self.at].item {
+            Element(item) => value_of(&item.attributes.value, name.as_str_slice()),
+            _ => unreachable(),
+        };
+    }
+
+    /// Whether `class` is one of the names in the attribute `class`.
+    pub fn has_class<S: AsStrSlice>(&self, class: S) -> bool {
+        let class = class.as_str_slice();
+        let names = self.attribute("class").unwrap_or("");
+        let mut start = 0;
+        for let end of 0..=names.len() {
+            if end < names.len() && !is_text_space(names.byte_at(end)) {
+                continue;
+            }
+            if end > start && names.slice(start, end) == class {
+                return true;
+            }
+            start = end + 1;
+        }
+        return false;
+    }
+
+    /// The nodes directly in the element. A `template` has none: what the page
+    /// writes in one is its `contents`.
+    pub fn children(&self) -> Nodes {
+        return Nodes { tree: self.tree, next: if self.is_template() { null } else { self.first() } };
+    }
+
+    /// What a `template` holds for a script to make use of. Any other element
+    /// has nothing here.
+    pub fn contents(&self) -> Nodes {
+        return Nodes { tree: self.tree, next: if self.is_template() { self.first() } else { null } };
+    }
+
+    /// The elements among the children.
+    pub fn elements(&self) -> Elements {
+        return Elements { nodes: self.children() };
+    }
+
+    /// Every element in this one, at any depth, in the order the page has them.
+    pub fn descendants(&self) -> Descendants {
+        return Descendants {
+            walk: Walk { tree: self.tree, root: self.at, at: self.at },
+        };
+    }
+
+    /// All the text in the element, at any depth, scripts and styles included.
+    pub fn text(&self) -> String {
+        let mut out = "";
+        let mut walk = Walk { tree: self.tree, root: self.at, at: self.at };
+        while walk.advance() {
+            if let Text(text) = &self.tree.value.nodes[walk.at].item {
+                out.push_str(text);
+            }
+        }
+        return out;
+    }
+
+    fn first(&self) -> Option<i32> {
+        return self.tree.value.nodes[self.at].first;
+    }
+
+    fn is_template(&self) -> bool {
+        return self.tree.value.nodes[self.at].is_template();
+    }
+}
+
+/// The nodes directly in an element or a document.
+pub struct Nodes {
+    tree: Shared<Tree>,
+    next: Option<i32>,
+}
+
+impl Iterator for Nodes {
+    type Item = Node;
+
+    fn next(&mut self) -> Option<Node> {
+        let at = self.next?;
+        self.next = self.tree.value.nodes[at].next;
+        return Some(match &self.tree.value.nodes[at].item {
+            Doctype(doctype) => Node::Doctype(doctype),
+            Element(_) => Node::Element(Element { tree: self.tree, at }),
+            Text(text) => Node::Text(text.as_str_slice()),
+            Comment(text) => Node::Comment(text),
+            ProcessingInstruction(instruction) => Node::ProcessingInstruction(instruction),
+            _::Document => unreachable(),
+        });
+    }
+}
+
+/// The elements directly in an element.
+pub struct Elements {
+    nodes: Nodes,
+}
+
+impl Iterator for Elements {
+    type Item = Element;
+
+    fn next(&mut self) -> Option<Element> {
+        while let Some(node) = self.nodes.next() {
+            if let Element(element) = node {
+                return Some(element);
+            }
+        }
+        return null;
+    }
+}
+
+/// The elements in an element, at any depth.
+pub struct Descendants {
+    walk: Walk,
+}
+
+impl Iterator for Descendants {
+    type Item = Element;
+
+    fn next(&mut self) -> Option<Element> {
+        while self.walk.advance() {
+            if self.walk.tree.value.nodes[self.walk.at].item matches { Element(_) } {
+                return Some(Element { tree: self.walk.tree, at: self.walk.at });
+            }
+        }
+        return null;
+    }
+}
+
+/// A walk over all that is in the node `root`, in order.
+struct Walk {
+    tree: Shared<Tree>,
+    root: i32,
+    /// The node reached, which is `root` before the first one.
+    at: i32,
+}
+
+impl Walk {
+    /// Goes on to the next node, and answers whether there is one. At the last
+    /// one it stays.
+    fn advance(&mut self) -> bool {
+        if let Some(first) = self.tree.value.nodes[self.at].first && !self.tree.value.nodes[self.at].is_template() {
+            self.at = first;
+            return true;
+        }
+        let mut up = self.at;
+        while up != self.root {
+            if let Some(next) = self.tree.value.nodes[up].next {
+                self.at = next;
+                return true;
+            }
+            up = self.tree.value.nodes[up].parent.unwrap();
+        }
+        return false;
+    }
+}

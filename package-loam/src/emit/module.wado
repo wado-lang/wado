@@ -92,7 +92,7 @@ impl Prepared {
     /// have judged, says.
     fn built(&self, graph: &Graph<CoreNode>, checked: &Checked, rows: Option<Rows>) -> Result<Built, EmitError> {
         let held_symbols = Symbols::of(&self.carriers, &self.names, checked.counts, held_extent);
-        let mut symbols = held_symbols.padded(&self.padded, &self.padded_grown(), &self.conditions, &self.names);
+        let mut symbols = held_symbols.padded(&self.padded, &self.padded_grown(), &self.conditions);
         let mut plan = RowScope {};
         if let Some(r) = rows {
             symbols.along_rows(r.axis.name, r.axis.extent.poly().symbols());

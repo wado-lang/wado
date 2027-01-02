@@ -10,10 +10,22 @@
 
 ## `core:deflate`
 
-- [ ] A gzip member streamed under a `window_bits` below 15 is not shown to
-  end with no call failing, even where no distance in it reaches past that
-  window.
-- [ ] A fast decoder, proved equal to the spec one
+- [ ] `DeflateStream` is not translated, so no proof covers streaming
+  compression: a change to `update`, `flush`, `finish`, `params` or `reset`
+  breaks no theorem. Done when, however the input is split and wherever
+  `flush`, `params` or `reset` falls, `decode` decodes what the calls since the
+  last `reset` returned to the input given since it.
+- [ ] `InflateStream::next_stream` and `InflateStream::reset` are not proved.
+  Done when a stream after `next_stream` decodes the stream that follows, a
+  raw one with matches reaching into the previous output, and one after `reset`
+  decodes a new stream, as the spec does.
+- [ ] `compress_bound` is not proved, and is not a bound for every format:
+  `compress_bound(0)` is 13, while `compress` writes 20 bytes of gzip for an
+  empty input. Done when, for the formats it covers, no `compress` output is
+  longer than `compress_bound` of the input's length.
+- [ ] `inflate_sync_find` is not proved. Done when a theorem states which
+  offset it returns for the first sync point (`00 00 FF FF`) at or after
+  `start`, and that it returns `-1` where there is none.
 
 ## `wado lean`
 

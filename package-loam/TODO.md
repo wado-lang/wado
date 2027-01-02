@@ -61,10 +61,9 @@ beside the roadmap and holds no item up.
      output within the tolerance. Loam computes it as the dequantized weight and
      a product.
    - Control flow and recurrence: `Scan` as opset 8 defines it, over a
-     batch whose rows have lengths of their own, a `Scan` that stacks an output
-     along another axis than the first where its body declares no rank for it,
-     and a recurrence whose `Affine` or `ScaledTanh` is given no parameters, for
-     which ONNX states no default. Loam refuses the last three. It also refuses
+     batch whose rows have lengths of their own, and a recurrence whose `Affine`
+     or `ScaledTanh` is given no parameters, for which ONNX states no default.
+     Loam refuses both. It also refuses
      a `Loop` given neither a trip count nor a condition, which never ends, one
      that carries a tensor whose rank changes, and one in the branch of an `If`
      or the body of a `Scan` whose trip count the build does not know. The host
@@ -390,8 +389,10 @@ Work no roadmap item holds yet. It is unordered.
   checkpoint a tensor at a time rather than holding the model. Finished when
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
-- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs a
-  `GroupQueryAttention` that rotates part of each head, from the roadmap. Finished when
+- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. Each such layer
+  is an `If` on `sequence_length == 1`, and the branch of several tokens holds a
+  `Conv`, which runs on the host under WebGPU, between two copies. The tokenizer
+  normalizes to NFC and splits by a pattern Loam does not take. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the

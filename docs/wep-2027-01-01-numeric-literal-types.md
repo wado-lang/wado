@@ -1,6 +1,6 @@
 # WEP: The Type of a Numeric Literal
 
-Status: not implemented yet.
+Status: in progress. The [roadmap](#roadmap) says what is built.
 
 ## Context
 
@@ -117,10 +117,15 @@ The value is the text, so no type is too wide or too precise to read it. An
 - Any other literal is the text as written, without its `_`. So `1`, `1.0` and
   `1.50` stay apart for a type that tells them apart.
 - A leading `-` is part of the literal.
+- Arithmetic over literals, such as `1 + 2`, is a number and no literal.
 
 It is a `struct` because a newtype over `String` would let text and numbers mix.
 A string literal takes any newtype over `String`, so `i32::from("abc")` would
 compile. A newtype converts to its base, so `let s: String = 42` would too.
+
+It derives no `Eq`, `Ord`, `Hash`, `Serialize` or `Deserialize`. The text `9`
+sorts after `10`, and `1` differs from `1.0`, so a derived comparison would be
+wrong about the numbers. Swift's `StaticBigInt` has none either.
 
 There is one type and not one for integers and one for floats, because the
 spelling does not say what a literal can be: `1e10` is a whole number. What a
@@ -242,6 +247,8 @@ overflow. `from_str_lenient` follows the same rule.
 - `let w: W = 42` holds for a type with `From<i64>` alone, and is an error for
   one with both `From<i32>` and `From<i64>`, where it took the `i32` one.
 - `let x: i32 = 1.0` holds, where the decimal point alone made it an error.
+- A literal beside an `i32` is read as an `i32`, so `i / 2.0` is an integer
+  division, as it is in Go. An error there would be an exception to the one rule.
 - An integer type a program defines cannot refuse `1.5` by its type. Its `from`
   refuses it at run time.
 - `core:value::Value` implements `From<NumberLiteral>`, so
@@ -255,14 +262,17 @@ overflow. `from_str_lenient` follows the same rule.
 
 Each step writes its rules into the specification in the same change.
 
-- [ ] The prelude has `NumberLiteral`, and every built-in number type implements
-  `From` for it. The agreement test passes.
+- [x] The prelude has `NumberLiteral`, which a literal is where one is expected,
+  and every built-in number type implements `From` for it. The agreement test
+  passes. A written `T::from(lit)` still prefers an impl for a number, which
+  converts the literal at compile time.
 - [ ] `from_str` and `from_str_lenient` on a float type are an `Err` past the
   type's range. Each caller that reads an infinity from them builds it itself,
   as Jade's `Number` does for a number past `f64`.
 - [ ] `T::from(lit)` and `let x: T = lit` take one path, and the literal's own
   type comes first. The table in [Context](#tfromlit-and-let-x-t--lit-disagree)
-  has one column.
+  has one column. The compiler's conversion takes `1.0` at an integer, as the
+  library's does.
 - [ ] `core:value::Value` converts from `NumberLiteral`.
 - [ ] A literal at a type parameter converts through its bound, in lowering where
   the target is a number.

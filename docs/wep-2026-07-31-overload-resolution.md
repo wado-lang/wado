@@ -262,7 +262,7 @@ yields `Head` when its head is known and `Opaque(Inference)` when it is not.
 | anonymous struct / tuple literal / spread    | `Opaque(CompoundLiteral)`                                                                |
 | block, `with … do`                           | the trailing statement's class; no value there → `Exact(unit)`                           |
 | labeled block                                | `Opaque(Inference)` — it yields through `break label:`, not through its tail             |
-| `if`, `match`                                | the join of the branch classes                                                           |
+| `if`, `match`                                | what every branch can be                                                                 |
 | closure                                      | `Opaque(Closure)`                                                                        |
 | `e?`, tuple comprehension                    | `Opaque(Inference)`                                                                      |
 | parse-error placeholder                      | `Opaque(Unresolved)`                                                                     |
@@ -284,13 +284,13 @@ same rule the elaborator reads it back with: a tail expression, a tail `if` with
 an `else`, or a tail `match` — a trailing `if` chain is the shape an `else if`
 parses to, so reading only tail expressions would answer `unit` for it.
 
-Branches widen and operands sharpen, so the two composite rules move opposite
-ways through the lattice. The join for `if` / `match` is the least upper bound:
-when one side's set contains the other's the wider wins (an integer literal
-beside an `i32` is an integer literal), two exact types sharing a head widen to
-that `Head`, and anything else widens to the top. The meet for a primitive binary operator is the greatest
-lower bound, admissible because both operands and the result share one type
-there: an `Exact` operand pins the result, two literals keep the literal class.
+Branches and operands both sharpen. A parameter takes every branch of an `if` or
+a `match`, so the narrower class wins: an integer literal beside an `i32` is an
+`i32`. Two exact types sharing a head give that `Head`, and anything else is the
+top, as is a branch that is the top itself. The meet for a primitive binary
+operator is the greatest lower bound, admissible because both operands and the
+result share one type there: an `Exact` operand pins the result, two literals
+keep the literal class.
 
 Every rule delegates its hard question to a query that already exists —
 `lookup_function_return_type`, `lookup_method_info`,

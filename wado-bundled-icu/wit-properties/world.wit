@@ -1,7 +1,7 @@
 // The shippable `core:icu` surface: Unicode character properties as code point
-// ranges, collation, case mapping and grapheme segmentation. `wit/world.wit`
-// keeps the full spike surface. The `properties` interface is generated, into
-// `properties.wit`.
+// ranges, collation, case mapping, grapheme segmentation and normalization.
+// `wit/world.wit` keeps the full spike surface. The `properties` interface is
+// generated, into `properties.wit`.
 //
 // A locale crosses as its subtags, never as a tag to parse: each is its ASCII
 // bytes in a `u32`, first byte lowest, and an absent one is 0. `core:icu` has
@@ -56,9 +56,19 @@ interface segmenter {
   grapheme-count: func(text: string) -> u32;
 }
 
+// The normalization forms (UAX #15), which no locale tailors.
+interface normalizer {
+  nfc: func(text: string) -> string;
+  nfd: func(text: string) -> string;
+  nfkc: func(text: string) -> string;
+  nfkd: func(text: string) -> string;
+  is-nfc: func(text: string) -> bool;
+}
+
 world icu-properties {
   export properties;
   export collation;
   export casemap;
   export segmenter;
+  export normalizer;
 }

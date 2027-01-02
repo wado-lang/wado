@@ -44,6 +44,11 @@ use attended from "./attended.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use asked from "./asked.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use merged from "wado-lang:loam/tests/models/tiny-gpt2/merged/model.onnx"
     with {
         type: "onnx",
@@ -352,6 +357,24 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         note(`compiled merged ${length}`, deviation(&stepped.logits.data, &wanted.logits.data));
         past_device = stepped.cache;
         past_cpu = wanted.cache;
+    }
+
+    // An `If` on a length: each length's program records the branch it picks.
+    let mut asked_device = asked::Model::new(asked::Params::embedded(&mut device));
+    let mut asked_cpu = asked::Model::new(asked::Params::embedded(&mut cpu));
+    let state = Tensor::<f32, [asked::P0, asked::X1]> {
+        data: [10.0, 20.0],
+        extents: [1, 2],
+    };
+    for let length of [1, 3] as List<i32> {
+        let x = Tensor::<f32, [asked::S, asked::X1]> {
+            data: (0..<2 * length).into_iter().map(|i| i as f32).collect(),
+            extents: [length, 2],
+        };
+        let ran = asked::compute(&mut device, &x, &state, &mut asked_device).unwrap();
+        let wanted = asked::compute(&mut cpu, &x, &state, &mut asked_cpu).unwrap();
+        note(`compiled asked ${length} sums`, deviation(&ran.Y.data, &wanted.Y.data));
+        note(`compiled asked ${length} last`, deviation(&ran.Q.data, &wanted.Q.data));
     }
 
     for let times of [0, 1, 4] as List<i64> {

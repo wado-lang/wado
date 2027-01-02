@@ -1,24 +1,24 @@
-use { BpeTokenizer, PieceSplit, TokenSpelling, byte_chars, byte_token } from "../src/runtime/tokenizer.wado";
+use { nfc } from "core:icu";
+use { Gpt2Split, O200kSplit, PieceSplit, Qwen35Split, WholeSplit } from "../src/runtime/piece_split.wado";
+use { BpeTokenizer, byte_chars, byte_token } from "../src/runtime/tokenizer.wado";
 use { merges_bytes, order_bytes, tokens_bytes } from "../src/emit/tokenizer.wado";
 
-/// A tokenizer over `tokens` and `merges`, as a generated module builds one,
-/// splitting text as its spelling's own tokenizers do.
-fn built(
+/// A tokenizer over `tokens` and `merges`, as a generated module builds one.
+fn built<S: PieceSplit>(
     tokens: &List<String>,
     merges: List<[i32, i32, i32]>,
     specials: List<String>,
-    spelling: TokenSpelling,
+    split: S,
     unknown: i32,
     prefix: List<i32>,
-) -> BpeTokenizer {
-    let split = if spelling matches { _::Pieces } { PieceSplit::Whole } else { PieceSplit::Gpt2 };
+) -> BpeTokenizer<S> {
     return BpeTokenizer::new(
         &tokens_bytes(&tokens),
         &order_bytes(&tokens),
         &merges_bytes(&merges),
         specials,
-        spelling,
         split,
+        null,
         false,
         unknown,
         prefix,
@@ -29,7 +29,7 @@ fn built(
 /// character, then `whole`, which take the ids from 256 and no merge makes:
 /// a piece is one of them only where `ignore_merges` takes a piece the
 /// vocabulary spells whole.
-fn splitting(split: PieceSplit, whole: List<String>, ignore_merges: bool) -> BpeTokenizer {
+fn splitting<S: PieceSplit>(split: S, whole: List<String>, ignore_merges: bool) -> BpeTokenizer<S> {
     let mut tokens: List<String> = byte_chars().into_iter().map(|c| String::from(c)).collect();
     tokens.extend(&whole);
     return BpeTokenizer::new(
@@ -37,8 +37,8 @@ fn splitting(split: PieceSplit, whole: List<String>, ignore_merges: bool) -> Bpe
         &order_bytes(&tokens),
         &merges_bytes(&[]),
         [],
-        TokenSpelling::ByteLevel,
         split,
+        null,
         ignore_merges,
         -1,
         [],
@@ -46,7 +46,7 @@ fn splitting(split: PieceSplit, whole: List<String>, ignore_merges: bool) -> Bpe
 }
 
 test "o200k's pattern splits words, their leading space, digits by three, and line breaks" {
-    let t = splitting(PieceSplit::O200k, ["Hello", "ĠWorld", "123", "45", "ĊĊ", "Ġbar"], true);
+    let t = splitting(O200kSplit::new(), ["Hello", "ĠWorld", "123", "45", "ĊĊ", "Ġbar"], true);
     assert t.encode(&"Hello World") == [256, 257] as List<i32>;
     assert t.encode(&"12345") == [258, 259] as List<i32>;
     assert t.encode(&"a\n\nb") == [97, 260, 98] as List<i32>;
@@ -56,37 +56,79 @@ test "o200k's pattern splits words, their leading space, digits by three, and li
 
 test "o200k's pattern keeps a contraction with its word, in either case, and GPT-2's splits it off" {
     let whole: List<String> = ["they're", "THEY'RE", "they", "'re"];
-    let o200k = splitting(PieceSplit::O200k, whole, true);
+    let o200k = splitting(O200kSplit::new(), whole, true);
     assert o200k.encode(&"they're") == [256] as List<i32>;
     assert o200k.encode(&"THEY'RE") == [257] as List<i32>;
-    assert splitting(PieceSplit::Gpt2, whole, true).encode(&"they're") == [258, 259] as List<i32>;
+    assert splitting(Gpt2Split::new(), whole, true).encode(&"they're") == [258, 259] as List<i32>;
 }
 
 test "o200k's pattern ends a lowercase word at a capital, and takes line breaks after punctuation" {
-    let t = splitting(PieceSplit::O200k, ["parse", "HTML", "Ġ{Ċ"], true);
+    let t = splitting(O200kSplit::new(), ["parse", "HTML", "Ġ{Ċ"], true);
     assert t.encode(&"parseHTML") == [256, 257] as List<i32>;
     assert t.encode(&" {\n") == [258] as List<i32>;
 }
 
+test "Qwen's pattern splits off a contraction in either case, and takes each digit alone" {
+    let t = splitting(Qwen35Split::new(), ["They", "'RE", "Hello", "ĠWorld", "12"], true);
+    assert t.encode(&"They'RE") == [256, 257] as List<i32>;
+    assert t.encode(&"Hello World") == [258, 259] as List<i32>;
+    assert t.encode(&"12") == [49, 50] as List<i32>;
+}
+
+test "Qwen's pattern keeps a mark in its word, and takes one character before it but a line break" {
+    let t = splitting(Qwen35Split::new(), ["xÌģy", "(ab", "Ċab"], true);
+    assert t.encode(&"x\u{301}y") == [256] as List<i32>;
+    assert t.encode(&"(ab") == [257] as List<i32>;
+    assert t.encode(&"\nab") == [10, 97, 98] as List<i32>;
+}
+
+test "Qwen's pattern takes line breaks after punctuation, but no slash" {
+    let t = splitting(Qwen35Split::new(), ["Ġ{Ċ", ";/", ";Ċ/"], true);
+    assert t.encode(&" {\n") == [256] as List<i32>;
+    assert t.encode(&";/") == [257] as List<i32>;
+    assert t.encode(&";\n/") == [59, 10, 47] as List<i32>;
+}
+
+test "text is composed before it is split, but not where an added token stands" {
+    let special = "e\u{301}>";
+    let mut tokens: List<String> = byte_chars().into_iter().map(|c| String::from(c)).collect();
+    tokens.extend(&(["Ã©", special] as List<String>));
+    let normalizing = |normalize: Option<fn(String) -> String>| {
+        return BpeTokenizer::new(
+            &tokens_bytes(&tokens),
+            &order_bytes(&tokens),
+            &merges_bytes(&[]),
+            [special],
+            Qwen35Split::new(),
+            normalize,
+            true,
+            -1,
+            [],
+        );
+    };
+    assert normalizing(Option::Some(nfc)).encode(&"e\u{301} e\u{301}>") == [256, 32, 257] as List<i32>;
+    assert normalizing(null).encode(&"e\u{301}").len() == 3;
+}
+
 test "a piece the vocabulary spells whole is that token only where merges are ignored" {
-    assert splitting(PieceSplit::O200k, ["Hello"], false).encode(&"Hello") == [72, 101, 108, 108, 111] as List<i32>;
+    assert splitting(O200kSplit::new(), ["Hello"], false).encode(&"Hello") == [72, 101, 108, 108, 111] as List<i32>;
 }
 
 /// A byte-level tokenizer over every byte's character, the merge `a b`, and
 /// `specials`, which take the ids after `ab`.
-fn tokenizer(specials: List<String>) -> BpeTokenizer {
+fn tokenizer(specials: List<String>) -> BpeTokenizer<Gpt2Split> {
     let mut tokens: List<String> = byte_chars().into_iter().map(|c| String::from(c)).collect();
     tokens.push("ab");
     tokens.extend(&specials);
     return built(&tokens, [
         [97, 98, 256],
-    ], specials, TokenSpelling::ByteLevel, -1, []);
+    ], specials, Gpt2Split::new(), -1, []);
 }
 
 /// A SentencePiece tokenizer: `<unk>`, `<bos>`, every byte's `<0xXX>` token,
 /// then `▁`, `a`, `b`, `▁a`, `▁ab` and `é`, with `▁ a` merging before `▁a b`.
 /// Every encoding starts with `<bos>`.
-fn pieces() -> BpeTokenizer {
+fn pieces() -> BpeTokenizer<WholeSplit> {
     let mut tokens: List<String> = ["<unk>", "<bos>"];
     for let b of 0..<256 {
         tokens.push(byte_token(b));
@@ -95,15 +137,15 @@ fn pieces() -> BpeTokenizer {
     return built(&tokens, [
         [258, 259, 261],
         [261, 260, 262],
-    ], ["<bos>"], TokenSpelling::Pieces, 0, [1]);
+    ], ["<bos>"], WholeSplit::new(), 0, [1]);
 }
 
 /// A byte-level tokenizer over every byte's character, then `joined`, which
 /// take the ids from 256, made by `merges` in rank order.
-fn merging(joined: List<String>, merges: List<[i32, i32, i32]>) -> BpeTokenizer {
+fn merging(joined: List<String>, merges: List<[i32, i32, i32]>) -> BpeTokenizer<Gpt2Split> {
     let mut tokens: List<String> = byte_chars().into_iter().map(|c| String::from(c)).collect();
     tokens.extend(&joined);
-    return built(&tokens, merges, [], TokenSpelling::ByteLevel, -1, []);
+    return built(&tokens, merges, [], Gpt2Split::new(), -1, []);
 }
 
 test "every place a pair stands merges in its round, left to right" {
@@ -127,7 +169,7 @@ test "a pair a merge forms merges by its own rank" {
 
 #[expect_trap]
 test "SentencePiece's spelling needs the bytes' tokens or an unknown token" {
-    built(&["a"], [], [], TokenSpelling::Pieces, -1, []);
+    built(&["a"], [], [], WholeSplit::new(), -1, []);
 }
 
 test "a pair the merges rank merges, and the rest stay bytes" {
@@ -176,13 +218,13 @@ test "SentencePiece's spelling decodes an added token's ▁ as a space" {
         tokens.push(byte_token(b));
     }
     tokens.push("▁▁");
-    let t = built(&tokens, [], ["▁▁"], TokenSpelling::Pieces, 0, []);
+    let t = built(&tokens, [], ["▁▁"], WholeSplit::new(), 0, []);
     assert t.encode(&"▁▁") == [257] as List<i32>;
     assert t.decode(&[257]) == "  ";
 }
 
 test "a token the vocabulary repeats encodes as its lowest id" {
     let tokens: List<String> = ["<unk>", "b", "a", "c", "a"];
-    let t = built(&tokens, [], [], TokenSpelling::Pieces, 0, []);
+    let t = built(&tokens, [], [], WholeSplit::new(), 0, []);
     assert t.encode(&"abc") == [2, 1, 3] as List<i32>;
 }
