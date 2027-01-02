@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798890322771,
+  "lastUpdate": 1798895104172,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110761,6 +110761,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/00e29a1864030c13c3f048eda61426c8f9af2b6b"
         },
         "date": 1798890322208,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cb6991312310b394eff6eb2038c6702a2408500b",
+          "message": "Merge pull request #3509 from wado-lang/chore/wasi-gfx-wgpu31\n\nchore(run-webgpu): move to wgpu 31, halving the patches its fork carries",
+          "timestamp": "2027-01-02T12:19:08Z",
+          "tree_id": "2477c9e2e2172d8402f41a025841261c6d954851",
+          "url": "https://github.com/wado-lang/wado/commit/cb6991312310b394eff6eb2038c6702a2408500b"
+        },
+        "date": 1798895103380,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
