@@ -1112,7 +1112,10 @@ test "decode: a decimal fraction (RFC 8949 §3.4.4)" {
 }
 
 test "decode: a decimal fraction cut short" {
-    for let item of ["", "c4", "c4 82", "c4 82 01", "c4 82 01 c2", "c4 82 01 c2 42 01"] as List<String> {
+    let items: List<String> = [
+        "", "c4", "c4 82", "c4 82 01", "c4 82 01 c2", "c4 82 01 c2 42 01", "c4 9f", "c4 9f 01", "c4 9f 01 05",
+    ];
+    for let item of items {
         assert fails_with::<NumberLiteral>(item, Eof), item;
         assert fails_with::<Value>(item, Eof), item;
     }
