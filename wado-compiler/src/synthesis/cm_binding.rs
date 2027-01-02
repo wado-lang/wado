@@ -16,7 +16,7 @@ mod call_rewrite;
 mod task_return;
 pub(crate) mod types;
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::slice::from_ref;
 
@@ -81,8 +81,7 @@ mod payload_validation {
     use crate::tir_visitor::TirRefVisitor;
     use crate::type_table::TypeTable;
 
-    use super::{NamedPayloadFinder, PayloadJudge};
-    use crate::synthesis::cm_binding::reachable_from_export_bindings;
+    use super::{KeptByWorld, NamedPayloadFinder, PayloadJudge};
 
     /// Witness that a scan ran while the TIR still carried the pristine
     /// `future-new` / `stream-new` shape it matches, which the rewrite that
@@ -91,11 +90,11 @@ mod payload_validation {
     pub struct PayloadsValidated(());
 
     /// The first payload in `functions` that `judge_of` its function refuses.
-    fn first_unresolvable(
+    fn first_unresolvable<'a>(
         tt: &TypeTable,
         registry: &CmInterfaceRegistry,
         functions: &[Rc<RefCell<TirFunction>>],
-        judge_of: impl Fn(&TirFunction) -> Option<PayloadJudge>,
+        judge_of: impl Fn(&TirFunction) -> Option<PayloadJudge<'a>>,
     ) -> Option<SynthesisError> {
         for func_rc in functions {
             let func = func_rc.borrow();
@@ -106,7 +105,7 @@ mod payload_validation {
                 tt,
                 registry,
                 judge,
-                anchor: func.span,
+                func: &func,
                 found: None,
             };
             finder.visit_block(body);
@@ -135,14 +134,9 @@ mod payload_validation {
         flat: &FlatPackage,
         from: usize,
     ) -> Result<PayloadsValidated, SynthesisError> {
-        let reachable = reachable_from_export_bindings(flat);
+        let world = KeptByWorld::new(flat);
         let tt = flat.type_table.borrow();
-        let judge_of = |func: &TirFunction| {
-            let key = (func.module_source.clone(), func.name.clone());
-            Some(PayloadJudge::Concrete {
-                kept: reachable.contains(&key),
-            })
-        };
+        let judge_of = |_: &TirFunction| Some(PayloadJudge::Concrete(&world));
         match first_unresolvable(
             &tt,
             &flat.cm_interface_registry,
@@ -218,27 +212,45 @@ impl TirRefVisitor for CalleeCollector {
     }
 }
 
+/// The functions the active world keeps, collected when first asked for.
+struct KeptByWorld<'a> {
+    flat: &'a FlatPackage,
+    reachable: OnceCell<IndexSet<FunctionKey>>,
+}
+
+impl<'a> KeptByWorld<'a> {
+    fn new(flat: &'a FlatPackage) -> Self {
+        Self {
+            flat,
+            reachable: OnceCell::new(),
+        }
+    }
+
+    fn keeps(&self, func: &TirFunction) -> bool {
+        self.reachable
+            .get_or_init(|| reachable_from_export_bindings(self.flat))
+            .contains(&(func.module_source.clone(), func.name.clone()))
+    }
+}
+
 /// What a function can say of the payloads it names.
 #[derive(Clone, Copy)]
-enum PayloadJudge {
+enum PayloadJudge<'a> {
     /// A template judges each payload it writes closed. One it leaves open is
     /// each instance's to judge.
     Template,
-    /// Every payload is concrete.
-    Concrete {
-        /// Whether the world keeps the function: a record's resolvability
-        /// depends on the world, unlike classifiability.
-        kept: bool,
-    },
+    /// Every payload is concrete. A record's resolvability depends on whether
+    /// the world keeps the function, unlike classifiability.
+    Concrete(&'a KeptByWorld<'a>),
 }
 
 struct NamedPayloadFinder<'a> {
     tt: &'a TypeTable,
     registry: &'a CmInterfaceRegistry,
-    judge: PayloadJudge,
-    /// Where a site the compiler wrote (a drop at the end of a scope) is
-    /// reported: the function holding it.
-    anchor: Span,
+    judge: PayloadJudge<'a>,
+    /// The function searched, where a site the compiler wrote (a drop at the
+    /// end of a scope) is reported.
+    func: &'a TirFunction,
     /// Why the first site found cannot lower, and where it is.
     found: Option<(String, Span)>,
 }
@@ -247,46 +259,45 @@ impl TirRefVisitor for NamedPayloadFinder<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         if self.found.is_none() {
             let span = if expr.span.is_synthetic() {
-                self.anchor
+                self.func.span
             } else {
                 expr.span
             };
             self.found =
-                unresolvable_future_stream_payload(self.tt, self.registry, expr, self.judge)
-                    .map(|message| (message, span));
+                self.rejection(expr).map(|message| (message, span));
         }
         self.walk_expr(expr);
     }
 }
 
-fn unresolvable_future_stream_payload(
-    tt: &TypeTable,
-    registry: &CmInterfaceRegistry,
-    expr: &TirExpr,
-    judge: PayloadJudge,
-) -> Option<String> {
-    let (payload, is_future) = future_stream_payload_site(tt, expr)?;
-    let kept = match judge {
-        PayloadJudge::Template if !tt.is_concrete(payload) => return None,
-        PayloadJudge::Template => false,
-        PayloadJudge::Concrete { kept } => {
-            assert!(tt.is_concrete(payload), "monomorphization closes a payload");
-            kept
+impl NamedPayloadFinder<'_> {
+    /// Why the payload `expr` names cannot lower, where it names one.
+    fn rejection(&self, expr: &TirExpr) -> Option<String> {
+        let tt = self.tt;
+        let (payload, is_future) = future_stream_payload_site(tt, expr)?;
+        match self.judge {
+            PayloadJudge::Template if !tt.is_concrete(payload) => return None,
+            PayloadJudge::Template => {}
+            PayloadJudge::Concrete(world) => {
+                assert!(tt.is_concrete(payload), "monomorphization closes a payload");
+                if let Some(name) = unresolvable_record_in_payload(tt, self.registry, payload)
+                    && world.keeps(self.func)
+                {
+                    return Some(format!(
+                        "record type `{name}` is used as a `future` / `stream` payload, \
+                         which is only supported in library (`--lib`) components"
+                    ));
+                }
+            }
         }
-    };
-    if kept && let Some(name) = unresolvable_record_in_payload(tt, registry, payload) {
-        return Some(format!(
-            "record type `{name}` is used as a `future` / `stream` payload, \
-             which is only supported in library (`--lib`) components"
-        ));
+        if is_future {
+            return future_payload_rejection(tt, payload);
+        }
+        if is_cm_record_stream_element(tt, payload) {
+            return None;
+        }
+        stream_payload_rejection(tt, payload)
     }
-    if is_future {
-        return future_payload_rejection(tt, payload);
-    }
-    if is_cm_record_stream_element(tt, payload) {
-        return None;
-    }
-    stream_payload_rejection(tt, payload)
 }
 
 /// Two shapes name a payload: a `new()` static call, and a CM method on a

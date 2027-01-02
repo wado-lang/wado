@@ -359,11 +359,11 @@ fn refuse_instances<H: CompilerHost>(
     if refused { Err(Bail) } else { Ok(()) }
 }
 
-/// Bind the `#[cm]` calls of every function, now that `mono` made their payloads
+/// Bind the `#[cm]` calls of every function, now that `mono` made their types
 /// concrete. An installed handler claims a call before the CM binding does. The
-/// helpers that binding mints call generics of their own, whose new instances
-/// hold `#[cm]` calls in turn (a stream lift's `List<R>::push` drops an `R`), so
-/// binding and instantiating repeat until an instantiation adds nothing.
+/// adapters and helpers that binding mints hold `#[cm]` calls of their own, and
+/// call generics whose new instances do (a stream lift's `List<R>::push` drops
+/// an `R`), so binding and instantiating repeat until neither adds a function.
 fn bind_monomorphized<H: CompilerHost>(
     flat: &mut FlatPackage,
     mono: &mut Monomorphization,
