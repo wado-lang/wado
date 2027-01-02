@@ -8,6 +8,20 @@
 - [ ] `package-re`, redesigned. Done when its matcher is proved to answer as
   ECMA-262's pattern semantics answer, for every pattern it accepts.
 
+## `core:deflate`
+
+- [ ] `DeflateStream` is not translated, so no proof covers streaming
+  compression: a change to `update`, `flush`, `finish`, `params` or `reset`
+  breaks no theorem. Done when what the calls return, however the input is
+  split and wherever `flush` or `params` falls, `decode` decodes to the input.
+- [ ] `InflateStream::next_stream` and `InflateStream::reset` are not proved,
+  so a stream decoding a second gzip member, or reused after `reset`, is not
+  shown to decode as the spec does.
+- [ ] `inflate_sync_find` and `compress_bound` are not proved: no theorem says
+  `compress_bound` bounds what `compress` writes, or that `inflate_sync_find`
+  returns the offset past the first sync point (`00 00 FF FF`) at or after
+  `start`.
+
 ## `wado lean`
 
 - [ ] Prove that a Wasm build does what its translation does, on the Lean model
