@@ -70,9 +70,20 @@ fn add_first(c: Shared<Point>, n: i32, p: &Point) -> i32 {
     return p.x + n;
 }
 
+global mut CELL: Shared<Point> = Shared::new(Point { x: 1, y: 2 });
+
+fn renew() -> i32 { return replace(&mut CELL); }
+
+fn add_default(c: Shared<Point>, p: &Point, n: i32 = renew()) -> i32 {
+    c.value.x = 99;
+    return p.x + n;
+}
+
 test "a cell replaced by a later argument" {
     let mut c = Shared::new(Point { x: 1, y: 2 });
     assert add_first(c, replace(&mut c), &c.value) == 6;
+    let sum = add_default(CELL, &CELL.value);
+    assert sum == 6;
 }
 
 fn past_one(n: &mut i32) -> bool {

@@ -11,9 +11,9 @@ use crate::semantics::Semantics;
 use crate::source_place::runs_nothing;
 use std::rc::Rc;
 
-/// The fields a place a callee writes may lie under. A recursive call can name a
-/// deeper one each time round, where a type holds itself.
-const DEEPEST: usize = 16;
+/// The fields a place a callee writes may lie under. Where a type holds itself,
+/// a recursive call names a deeper one each time round, down each such field.
+const DEEPEST: usize = 6;
 
 pub(super) struct CertainWrites<'a> {
     sem: &'a Semantics,
@@ -49,6 +49,16 @@ impl<'a> Callee<'a> {
             Callee::Function(function) => function.params.iter().position(|p| p.id == root),
             Callee::Closure(closure) => closure.params.iter().position(|p| p.id == root),
         }
+    }
+
+    /// Whether the defaults that a call of `given` arguments leaves to fill in
+    /// certainly run nothing. A trait's method has them in the trait.
+    fn defaults_run_nothing(self, given: usize) -> bool {
+        let filled = match self {
+            Callee::Function(function) => &function.params[given..],
+            Callee::Closure(_) => &[],
+        };
+        (filled.iter()).all(|param| param.default.as_ref().is_some_and(runs_nothing))
     }
 
     fn body(self) -> Option<Body<'a>> {
@@ -120,7 +130,17 @@ impl<'a> CertainWrites<'a> {
         places
             .iter()
             .filter_map(|place| match callee.param(place.root) {
-                Some(param) => in_cell_given(self.sem, args.get(param..)?, place),
+                Some(param) => {
+                    let (arg, later) = args.get(param..)?.split_first()?;
+                    let held = in_cell_given(self.sem, arg, place)?;
+                    // The callee has the cell there was before what is
+                    // evaluated later replaced it.
+                    let same = held.stays()
+                        || arg.lent.is_some()
+                        || later.iter().all(|given| runs_nothing(given.expr))
+                            && callee.defaults_run_nothing(args.len());
+                    same.then_some(held)
+                }
                 None => Some(place.clone()),
             })
             .collect()
@@ -197,20 +217,11 @@ enum Walked {
     Once,
 }
 
-/// `place`, in the cell a parameter given the first of `args` leads to, as the
-/// caller names it. The others are evaluated after that one.
-fn in_cell_given(sem: &Semantics, args: &[Given<'_>], place: &Place) -> Option<Place> {
-    let (arg, later) = args.split_first()?;
+/// `place`, in the cell a parameter given `arg` leads to, as the caller names it.
+fn in_cell_given(sem: &Semantics, arg: &Given<'_>, place: &Place) -> Option<Place> {
     let given = moved(arg.expr).unwrap_or(arg.expr);
     match named(sem, given)? {
-        Named::Variable(base) => {
-            let held = base.in_cell(sem, given)?;
-            // The callee has the cell there was before a later one replaced it.
-            let same = held.stays()
-                || arg.lent.is_some()
-                || later.iter().all(|given| runs_nothing(given.expr));
-            same.then(|| held.holding(place))
-        }
+        Named::Variable(base) => Some(base.in_cell(sem, given)?.holding(place)),
         // A cell inside a cell may have been replaced.
         Named::Held { .. } => None,
     }
