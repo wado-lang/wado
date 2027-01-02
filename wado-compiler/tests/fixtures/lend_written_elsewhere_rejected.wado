@@ -121,6 +121,35 @@ fn look(p: &mut Point) -> i32 { return p.x; }
 
 fn look_beside(p: &Point, c: Shared<Point>) -> bool { return look(&mut c.value) == p.x; }
 
+// Functions that call one another each write what the others certainly do,
+// whichever a caller reaches first.
+fn odd(n: i32) { ORIGIN.x = n; if n > 0 { even(n - 1); } }
+fn even(n: i32) { odd(n); }
+fn after_odd(p: &Point) -> i32 { odd(0); return p.x; }
+fn after_even(p: &Point) -> i32 { even(0); return p.x; }
+
+test "the callee reached first changes nothing" {
+    after_odd(&ORIGIN);
+    after_even(&ORIGIN);
+}
+
+// What no path reaches is judged as written.
+fn unfinished(mut xs: List<i32>) {
+    if xs.is_empty() { return; for let x of &xs { xs.push(x); } }
+    panic("todo");
+    swap(&mut ORIGIN.x, &mut ORIGIN.x);
+}
+
+// Another cell may replace one in a `mut` variable, but not within one call.
+impl Holder {
+    fn twice(&mut self) { two(&mut self.cell.value, &self.cell.value); }
+}
+
+test "a cell in a mutable variable" {
+    let mut c = Shared::new(Point { x: 1, y: 2 });
+    add(&c.value, c);
+}
+
 __DATA__
 {
   "compile_error": ":42:24: analysis error: `&mut c.value` and `&c.value` are of one place, and this call holds both at once",
@@ -145,6 +174,12 @@ __DATA__
     ":69:29: analysis error: this call writes what `&c.value` lends, until the arm ends",
     ":70:29: analysis error: this call writes what `&d.value` lends, until the arm ends",
     ":72:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
-    ":73:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route"
+    ":73:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":132:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":133:5: analysis error: this call is lent `&ORIGIN`, and writes there by another route",
+    ":138:51: analysis error: `xs` is written while `&xs` is lent, until the loop ends",
+    ":140:30: analysis error: `&mut ORIGIN.x` and `&mut ORIGIN.x` are of one place, and this call holds both at once",
+    ":145:54: analysis error: `&mut self.cell.value` and `&self.cell.value` are of one place, and this call holds both at once",
+    ":150:5: analysis error: this call is lent `&c.value`, and writes there by another route"
   ]
 }

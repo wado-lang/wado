@@ -21,8 +21,11 @@ pub(super) struct Place {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Storage {
     Variable,
-    /// The one cell on the way holds the place.
+    /// The one cell on the way holds the place, and stays the same one.
     Cell,
+    /// [`Self::Cell`], but another may replace the cell, so two uses are of one
+    /// place only at one moment.
+    ReplaceableCell,
 }
 
 impl Place {
@@ -61,9 +64,33 @@ impl Place {
             && self.fields.iter().zip(&other.fields).all(|(a, b)| a == b)
     }
 
+    /// Whether the place is the same one at any later moment.
+    pub(super) fn stays(&self) -> bool {
+        self.storage != Storage::ReplaceableCell
+    }
+
     /// Whether code that does not name the variable may reach the place.
     pub(super) fn is_reached_anywhere(&self, sem: &Semantics) -> bool {
-        self.storage == Storage::Cell || self.is_in_global(sem)
+        self.storage != Storage::Variable || self.is_in_global(sem)
+    }
+
+    /// What the cell holds that `expr` names at this place, or `None` where a
+    /// subscript leaves open which cell that is.
+    pub(super) fn in_cell(&self, sem: &Semantics, expr: &Expr) -> Option<Self> {
+        if self.element {
+            return None;
+        }
+        let replaceable = !is_immutable(sem, self.root)
+            || sem.lends(source_place::innermost(expr)) == Some(RefKind::Mut);
+        let storage = if replaceable {
+            Storage::ReplaceableCell
+        } else {
+            Storage::Cell
+        };
+        Some(Self {
+            storage,
+            ..self.clone()
+        })
     }
 
     pub(super) fn is_in_global(&self, sem: &Semantics) -> bool {
@@ -100,13 +127,7 @@ pub(super) fn named(sem: &Semantics, expr: &Expr) -> Option<Named> {
         .is_some_and(|ty| sem.types.is_cell(sem.types.peel_refs(ty)));
     Some(match named(sem, base)? {
         Named::Variable(holder) if in_cell => Named::Held {
-            held: names_one_cell(sem, base, &holder).then(|| {
-                Place {
-                    storage: Storage::Cell,
-                    ..holder.clone()
-                }
-                .at(field)
-            }),
+            held: holder.in_cell(sem, base).map(|held| held.at(field)),
             holder,
         },
         Named::Variable(place) => Named::Variable(place.at(field)),
@@ -115,15 +136,6 @@ pub(super) fn named(sem: &Semantics, expr: &Expr) -> Option<Named> {
             held: held.filter(|_| !in_cell).map(|held| held.at(field)),
         },
     })
-}
-
-/// Whether `expr`, which names the cell at `holder`, names the same one
-/// wherever it is written: nothing replaces the cell in an immutable variable,
-/// and a subscript does not say which element it names.
-pub(super) fn names_one_cell(sem: &Semantics, expr: &Expr, holder: &Place) -> bool {
-    is_immutable(sem, holder.root)
-        && !holder.element
-        && sem.lends(source_place::innermost(expr)) != Some(RefKind::Mut)
 }
 
 /// Whether nothing assigns the variable at `root` anew.

@@ -75,7 +75,7 @@ impl Use<'_> {
     /// from anywhere may, since it writes nothing that is lent.
     fn breaks(&self, lent: &Self, sem: &Semantics) -> bool {
         let harmless = self.access == Access::Read && self.place.is_reached_anywhere(sem);
-        !harmless && self.conflicts(lent)
+        !harmless && lent.place.stays() && self.conflicts(lent)
     }
 
     fn spelled(&self) -> String {
@@ -342,7 +342,7 @@ impl<'a> Checker<'_, 'a> {
             .flat_map(|operand| &operand.uses)
             .map(|lent| (lent, None));
         let around = (self.lasting.iter())
-            .filter(|lasting| lasting.depth == depth)
+            .filter(|lasting| lasting.depth == depth && lasting.lent.place.stays())
             .map(|lasting| (&lasting.lent, Some(lasting.until)));
         let mut lends = (to_call.chain(around))
             .filter(|(lent, _)| lent.place.is_reached_anywhere(self.sem))
@@ -397,8 +397,12 @@ impl<'a> Checker<'_, 'a> {
 }
 
 impl<'a> Check<'a> for Checker<'_, 'a> {
-    /// Which lends last is the syntax's to say, whatever path leads here.
+    /// Which lends last is the syntax's to say, whatever path leads here, if any.
     type Fact = ();
+
+    fn unreached(&self) -> Option<()> {
+        Some(())
+    }
 
     fn place(&mut self, expr: &'a Expr, access: Access, (): &mut ()) {
         if self.lasting.is_empty() && self.closures.is_empty() && self.guarded.is_empty() {

@@ -2,7 +2,7 @@
 //! returns, through the calls that one makes too.
 
 use super::given::{Given, arguments};
-use super::place::{Named, Place, Storage, is_immutable, named, names_one_cell};
+use super::place::{Named, Place, is_immutable, named};
 use super::{bindings, moved};
 use crate::ast::{AstId, ClosureExpr, Expr, Function, Pattern};
 use crate::elaborator::flow::{Access, Body, Check, Fact, handed_back};
@@ -10,12 +10,19 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::semantics::Semantics;
 use std::rc::Rc;
 
+/// The fields a place a callee writes may lie under. A recursive call can name a
+/// deeper one each time round, where a type holds itself.
+const DEEPEST: usize = 16;
+
 pub(super) struct CertainWrites<'a> {
     sem: &'a Semantics,
     /// By callee, the places it writes, each in a `global` or in the cell that a
-    /// parameter, or a variable a closure copied, leads to. A callee still being
-    /// read has none, so a recursive call adds nothing.
+    /// parameter, or a variable a closure copied, leads to.
     of: IndexMap<AstId, Rc<IndexSet<Place>>>,
+    /// The callees reached from the one asked about, until all are known.
+    solving: IndexMap<AstId, Solving<'a>>,
+    /// A callee in `solving` was read from before all it writes was known.
+    recursive: bool,
     /// The literal each variable holding a closure was bound to.
     closures: IndexMap<AstId, &'a ClosureExpr>,
 }
@@ -56,6 +63,8 @@ impl<'a> CertainWrites<'a> {
         Self {
             sem,
             of: IndexMap::default(),
+            solving: IndexMap::default(),
+            recursive: false,
             closures: IndexMap::default(),
         }
     }
@@ -120,33 +129,78 @@ impl<'a> CertainWrites<'a> {
         if let Some(places) = self.of.get(&callee.id()) {
             return Rc::clone(places);
         }
-        self.of.insert(callee.id(), Rc::default());
-        let Some(body) = callee.body() else {
-            return Rc::default();
+        if let Some(solving) = self.solving.get(&callee.id()) {
+            self.recursive |= solving.walked == Walked::Under;
+            return Rc::clone(&solving.places);
+        }
+        let outermost = self.solving.is_empty();
+        let started = Solving {
+            callee,
+            places: Rc::default(),
+            walked: Walked::Under,
         };
-        let sem = self.sem;
-        let mut walk = Walk {
-            own: IndexSet::default(),
-            writes: self,
-        };
-        let written = handed_back(sem, &mut walk, Written::default(), body);
-        let places = Rc::new(written.unwrap_or_default().0);
-        self.of.insert(callee.id(), Rc::clone(&places));
-        places
+        self.solving.insert(callee.id(), started);
+        self.walk(callee);
+        if outermost {
+            self.settle();
+            return Rc::clone(&self.of[&callee.id()]);
+        }
+        Rc::clone(&self.solving[&callee.id()].places)
     }
+
+    /// Read the body of `callee`, and answer whether it writes more than was
+    /// known.
+    fn walk(&mut self, callee: Callee<'a>) -> bool {
+        let sem = self.sem;
+        let written = callee.body().and_then(|body| {
+            let mut walk = Walk {
+                own: IndexSet::default(),
+                writes: self,
+            };
+            handed_back(sem, &mut walk, Written::default(), body)
+        });
+        let places = Rc::new(written.unwrap_or_default().0);
+        let solving = &mut self.solving[&callee.id()];
+        solving.walked = Walked::Once;
+        let more = solving.places != places;
+        solving.places = places;
+        more
+    }
+
+    /// Make what is known of each callee being solved final. Where one called
+    /// another before that one was known, read all again until none writes more.
+    fn settle(&mut self) {
+        while std::mem::take(&mut self.recursive) {
+            let callees: Vec<_> = self.solving.values().map(|s| s.callee).collect();
+            for callee in callees {
+                self.recursive |= self.walk(callee);
+            }
+        }
+        let solved = std::mem::take(&mut self.solving);
+        self.of
+            .extend(solved.into_iter().map(|(id, solving)| (id, solving.places)));
+    }
+}
+
+/// A callee whose writes may yet turn out to be more.
+struct Solving<'a> {
+    callee: Callee<'a>,
+    places: Rc<IndexSet<Place>>,
+    walked: Walked,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Walked {
+    /// Its body is being read for the first time.
+    Under,
+    Once,
 }
 
 /// `place`, in the cell a parameter given `arg` leads to, as the caller names it.
 fn in_cell_given(sem: &Semantics, arg: &Given<'_>, place: &Place) -> Option<Place> {
     let given = moved(arg.expr).unwrap_or(arg.expr);
     match named(sem, given)? {
-        Named::Variable(base) => names_one_cell(sem, given, &base).then(|| {
-            Place {
-                storage: Storage::Cell,
-                ..base
-            }
-            .holding(place)
-        }),
+        Named::Variable(base) => Some(base.in_cell(sem, given)?.holding(place)),
         // A cell inside a cell may have been replaced.
         Named::Held { .. } => None,
     }
@@ -172,7 +226,11 @@ struct Walk<'w, 'a> {
 impl Walk<'_, '_> {
     /// Record `place`, where it outlasts the call and a caller can name it.
     fn write(&self, place: Place, at: &mut Written) {
-        if place.is_reached_anywhere(self.writes.sem) && !self.own.contains(&place.root) {
+        if place.is_reached_anywhere(self.writes.sem)
+            && place.stays()
+            && place.fields.len() <= DEEPEST
+            && !self.own.contains(&place.root)
+        {
             at.0.insert(place);
         }
     }

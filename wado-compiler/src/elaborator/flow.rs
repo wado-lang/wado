@@ -9,7 +9,8 @@
 //!
 //! A path ends at a `return`, at a jump, and at an expression of type `!` or a
 //! newtype over it, so `show(panic("x"))` ends it as `panic("x")` does. Nothing
-//! past that point is walked until another path lands there.
+//! past that point is walked until another path lands there, unless the check
+//! says what holds there ([`Check::unreached`]).
 //!
 //! A `&` or `&mut` starts nothing where it is evaluated. The construct it is
 //! written for starts its lends together, once it has evaluated all it is given.
@@ -81,6 +82,12 @@ pub(crate) enum Hold<'a> {
 /// What a walk asks at each point some path reaches.
 pub(crate) trait Check<'a> {
     type Fact: Fact;
+
+    /// What holds where no path reaches, for a check that judges what is written
+    /// there too. `None` walks nothing there.
+    fn unreached(&self) -> Option<Self::Fact> {
+        None
+    }
 
     /// A `let x: T;`.
     fn declare(&mut self, _let_stmt: &'a LetStmt, _at: &mut Self::Fact) {}
@@ -242,6 +249,14 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
         self.at = meet(self.at.take(), other);
     }
 
+    /// The check, and what it is told holds here. `None` where it hears nothing.
+    fn here(&mut self) -> Option<(&mut C, &mut C::Fact)> {
+        if self.at.is_none() {
+            self.at = self.check.unreached();
+        }
+        self.at.as_mut().map(|at| (&mut *self.check, at))
+    }
+
     fn hand_back(&mut self) {
         self.handed = meet(self.handed.take(), self.at.clone());
     }
@@ -266,7 +281,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     }
 
     fn stmt(&mut self, stmt: &'a Stmt) {
-        if self.at.is_none() {
+        if self.here().is_none() {
             return;
         }
         match stmt {
@@ -275,8 +290,8 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             Stmt::Return(ret) => match ret.keyword {
                 ReturnKeyword::Yield => {
                     self.given(&ret.value);
-                    if let Some(at) = &mut self.at {
-                        self.check.yields(ret.span, at);
+                    if let Some((check, at)) = self.here() {
+                        check.yields(ret.span, at);
                     }
                     self.hand_back();
                 }
@@ -550,7 +565,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
         let mut lends = Vec::new();
         for expr in given {
             if let Some((kind, place)) = source_place::lent(expr) {
-                self.to_place(place);
+                self.reach_place(place);
                 lends.push((place, Access::of_lend(kind)));
             } else {
                 self.expr(expr);
@@ -562,8 +577,8 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     }
 
     fn place(&mut self, expr: &'a Expr, access: Access) {
-        if let Some(at) = &mut self.at {
-            self.check.place(expr, access, at);
+        if let Some((check, at)) = self.here() {
+            check.place(expr, access, at);
         }
     }
 
@@ -573,12 +588,12 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     }
 
     /// Evaluate `expr` as far as the place it names, without using that.
-    fn to_place(&mut self, expr: &'a Expr) {
+    fn reach_place(&mut self, expr: &'a Expr) {
         self.reached(expr, Self::place_parts);
     }
 
     fn reached(&mut self, expr: &'a Expr, parts: impl FnOnce(&mut Self, &'a Expr)) {
-        if self.at.is_none() {
+        if self.here().is_none() {
             return;
         }
         parts(self, expr);
@@ -590,13 +605,13 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     fn place_parts(&mut self, expr: &'a Expr) {
         match expr {
             Expr::Ident(ident) => {
-                if let Some(at) = &self.at {
-                    self.check.read(ident, at);
+                if let Some((check, at)) = self.here() {
+                    check.read(ident, at);
                 }
             }
-            Expr::FieldAccess(field) => self.to_place(&field.expr),
+            Expr::FieldAccess(field) => self.reach_place(&field.expr),
             Expr::Index(index) => {
-                self.to_place(&index.expr);
+                self.reach_place(&index.expr);
                 self.expr(&index.index);
             }
             _ => self.parts(expr),
@@ -615,7 +630,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             Expr::Assign(assign) => match &assign.target {
                 AssignTarget::Place(place) => {
                     if !matches!(place, Expr::Ident(_)) {
-                        self.to_place(place);
+                        self.reach_place(place);
                     }
                     self.expr(&assign.value);
                     self.write(place, assign.span);
@@ -626,14 +641,14 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
                     self.expr(&assign.value);
                     for place in places {
                         if !matches!(place, Expr::Ident(_)) {
-                            self.to_place(place);
+                            self.reach_place(place);
                         }
                         self.write(place, place.span());
                     }
                 }
             },
             Expr::CompoundAssign(compound) => {
-                self.to_place(&compound.target);
+                self.reach_place(&compound.target);
                 self.expr(&compound.value);
                 self.write(&compound.target, compound.span);
             }
@@ -643,9 +658,9 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
             }
             Expr::Binary(binary) => self.exprs([&binary.left, &binary.right]),
             Expr::Unary(unary) => match unary.op {
-                UnaryOp::Ref | UnaryOp::MutRef => self.to_place(&unary.expr),
+                UnaryOp::Ref | UnaryOp::MutRef => self.reach_place(&unary.expr),
                 UnaryOp::Move => {
-                    self.to_place(&unary.expr);
+                    self.reach_place(&unary.expr);
                     self.place(&unary.expr, Access::Write);
                 }
                 UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched => {
@@ -665,7 +680,7 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
                 self.call(expr);
             }
             Expr::MethodCall(call) => {
-                self.to_place(&call.receiver);
+                self.reach_place(&call.receiver);
                 self.given(&call.args);
                 self.call(expr);
             }
@@ -735,25 +750,26 @@ impl<'a, T: ExprTypes, C: Check<'a>> Flow<'a, '_, T, C> {
     /// Write `place`, its new value computed already.
     fn write(&mut self, place: &'a Expr, span: Span) {
         if let Expr::Ident(ident) = place
-            && let Some(at) = &mut self.at
+            && let Some((check, at)) = self.here()
         {
-            self.check.assign(ident, span, at);
+            check.assign(ident, span, at);
         }
         self.place(place, Access::Write);
     }
 
     fn call(&mut self, expr: &'a Expr) {
-        if let Some(at) = &mut self.at {
-            self.check.call(expr, at);
+        if let Some((check, at)) = self.here() {
+            check.call(expr, at);
         }
     }
 
     /// A closure's body is a body of its own, which no jump leaves.
     fn closure(&mut self, closure: &'a ClosureExpr) {
-        let Some(made) = self.at.clone() else {
+        let Some((check, at)) = self.here() else {
             return;
         };
-        if self.check.enter_closure(closure, &made) {
+        let made = at.clone();
+        if check.enter_closure(closure, &made) {
             let targets = std::mem::take(&mut self.targets);
             let handed = self.handed.take();
             self.expr(&closure.body);

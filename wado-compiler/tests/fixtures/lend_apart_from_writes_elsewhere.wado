@@ -44,6 +44,22 @@ test "another cell" {
     assert add(&c.value.x, d) == 1;
 }
 
+fn add_to_new(p: &i32, mut c: Shared<Point>) -> i32 {
+    c = Shared::new(Point { x: 0, y: 0 });
+    c.value.x += 100;
+    return p;
+}
+
+test "a cell replaced since" {
+    let mut c = Shared::new(Point { x: 1, y: 2 });
+    assert add_to_new(&c.value.x, c) == 1;
+    if let Point { x, .. } = &c.value {
+        c = Shared::new(Point { x: 5, y: 6 });
+        c.value.x = 7;
+        assert x == 1;
+    }
+}
+
 test "an argument evaluated before the lend" {
     ORIGIN = Point { x: 1, y: 2 };
     assert sum(&ORIGIN, bump()) == 4;
