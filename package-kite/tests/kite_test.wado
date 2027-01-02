@@ -1,7 +1,6 @@
 //! The tools, called over the protocol, with arXiv answered from fixtures.
 
-use { from_string } from "core:json";
-use { answer, Form } from "wado-lang:mcp";
+use { answer, Form, Reply, test_call, test_message, test_outcome } from "wado-lang:mcp";
 use { Category, Date, Name, PaperId, Words } from "../src/arguments.wado";
 use { ArXiv } from "../src/arxiv.wado";
 use { Pace } from "../src/pace.wado";
@@ -29,36 +28,14 @@ impl ArXiv for Canned {
     }
 }
 
-fn request(kite: &mut Kite, sites: &mut Canned, method: String, params: String) -> String {
-    let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
-    let body = `{"jsonrpc":"2.0","id":7,"method":"${method}","params":{${params}${meta}}}`;
-    let reply = with ArXiv => &mut sites do {
-        answer(&mut kite, &null, &body.bytes().collect());
+fn reply_to(kite: &mut Kite, sites: &mut Canned, message: String) -> Reply {
+    return with ArXiv => &mut sites do {
+        answer(&mut kite, &null, &message.bytes().collect());
     };
-    assert reply.status == 200;
-    return reply.body;
 }
 
-/// The text a call returned to the model, after whether it failed.
 fn called(kite: &mut Kite, sites: &mut Canned, name: String, arguments: String) -> [bool, String] {
-    struct Content {
-        text: String,
-    }
-
-    struct Result_ {
-        content: List<Content>,
-        #[wire(name = "isError")]
-        is_error: bool,
-    }
-
-    struct Message {
-        result: Result_,
-    }
-
-    let message = from_string::<Message>(
-        request(&mut kite, &mut sites, "tools/call", `"name":"${name}","arguments":${arguments},`),
-    ).unwrap();
-    return [message.result.is_error, message.result.content[0].text];
+    return test_outcome(&reply_to(&mut kite, &mut sites, test_call(name, arguments)));
 }
 
 fn feed_of(entries: String) -> String {
@@ -92,7 +69,7 @@ global PAPER_START: String = `{"id":"hep-th/9901001v3","title":"Cats & Dogs","au
 test "tools/list says what each argument is for" {
     let mut sites = Canned {};
     let mut kite = Kite {};
-    let body = request(&mut kite, &mut sites, "tools/list", "");
+    let body = reply_to(&mut kite, &mut sites, test_message("tools/list")).body;
     for let name of ["search", "get", "read"] as List<String> {
         assert body.contains(`"name":"${name}"`);
     }

@@ -1,42 +1,20 @@
 //! What a tool's types become: its definition, and the reading of a call.
 
-use { from_string } from "core:json";
-use { answer } from "../src/lib.wado";
+use { answer, Reply, test_call, test_message, test_outcome } from "../src/lib.wado";
 use { Shelf } from "./shelf.wado";
 use { checked } from "./spec.wado";
 
-fn request(shelf: &mut Shelf, method: String, params: String) -> String {
-    let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
-    let body = `{"jsonrpc":"2.0","id":7,"method":"${method}","params":{${params}${meta}}}`;
-    let reply = checked(&body, answer(&mut shelf, &null, &body.bytes().collect()));
-    assert reply.status == 200;
-    return reply.body;
+fn reply_to(shelf: &mut Shelf, message: String) -> Reply {
+    return checked(&message, answer(&mut shelf, &null, &message.bytes().collect()));
 }
 
-/// Whether a call failed, and the text it returned.
 fn called(shelf: &mut Shelf, name: String, arguments: String) -> [bool, String] {
-    struct Content {
-        text: String,
-    }
-
-    struct Called {
-        content: List<Content>,
-        #[wire(name = "isError")]
-        is_error: bool,
-    }
-
-    struct Message {
-        result: Called,
-    }
-
-    let body = request(&mut shelf, "tools/call", `"name":"${name}","arguments":${arguments},`);
-    let result = from_string::<Message>(body).unwrap().result;
-    return [result.is_error, result.content[0].text];
+    return test_outcome(&reply_to(&mut shelf, test_call(name, arguments)));
 }
 
 test "a tool is defined by its case and its payload" {
     let mut shelf = Shelf {};
-    let body = request(&mut shelf, "tools/list", "");
+    let body = reply_to(&mut shelf, test_message("tools/list")).body;
     let hints = |reads: bool| `"annotations":{"readOnlyHint":${reads},"destructiveHint":true,"idempotentHint":false,"openWorldHint":true}`;
     let list = `{"name":"books.list","title":"List the books","description":"The titles, one on each line.","inputSchema":{"type":"object","properties":{"order":{"description":"Which comes first.","type":"string","enum":["byTitle","asAdded"],"default":"byTitle"},"matching":{"description":"Only titles holding this.","type":"string"}},"additionalProperties":false},${hints(
         true,
@@ -81,6 +59,6 @@ test "a bad argument is a tool error naming it, and calls nothing" {
 
 test "an unknown tool is a protocol error" {
     let mut shelf = Shelf {};
-    let body = request(&mut shelf, "tools/call", `"name":"nope",`);
+    let body = reply_to(&mut shelf, test_message("tools/call", `"name":"nope",`)).body;
     assert body.contains(`"code":-32602,"message":"Unknown tool: nope"`);
 }

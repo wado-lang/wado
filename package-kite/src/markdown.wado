@@ -62,16 +62,22 @@ impl Writer {
         return self.out;
     }
 
+    /// A writer of a part of what this one writes.
+    fn inner(&self) -> Writer {
+        return Writer { base: self.base, is_part: true, is_cell: self.is_cell, is_bold: self.is_bold };
+    }
+
     /// What `element` holds, apart from the rest.
     fn part(&self, element: &Element) -> String {
-        let mut writer = Writer { base: self.base, is_part: true, is_cell: self.is_cell, is_bold: self.is_bold };
+        let mut writer = self.inner();
         writer.children(&element);
         return writer.finish();
     }
 
     /// What the cell `element` of a table holds, on one line.
     fn cell(&self, element: &Element) -> String {
-        let mut writer = Writer { base: self.base, is_part: true, is_cell: true, is_bold: self.is_bold };
+        let mut writer = self.inner();
+        writer.is_cell = true;
         writer.children(&element);
         return one_line(writer.finish());
     }
@@ -310,7 +316,7 @@ impl Writer {
     /// Writes the text in a drawing. A frame around a paragraph is a drawing too,
     /// and its text is the paper's.
     fn drawing(&mut self, element: &Element) {
-        let mut writer = Writer { base: self.base, is_part: true, is_cell: self.is_cell, is_bold: self.is_bold };
+        let mut writer = self.inner();
         writer.labels(&element);
         let text = writer.finish();
         if text.is_empty() {
@@ -361,7 +367,7 @@ impl Writer {
         let mut items = "";
         for let item of element.elements() {
             let tag = item.elements().find(&|e| e.has_class("ltx_tag"));
-            let mut writer = Writer { base: self.base, is_part: true, is_bold: self.is_bold };
+            let mut writer = self.inner();
             for let node of item.children() {
                 match node {
                     Text(text) => writer.text(text),

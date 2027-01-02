@@ -3,7 +3,7 @@
 
 use { from_string } from "core:json";
 use { Value } from "core:value";
-use { answer, Form } from "wado-lang:mcp";
+use { answer, Form, Reply, test_call, test_message, test_outcome } from "wado-lang:mcp";
 use { PostUri } from "../src/arguments.wado";
 use { Bluesky } from "../src/bluesky.wado";
 use { Skein } from "../src/skein.wado";
@@ -22,35 +22,15 @@ impl Bluesky for Canned {
     }
 }
 
-fn request(api: &mut Canned, method: String, params: String) -> String {
-    let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
-    let body = `{"jsonrpc":"2.0","id":7,"method":"${method}","params":{${params}${meta}}}`;
+fn reply_to(api: &mut Canned, message: String) -> Reply {
     let mut skein = Skein {};
-    let reply = with Bluesky => &mut api do {
-        answer(&mut skein, &null, &body.bytes().collect());
+    return with Bluesky => &mut api do {
+        answer(&mut skein, &null, &message.bytes().collect());
     };
-    assert reply.status == 200;
-    return reply.body;
 }
 
-/// The text a call returned to the model, after whether it failed.
 fn called(api: &mut Canned, name: String, arguments: String) -> [bool, String] {
-    struct Content {
-        text: String,
-    }
-
-    struct Result_ {
-        content: List<Content>,
-        #[wire(name = "isError")]
-        is_error: bool,
-    }
-
-    struct Message {
-        result: Result_,
-    }
-
-    let message = from_string::<Message>(request(&mut api, "tools/call", `"name":"${name}","arguments":${arguments},`)).unwrap();
-    return [message.result.is_error, message.result.content[0].text];
+    return test_outcome(&reply_to(&mut api, test_call(name, arguments)));
 }
 
 global POST: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","cid":"c","likeCount":3,"author":{"did":"did:plc:a","handle":"a.example","displayName":""},"record":{"text":"hi","createdAt":"2026-12-30T00:00:00Z","embed":{"$type":"app.bsky.embed.recordWithMedia","record":{"record":{"uri":"at://q"}},"media":{"images":[{"alt":"a cat"},{"alt":""}]}}}}`;
@@ -59,7 +39,7 @@ global POST_CUT: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","author"
 
 test "tools/list states the fields a tool offers and those it returns unasked" {
     let mut api = Canned {};
-    let body = request(&mut api, "tools/list", "");
+    let body = reply_to(&mut api, test_message("tools/list")).body;
     for let name of [
         "feed.searchPosts", "feed.getPostThread", "feed.getAuthorFeed", "actor.searchActors", "actor.getProfile",
     ] as List<String> {

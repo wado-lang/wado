@@ -105,7 +105,9 @@ A request with an `Origin` header is refused, so a web page cannot call the
 server.
 
 `answer` is the protocol alone, one message in and its answer out. A test calls
-it without a transport, as [Skein](../package-skein/README.md)'s do.
+it without a transport, as [Skein](../package-skein/README.md)'s do. `test_call`
+writes the message of a tool's call, `test_message` that of any other request, and
+`test_outcome` reads what a call returned.
 
 ## Protocol
 
