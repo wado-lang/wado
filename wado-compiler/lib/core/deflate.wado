@@ -1582,7 +1582,7 @@ fn lower_padded(input: &ByteList) -> LinearArray<u8> {
 }
 
 // LZ77's search over the first `len` of `bytes`, which go on for `LOWERED_PAD`
-// more at least. A match reaches back over `window` positions, a power of 2,
+// more written bytes, since `match_len` reads that far. A match reaches back over `window` positions, a power of 2,
 // and no further than `low`. `head` holds the latest position under each hash
 // modulo the window, and `prev`, at a position modulo the window, the one before
 // it under the same hash. A position below `low` ends a chain, and -1 is always
@@ -1633,7 +1633,7 @@ impl Matcher {
 
     fn forget(&mut self, count: i32) {
         self.len -= count;
-        vouched self.bytes.copy_within(0, count, self.len);
+        vouched self.bytes.copy_within(0, count, self.len + LOWERED_PAD);
         self.low = i32::max(self.low - count, 0);
         for let i of 0..<self.window {
             vouched self.head.set(i, i32::max(vouched self.head.at(i) - count, -1));
@@ -2855,13 +2855,15 @@ impl DeflateStream {
         contract 8 <= window_bits <= MAX_WINDOW_BITS
     {
         let window = 1 << window_bits;
+        let mut bytes = LinearArray::<u8>::unwritten(idle_len(window));
+        write_pad(&mut bytes, 0);
         return DeflateStream {
             format,
             level,
             strategy,
             window_bits,
             header: GzipHeader::new(),
-            matcher: Matcher::of(LinearArray::<u8>::unwritten(idle_len(window)), 0, window),
+            matcher: Matcher::of(move bytes, 0, window),
             start: 0,
             hashed: 0,
             bw: BitWriter::new(),
@@ -2992,6 +2994,7 @@ impl DeflateStream {
         vouched self.matcher.bytes.write_bytes(end, bytes, at, count);
         self.checksum = extend_checksum(self.format, self.checksum, &self.matcher.bytes, end, count);
         self.matcher.len = end + count;
+        write_pad(&mut self.matcher.bytes, end + count);
         self.total += count as u32;
     }
 
@@ -3023,7 +3026,7 @@ impl DeflateStream {
 
     fn resize(&mut self, len: i32) {
         let mut bytes = LinearArray::<u8>::unwritten(len);
-        bytes.copy_from(0, &self.matcher.bytes, 0, self.matcher.len);
+        bytes.copy_from(0, &self.matcher.bytes, 0, self.matcher.len + LOWERED_PAD);
         self.matcher.bytes = move bytes;
     }
 
@@ -3078,6 +3081,14 @@ impl DeflateStream {
 // one stored block takes.
 
 global PENDING_MAX: i32 = STORED_MAX;
+
+// Writes zeros to the `LOWERED_PAD` bytes from `at`.
+
+fn write_pad(bytes: &mut LinearArray<u8>, at: i32) {
+    for let i of 0..<LOWERED_PAD {
+        vouched bytes.set(at + i, 0);
+    }
+}
 
 // The buffer a `DeflateStream` keeps between calls: the most history `slide`
 // leaves, and a window of input before it grows.

@@ -56,6 +56,17 @@ def streamed (level : Nat) (cuts : List Nat) (flushes : List Bool) : Option (Arr
   | .ok (.Some out) => some (held out)
   | _ => none
 
+/-- A match that runs to the end of the input, whose comparison reads the
+bytes past it. -/
+def repeats : Bytes := bytes "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+
+#guard (List.range 10).all fun level =>
+  (match Wado.run 1000000 (do
+      init
+      inflate (← deflate_pieces repeats .Zlib (Int32.ofNat level) (ints []) (bools []))) with
+    | .ok (.Some out) => held out == held repeats
+    | _ => false)
+
 #guard (List.range 10).all fun level =>
   [([], []), ([5, 3], [true, false]), ([1, 1, 1], [true, true, true]), ([7], [false])].all fun (cuts, flushes) =>
     streamed level cuts flushes == some (held sample)
