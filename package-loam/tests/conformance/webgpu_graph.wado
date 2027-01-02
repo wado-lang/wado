@@ -952,6 +952,26 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         ))}`);
     }
 
+    let stretching = cases::compiled_from(&mut gpu, |r| {
+        let rtwice = r.parameter::<i64, []>([]);
+        let rsquare = r.parameter::<f32, [cases::A, cases::A]>(square.extents);
+        return r.finished([cases::repeating_stretched(&mut r, &rtwice, &rsquare).id]);
+    }, &[], &[]);
+    let twice = Tensor::<i64, []> {
+        data: [2],
+        extents: [],
+    };
+    let stretched = gpu.executed(&stretching, &[
+        Any::I64(gpu.relabeled::<i64, [], Untyped>(&gpu.upload(&twice))),
+        Any::F32(gpu.relabeled::<f32, [cases::A, cases::A], Untyped>(&gpu.upload(&square))),
+    ], &[]);
+    let sums = typed::<WebGpuBackend, f32, [cases::A, cases::A]>(&gpu, &stretched[0]);
+    println(`repeated stretched ${apart(&mut gpu, &sums, &cases::repeating_stretched(
+        &mut cpu,
+        &cpu.upload(&twice),
+        &cpu.upload(&square),
+    ))}`);
+
     let [runs, query, key, value, looped_past] = cases::repeating_attention_inputs(3);
     let attending = cases::compiled_from(&mut gpu, |r| {
         let rruns = r.parameter::<i64, []>(runs.extents);

@@ -2711,10 +2711,13 @@ impl WebGpuBackend {
         self.spent_slots.insert(slot);
     }
 
-    /// Whether the reader of `t` running, its last, may write in it. What it
+    /// Whether the reader of `t` running, its last, may write in it: a kernel
+    /// writes its elements, and each has a place of its own. What the reader
     /// writes there has readers of its own.
     internal fn taken_spent(&mut self, t: &DeviceTensor) -> bool {
-        return self.spent_slots.remove(t.slot) && (t.packed matches { null } || holds_f16(&t) && self.f16);
+        return self.spent_slots.remove(t.slot)
+            && is_contiguous(&t)
+            && (t.packed matches { null } || holds_f16(&t) && self.f16);
     }
 
     /// `t` copied to a buffer of the pass, which no launch makes again.
