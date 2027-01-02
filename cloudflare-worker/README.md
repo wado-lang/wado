@@ -23,14 +23,16 @@ curl --compressed -X POST -d '{"a":1}' localhost:8787/post
 `npx cf deploy` once the `name` in `cloudflare.config.ts` suits the account. `cf`
 builds and serves the Worker with the `wrangler` installed beside it.
 
-`--mode skein`, given to `cf dev` and `cf deploy`, serves
-[Skein](../package-skein/README.md) as a Worker of its own:
+`--mode`, given to `cf dev` and `cf deploy`, serves an MCP server as a Worker of
+its own: `skein` is [Skein](../package-skein/README.md), and `kite` is
+[Kite](../package-kite/README.md). Build the one you name:
 
 ```sh
 ./build.sh ../package-skein/src/service.wado
 npx cf dev --mode skein
 ```
 
+<<<<<<< HEAD
 It needs keys in `.env`, as [its README](../package-skein/README.md#keys) says.
 For a deployed Worker, upload them as secrets, without printing them:
 
@@ -39,8 +41,35 @@ npx wrangler secret bulk .env --name skein
 ```
 
 It allows each client address 60 requests a minute, through the `RATE_LIMITER`
+||||||| 036d00dee10
+It allows each client address 60 requests a minute, through the `RATE_LIMITER`
+=======
+```sh
+./build.sh ../package-kite/src/service.wado -D HOST_KEEPS_PACE=true
+npx cf dev --mode kite
+```
+
+Each allows a client address 60 requests a minute, through the `RATE_LIMITER`
+>>>>>>> origin/main
 binding, and answers `429` past that. Cloudflare counts approximately, and each
 location counts its own.
+
+`REQUEST_GAPS_MS` names the hosts that ask for a pace, and how far apart the
+requests to each must be. Kite's are arXiv's. A request that would wait longer
+than 50 seconds is answered at once by a `429`, whose `Retry-After` says when to
+come back. A `GET` that the host itself refuses is sent again if another turn comes
+within the same 50 seconds.
+
+An isolate keeps that pace in its memory, and Cloudflare spreads requests over
+isolates. So Kite binds `SERVICE`, a Durable Object that serves every request in
+one place. It stays in memory for 10 minutes after the last request, and runs near
+whoever called it first, so it is farther from everyone else. While it is in
+memory, a deploy may take 5 minutes to reach it.
+
+`KEEP` names the hosts whose answers that object keeps in its storage, for how
+long, and the text an answer must hold to be kept. Kite's is the host of the
+papers, for a day. What is kept needs no turn, and outlives the object's memory
+and a deploy.
 
 ## What the platform requires
 

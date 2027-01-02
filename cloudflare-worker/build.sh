@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compile a Wado service and transpile it into gen/ for the Worker.
 #
-# Usage: ./build.sh [program.wado]      (default: ../example/http_bin.wado)
+# Usage: ./build.sh [program.wado [option of `wado compile`]...]
+# The program defaults to ../example/http_bin.wado
 set -e -o pipefail
 
 # mise activation is path-scoped, so a bare shell may have no node.
@@ -16,7 +17,7 @@ JCO="$ROOT/tools/jco/node_modules/.bin/jco"
 
 WASM="$(mktemp -d)/service.wasm"
 # V8 has no wide-arithmetic, which float formatting emits.
-"$ROOT/tools/dev-bin.sh" wado compile --world wasi:http/service -f no-wide-arithmetic -Os -o "$WASM" "$PROGRAM"
+"$ROOT/tools/dev-bin.sh" wado compile --world wasi:http/service -f no-wide-arithmetic -Os -o "$WASM" "${@:2}" "$PROGRAM"
 
 rm -rf "$HERE/gen"
 # `--instantiation` because a Worker rejects the top-level await jco's default

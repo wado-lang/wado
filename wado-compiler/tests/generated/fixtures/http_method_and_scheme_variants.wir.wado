@@ -1310,98 +1310,6 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     };
 }
 
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-method"(self) with Request {
-    let $outptr: i32;
-    let $local_5: i32;
-    let $vresult: ref "wasi:http/types.wado//Method";
-    let $local_6: ref "core:prelude/string.wado//String";
-    let arr_12: ref Array<u8>;
-    "wasi/$wasi:http/types@0.3.0#[method]request.get-method"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 12)));
-    $vresult = (if local.tee self(builtin::load_u8($outptr)) == 0 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$2;
-    } else if self == 1 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$3;
-    } else if self == 2 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$4;
-    } else if self == 3 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$5;
-    } else if self == 4 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$6;
-    } else if self == 5 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$7;
-    } else if self == 6 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$8;
-    } else if self == 7 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$9;
-    } else if self == 8 -> ref "wasi:http/types.wado//Method" {
-        global:core:builtin::$shared$wasi:http/types.wado//Method$10;
-    } else {
-        self = builtin::load_i32($outptr + 4);
-        "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_12(builtin::array_new<u8>(local.tee $local_5(builtin::load_i32(($outptr + 4) + 4)))), self, $local_5);
-        $local_6 = struct.new "core:prelude/string.wado//String" { repr: arr_12, used: $local_5 };
-        if $local_5 > 0 {
-            drop("mem/realloc"(self, $local_5, 1, 0));
-        }
-        struct.new "wasi:http/types.wado//Method::Other" { discriminant: 9, payload_0: $local_6 };
-    });
-    drop("mem/realloc"($outptr, 12, 4, 0));
-    return $vresult;
-}
-
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-scheme"(self) with Request {
-    let $outptr: i32;
-    let $local_7: i32;
-    let $option_result: ref null "wasi:http/types.wado//Scheme";
-    let $local_8: ref "core:prelude/string.wado//String";
-    let arr_14: ref Array<u8>;
-    "wasi/$wasi:http/types@0.3.0#[method]request.get-scheme"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 16)));
-    self = builtin::load_u8($outptr);
-    $option_result = ref.null none;
-    if self != 0 {
-        $option_result = (if local.tee self(builtin::load_u8($outptr + 4)) == 0 -> ref "wasi:http/types.wado//Scheme" {
-            global:core:builtin::$shared$wasi:http/types.wado//Scheme$11;
-        } else if self == 1 -> ref "wasi:http/types.wado//Scheme" {
-            global:core:builtin::$shared$wasi:http/types.wado//Scheme$12;
-        } else {
-            self = builtin::load_i32(($outptr + 4) + 4);
-            "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_14(builtin::array_new<u8>(local.tee $local_7(builtin::load_i32((($outptr + 4) + 4) + 4)))), self, $local_7);
-            $local_8 = struct.new "core:prelude/string.wado//String" { repr: arr_14, used: $local_7 };
-            if $local_7 > 0 {
-                drop("mem/realloc"(self, $local_7, 1, 0));
-            }
-            struct.new "wasi:http/types.wado//Scheme::Other" { discriminant: 2, payload_0: $local_8 };
-        });
-    }
-    drop("mem/realloc"($outptr, 16, 4, 0));
-    return $option_result;
-}
-
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"() with Fields {
-    return "wasi/$wasi:http/types@0.3.0#[constructor]fields"();
-}
-
-fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
-    let $outptr: i32;
-    let $contents_inner_0: i32;
-    let $contents_disc: i32;
-    let $local_6: ref null "core:prelude//$Resource";
-    let $lifted_result_9: ref null "core:prelude//$Resource";
-    $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
-    $contents_inner_0 = 0;
-    if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents) {
-        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents).payload_0).backing) == 0) {
-            unreachable;
-        }
-        $contents_inner_0 = $local_6.value;
-    } else {
-    }
-    "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
-    $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return struct.new "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]" { 0: $local_6, 1: $lifted_result_9 };
-}
-
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -1504,13 +1412,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     i = 0;
     $licm_buf_64 = f.buf;
     $licm_arith_65 = self_10 >= 0;
-    b163: block {
-        l164: loop {
-            break_if b163 i >= $mv$text$used;
+    b147: block {
+        l148: loop {
+            break_if b147 i >= $mv$text$used;
             if (local.tee byte(builtin::array_get_value<u8>($mv$text$repr, i)) & 192) != 128 {
                 if select i32($licm_arith_65, count >= self_10, 0) {
                     truncated = 1;
-                    break b163;
+                    break b147;
                 }
                 count = count + 1;
             }
@@ -1545,7 +1453,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                 "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled$dae[n]"($licm_buf_64, byte);
             }
             i = i + 1;
-            continue l164;
+            continue l148;
         };
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 34);
@@ -1562,6 +1470,98 @@ fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core
         return 1;
     }
     return 0;
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-method"(self) with Request {
+    let $outptr: i32;
+    let $local_5: i32;
+    let $vresult: ref "wasi:http/types.wado//Method";
+    let $local_6: ref "core:prelude/string.wado//String";
+    let arr_12: ref Array<u8>;
+    "wasi/$wasi:http/types@0.3.0#[method]request.get-method"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 12)));
+    $vresult = (if local.tee self(builtin::load_u8($outptr)) == 0 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$2;
+    } else if self == 1 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$3;
+    } else if self == 2 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$4;
+    } else if self == 3 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$5;
+    } else if self == 4 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$6;
+    } else if self == 5 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$7;
+    } else if self == 6 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$8;
+    } else if self == 7 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$9;
+    } else if self == 8 -> ref "wasi:http/types.wado//Method" {
+        global:core:builtin::$shared$wasi:http/types.wado//Method$10;
+    } else {
+        self = builtin::load_i32($outptr + 4);
+        "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_12(builtin::array_new<u8>(local.tee $local_5(builtin::load_i32(($outptr + 4) + 4)))), self, $local_5);
+        $local_6 = struct.new "core:prelude/string.wado//String" { repr: arr_12, used: $local_5 };
+        if $local_5 > 0 {
+            drop("mem/realloc"(self, $local_5, 1, 0));
+        }
+        struct.new "wasi:http/types.wado//Method::Other" { discriminant: 9, payload_0: $local_6 };
+    });
+    drop("mem/realloc"($outptr, 12, 4, 0));
+    return $vresult;
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-scheme"(self) with Request {
+    let $outptr: i32;
+    let $local_7: i32;
+    let $option_result: ref null "wasi:http/types.wado//Scheme";
+    let $local_8: ref "core:prelude/string.wado//String";
+    let arr_14: ref Array<u8>;
+    "wasi/$wasi:http/types@0.3.0#[method]request.get-scheme"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 16)));
+    self = builtin::load_u8($outptr);
+    $option_result = ref.null none;
+    if self != 0 {
+        $option_result = (if local.tee self(builtin::load_u8($outptr + 4)) == 0 -> ref "wasi:http/types.wado//Scheme" {
+            global:core:builtin::$shared$wasi:http/types.wado//Scheme$11;
+        } else if self == 1 -> ref "wasi:http/types.wado//Scheme" {
+            global:core:builtin::$shared$wasi:http/types.wado//Scheme$12;
+        } else {
+            self = builtin::load_i32(($outptr + 4) + 4);
+            "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_14(builtin::array_new<u8>(local.tee $local_7(builtin::load_i32((($outptr + 4) + 4) + 4)))), self, $local_7);
+            $local_8 = struct.new "core:prelude/string.wado//String" { repr: arr_14, used: $local_7 };
+            if $local_7 > 0 {
+                drop("mem/realloc"(self, $local_7, 1, 0));
+            }
+            struct.new "wasi:http/types.wado//Scheme::Other" { discriminant: 2, payload_0: $local_8 };
+        });
+    }
+    drop("mem/realloc"($outptr, 16, 4, 0));
+    return $option_result;
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"() with Fields {
+    return "wasi/$wasi:http/types@0.3.0#[constructor]fields"();
+}
+
+fn "wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
+    let $outptr: i32;
+    let $contents_inner_0: i32;
+    let $contents_disc: i32;
+    let $local_6: ref null "core:prelude//$Resource";
+    let $lifted_result_9: ref null "core:prelude//$Resource";
+    $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
+    $contents_inner_0 = 0;
+    if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents) {
+        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents).payload_0).backing) == 0) {
+            unreachable;
+        }
+        $contents_inner_0 = $local_6.value;
+    } else {
+    }
+    "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
+    $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return struct.new "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]" { 0: $local_6, 1: $lifted_result_9 };
 }
 
 fn "core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(handle, value) {

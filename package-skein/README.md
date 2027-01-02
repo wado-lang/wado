@@ -33,10 +33,11 @@ Over stdio there is no sign-in, and Skein reads what anyone can.
 
 ## Run
 
-Over stdio, the client starts the server itself:
+Run the commands at the root of the repository. Over stdio, the client starts the
+server itself:
 
 ```sh
-claude mcp add skein -- wado run "$PWD/src/stdio.wado"
+claude mcp add skein -- wado run "$PWD/package-skein/src/stdio.wado"
 ```
 
 Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
@@ -46,11 +47,24 @@ Over HTTP, it runs on a Cloudflare Worker, here or deployed. Install what
 [the Worker needs](../cloudflare-worker/README.md#run) first:
 
 ```sh
+<<<<<<< HEAD
 wado run tools/keys.wado > ../cloudflare-worker/.env
 cd ../cloudflare-worker
 ./build.sh ../package-skein/src/service.wado
 npx cf dev --mode skein
 claude mcp add --transport http bluesky http://127.0.0.1:8787/mcp
+||||||| 036d00dee10
+wado serve --addr 127.0.0.1:8080
+claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
+=======
+wado serve --addr 127.0.0.1:8080 package-skein/src/service.wado
+```
+
+While it runs, add it from another terminal:
+
+```sh
+claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
+>>>>>>> origin/main
 ```
 
 Name the server `127.0.0.1`, not `localhost`: Bluesky sends a browser back to an

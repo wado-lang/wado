@@ -67,12 +67,15 @@ impl Server for TextServer {
 | a field's default     | the argument's default, and that it may be left out                                             |
 | an `Option<T> = null` | an argument of type `T` that may be left out                                                    |
 
-[Jade](../package-jade/README.md#deriving-a-schema) derives the schema, so a
-type with rules of its own, such as a number in a range, implements Jade's
-`JsonSchema` and `core:serde`'s `Deserialize`.
+A rule on an argument is a type. `Count<B>` is a number within the bounds `B`
+gives, `AtLeastOne<T>` a list that is not empty, and `Text<F>` text that the form
+`F` reads, such as `Filled`, which is anything but blank.
+[Jade](../package-jade/README.md#deriving-a-schema) derives the schema, so any
+other type with rules of its own implements Jade's `JsonSchema` and
+`core:serde`'s `Deserialize`.
 
 `call` is reached only with arguments that fit. Any other call is answered by an
-error the model can act on, such as `unit: unknown variant: lines; expected words, characters`. An argument the tool does not have is an error too.
+error the model can act on, such as `unit: unknown variant: lines; expected words, characters`. An argument the tool does not have is an error too, and so is an unknown field of a struct that an argument is or lists.
 
 `hints` says what a client may assume of a tool, such as that it only reads.
 
@@ -144,7 +147,9 @@ itself.
 ## Test
 
 `answer` is the protocol alone, one message in and its answer out. A test calls
-it without a transport, as [Skein](../package-skein/README.md)'s do.
+it without a transport, as [Skein](../package-skein/README.md)'s do. `test_call`
+writes the message of a tool's call, `test_message` that of any other request, and
+`test_outcome` reads what a call returned.
 
 ## Protocol
 

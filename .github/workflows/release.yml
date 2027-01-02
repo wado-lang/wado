@@ -76,12 +76,12 @@ jobs:
           # host platform so that install scripts can use `uname` output
           # directly without an arch/os normalization table. Note that macOS
           # `uname -m` returns `arm64` (not `aarch64`).
-          - target: x86_64-unknown-linux-gnu
+          - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
             ext: ''
             archive: tar.gz
             asset_id: linux-x86_64
-          - target: aarch64-unknown-linux-gnu
+          - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm     # native ARM runner; no `*-latest` alias exists
             ext: ''
             archive: tar.gz
@@ -108,11 +108,10 @@ jobs:
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
+      # The one tools/test-exe.sh tests is the one released.
       - name: Install Rust target
-        # rust-toolchain.toml is honored automatically by rustup; we only
-        # need to add the target triple when it differs from the runner's
-        # native architecture.
-        run: rustup target add ${{ matrix.target }}
+        shell: bash
+        run: test "$(tools/release-target.sh)" = "${{ matrix.target }}"
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -129,6 +128,10 @@ jobs:
 
       - name: Build wado
         run: cargo build --release -p wado-cli --features dist --target ${{ matrix.target }}
+
+      - name: Check that wado is statically linked
+        if: runner.os == 'Linux'
+        run: tools/check-static.sh target/${{ matrix.target }}/release/wado
 
       - name: Stage artifacts
         shell: bash
@@ -264,7 +267,7 @@ jobs:
       - name: Download the release binary built by the build job
         uses: actions/download-artifact@v8
         with:
-          name: dist-x86_64-unknown-linux-gnu
+          name: dist-x86_64-unknown-linux-musl
           path: dist
 
       - name: Unpack wado onto PATH

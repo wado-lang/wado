@@ -86,11 +86,13 @@ section records only the current state.
 
 - [x] Generic-resource handler dispatch (`Stream<T>`,
   `StreamWritable<T>`, `Future<T>`, `FutureWritable<T>`).
-  The dispatch synthesis, `synthesize_pre_cm_binding` (wrappers,
-  slots, structs, call-site rewriting, `WithHandler` desugaring),
-  runs before `cm_binding` and before drop elaboration, so a handler
-  held by value drops outside the `with`, where the one it shadowed
-  answers.
+  The dispatch synthesis, `synthesize_dispatch` (wrappers,
+  slots, structs, `WithHandler` desugaring), runs before
+  monomorphization and so before drop elaboration: a handler held by
+  value drops outside the `with`, where the one it shadowed answers.
+  `route_operation_calls` rewrites the call sites after
+  monomorphization, ahead of `cm_binding`, once every call's type
+  arguments are concrete.
   Per instantiation key (the declaration and its type args),
   the synthesis substitutes the resource's operation template
   and emits a distinct `$Dispatch_<module>/Stream<u8>` struct +

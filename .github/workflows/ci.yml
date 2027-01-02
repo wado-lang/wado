@@ -133,7 +133,7 @@ jobs:
           # here-string, not `printf | grep -q`: under `pipefail` `grep -q` exits
           # at the first match, the producer dies of SIGPIPE, and pipefail
           # reports the pipeline as failed.
-          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|build\.rs|src/(exe|build|main)\.rs)$|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|tools/(test-exe|build-exe-runtime|cargo-target-dir)\.sh$|\.github/workflows/release\.yml$|example/hello\.wado$|example/hello-kiln/|\.github/workflows/ci\.yml$)' <<< "$files"; then
+          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|build\.rs|src/(exe|build|main)\.rs)$|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|tools/(test-exe|build-exe-runtime|release-target|check-static|cargo-target-dir)\.sh$|\.github/workflows/release\.yml$|example/hello\.wado$|example/hello-kiln/|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "exe=true" >> "$GITHUB_OUTPUT"
           else
             echo "exe=false" >> "$GITHUB_OUTPUT"
@@ -274,9 +274,8 @@ jobs:
       # with no automatic fix reaches main unless this step fails on it.
       - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gates"') }}
         run: mise run clippy
-      # It builds `wado` again with the runtime embedded: the handed-off build
-      # leaves only `wado-cli` to compile. Last, since a step that runs `wado`
-      # after it would build it once more without.
+      # It compiles the release target, so it reuses nothing of the handed-off
+      # build.
       - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"rust"') && needs.build-wado.outputs.exe == 'true' }}
         run: mise run test-exe
 
@@ -508,8 +507,8 @@ jobs:
       # Where tools/test-exe.sh follows, `wado-cli` resolves the features its
       # build of `wado` does, so that build compiles none of these units again;
       # `mise run check-unit-graph` keeps it so. Without it, the test compiles
-      # less.
-      - run: cargo test --locked -p wado-host ${{ needs.build-wado.outputs.exe == 'true' && '-p wado-cli' || '' }} --lib sandbox::tests
+      # less. Both build for the release target.
+      - run: cargo test --locked --target "$(tools/release-target.sh)" -p wado-host ${{ needs.build-wado.outputs.exe == 'true' && '-p wado-cli' || '' }} --lib sandbox::tests
       - if: needs.build-wado.outputs.exe == 'true'
         run: tools/test-exe.sh
 

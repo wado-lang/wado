@@ -132,16 +132,6 @@ Combines two CRC-32 checksums into one for concatenated data.
 `crc1` and `crc2` are the checksums of the first and second segments;
 `len2` is the length of the second segment.
 
-### `pub fn compress_bound(source_len: i32) -> i32`
-
-- `contract source_len >= 0`
-
-Returns the maximum compressed size for a given source length.
-
-Uses the larger of the stored-block worst case and the classic
-`compressBound` formula to match zlib-rs/zlib-ng behavior. Where that
-passes `i32::MAX` it returns `i32::MAX`, the most any output can hold.
-
 ### `pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, DeflateError>`
 
 Decodes the stream of `format` at the start of `input`, failing with

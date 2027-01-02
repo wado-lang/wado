@@ -25,14 +25,6 @@ import memory (1) from "mem/memory";
 import fn wasi/resource-drop:./cm_user_resource_shares_a_stdlib_name.wado#Fields from "wasi/resource-drop:./cm_user_resource_shares_a_stdlib_name.wado#Fields";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "./cm_user_resource_shares_a_stdlib_name.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-thing"() with Api {
-    return "wasi/$wasi:demo/gfx@0.1.0#get-thing"();
-}
-
-fn "./cm_user_resource_shares_a_stdlib_name.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]thing.id"(self) with Fields {
-    return "wasi/$wasi:demo/gfx@0.1.0#[method]thing.id"(self);
-}
-
 fn "./cm_user_resource_shares_a_stdlib_name.wado/$cm_export__run"() {
     let t: i32;
     drop("./cm_user_resource_shares_a_stdlib_name.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]thing.id"(local.tee t("./cm_user_resource_shares_a_stdlib_name.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-thing"())));
@@ -40,6 +32,14 @@ fn "./cm_user_resource_shares_a_stdlib_name.wado/$cm_export__run"() {
         "wasi/resource-drop:./cm_user_resource_shares_a_stdlib_name.wado#Fields"(t);
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_user_resource_shares_a_stdlib_name.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-thing"() with Api {
+    return "wasi/$wasi:demo/gfx@0.1.0#get-thing"();
+}
+
+fn "./cm_user_resource_shares_a_stdlib_name.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]thing.id"(self) with Fields {
+    return "wasi/$wasi:demo/gfx@0.1.0#[method]thing.id"(self);
 }
 
 export fn "./cm_user_resource_shares_a_stdlib_name.wado/$cm_export__run" as "run"

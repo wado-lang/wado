@@ -168,6 +168,40 @@ export const CASES = [
   },
 ];
 
+/** What `doc` is given, and what it must answer. */
+export const DOC_CASE = {
+  src: program(
+    "//! A demo of <tags>.",
+    "//!",
+    "//! * one",
+    "",
+    "/// Halves `n`.",
+    "pub fn half(n: i32) -> i32 {",
+    "    return n / 2;",
+    "}",
+  ),
+  // `*` became `-`, so Marl formatted it.
+  markdown: program(
+    "# playground",
+    "",
+    "A demo of <tags>.",
+    "",
+    "- one",
+    "",
+    "## Functions",
+    "",
+    "### `pub fn half(n: i32) -> i32`",
+    "",
+    "Halves `n`.",
+  ),
+  html: ["A demo of &lt;tags&gt;.", "<li>one</li>", "<code>pub fn half(n: i32) -&gt; i32</code>"],
+};
+
+/** Whether `out` ({ markdown, html }) is what `DOC_CASE` must answer. */
+export function documentsExpected(out) {
+  return out.markdown === DOC_CASE.markdown && DOC_CASE.html.every((part) => out.html.includes(part));
+}
+
 /** `run`'s options for `source` at `O1` given `stdin`, `args` and `files`, ignoring every event. */
 export function runOptions(source, { stdin, args, files } = none) {
   return { source, optLevel: "O1", stdin, args, files, onEvent: () => {} };

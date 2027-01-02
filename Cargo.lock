@@ -205,20 +205,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chrono"
-version = "0.4.45"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
-dependencies = [
- "iana-time-zone",
- "js-sys",
- "num-traits",
- "serde",
- "wasm-bindgen",
- "windows-link 0.2.1",
-]
-
-[[package]]
 name = "cobs"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -235,6 +221,18 @@ checksum = "4356eba6976435498d05a311ee9fc486da3bc81c200d3f0d7dd9703b41913f92"
 dependencies = [
  "bytes",
  "memchr",
+]
+
+[[package]]
+name = "const-hex"
+version = "1.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dec64a10a1f3012c9950a1759c99e09444a61087441a9b1ced0039c21365f859"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "proptest",
+ "serde_core",
 ]
 
 [[package]]
@@ -994,12 +992,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
-name = "hex"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
-
-[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1318,6 +1310,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
 name = "jni"
 version = "0.22.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1552,17 +1579,21 @@ dependencies = [
 
 [[package]]
 name = "oci-client"
-version = "0.18.0"
+version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddc7848d781053285280fcd35aab24c9c0a677e26db4aa4209bd5db57467de0f"
+checksum = "3084bc9129524aab3b4b4264959e83829eb526729797203c0115ffcbffdb581b"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
- "chrono",
+ "const-hex",
+ "futures-channel",
  "futures-util",
- "hex",
  "http",
  "http-auth",
+ "http-body",
+ "http-body-util",
+ "jiff",
+ "js-sys",
  "oci-spec",
  "olpc-cjson",
  "regex",
@@ -1572,8 +1603,13 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
+ "tower",
  "tracing",
- "unicase",
+ "url",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]
@@ -1637,6 +1673,21 @@ name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+
+[[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
+
+[[package]]
+name = "portable-atomic-util"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
+dependencies = [
+ "portable-atomic",
+]
 
 [[package]]
 name = "postcard"
@@ -1710,6 +1761,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "proptest"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0"
+dependencies = [
+ "bitflags",
+ "chacha20",
+ "core_detect",
+ "num-traits",
+ "rand",
+ "rand_xorshift",
+ "regex-syntax",
+ "unarray",
+]
+
+[[package]]
 name = "pubgrub"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1776,6 +1843,15 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rand_xorshift"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
+dependencies = [
+ "rand_core",
+]
 
 [[package]]
 name = "rayon"
@@ -2641,10 +2717,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
-name = "unicase"
-version = "2.10.0"
+name = "unarray"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
+checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
 
 [[package]]
 name = "unicode-ident"
@@ -2733,14 +2809,14 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "wado-bundled-libm"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "wado-cli"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2773,6 +2849,7 @@ dependencies = [
  "toml",
  "unicode-normalization",
  "wado-compiler",
+ "wado-doc",
  "wado-host",
  "wado-lsp",
  "wado-manifest",
@@ -2789,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "wado-compiler"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "anyhow",
  "cranelift-entity",
@@ -2818,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "wado-compiler-tests"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2856,7 +2933,7 @@ dependencies = [
 
 [[package]]
 name = "wado-dev-tools"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "glob",
  "lexopt",
@@ -2878,8 +2955,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wado-doc"
+version = "0.0.61"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "wado-compiler",
+ "wado-lsp",
+]
+
+[[package]]
 name = "wado-from-idl"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "anyhow",
  "heck",
@@ -2893,7 +2981,7 @@ dependencies = [
 
 [[package]]
 name = "wado-host"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2932,13 +3020,14 @@ dependencies = [
  "wasmtime-wasi",
  "wasmtime-wasi-http",
  "wasmtime-wasi-tls",
+ "webpki-root-certs",
  "webpki-roots",
  "zlib-rs",
 ]
 
 [[package]]
 name = "wado-lsp"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "futures",
  "indexmap",
@@ -2952,7 +3041,7 @@ dependencies = [
 
 [[package]]
 name = "wado-manifest"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "indexmap",
  "pubgrub",
@@ -2967,7 +3056,7 @@ dependencies = [
 
 [[package]]
 name = "wado-path-pattern"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "serde",
  "serde_json",
@@ -2975,16 +3064,17 @@ dependencies = [
 
 [[package]]
 name = "wado-playground"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "serde_json",
  "wado-compiler",
+ "wado-doc",
  "wado-lsp",
 ]
 
 [[package]]
 name = "wado-run-pjrt"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "anyhow",
  "libloading",
@@ -2995,7 +3085,7 @@ dependencies = [
 
 [[package]]
 name = "wado-runtime"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "anyhow",
  "libc",
@@ -3006,7 +3096,7 @@ dependencies = [
 
 [[package]]
 name = "wado-wasm-embed"
-version = "0.0.60"
+version = "0.0.61"
 dependencies = [
  "wasm-encoder",
  "wasmparser",
@@ -3499,6 +3589,16 @@ name = "web-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "web-time"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
 dependencies = [
  "js-sys",
  "wasm-bindgen",

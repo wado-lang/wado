@@ -32,9 +32,9 @@ type "functype//wasi/$example:demo/target#listen" = fn(ref extern, ref extern); 
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//./cm_callback_diverging_arg_unhandled.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(11)
+type "functype//./cm_callback_diverging_arg_unhandled.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//./cm_callback_diverging_arg_unhandled.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//./cm_callback_diverging_arg_unhandled.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(12)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(13)
 
@@ -89,16 +89,16 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:./cm_callback_diverging_arg_unhandled.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(117, 110, 115, 101, 116), used: 5 };
 global global:./cm_callback_diverging_arg_unhandled.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 
-fn "./cm_callback_diverging_arg_unhandled.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, listener);
-}
-
 fn "./cm_callback_diverging_arg_unhandled.wado/$cm_export__run"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     if black_box(0) {
         "./cm_callback_diverging_arg_unhandled.wado/$cm_binding__example:demo/target#listen"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_diverging_arg_unhandled.wado::$const_obj_1 } }), "core:rt/panic"(local.tee $mv_arg_1(global:./cm_callback_diverging_arg_unhandled.wado::$const_obj_0).repr, $mv_arg_1.used); unreachable);
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_callback_diverging_arg_unhandled.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
+    "wasi/$example:demo/target#listen"(self, listener);
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

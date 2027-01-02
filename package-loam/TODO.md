@@ -389,14 +389,10 @@ Work no roadmap item holds yet. It is unordered.
   checkpoint a tensor at a time rather than holding the model. Finished when
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
-- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. Each such layer
-  is an `If` on `sequence_length == 1`, and the branch of several tokens holds a
-  `Conv`, which runs on the host under WebGPU, between two copies. The tokenizer
-  normalizes to NFC and splits by a pattern Loam does not take. Finished when
-  `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
-  picks, under `wado run-webgpu` from onnx-community's `q4` export of the
-  text model, with no line that names a layer, and its tokenizer gives the
-  ids Hugging Face's gives.
+- A `Scan` runs fast on WebGPU. The host works out each step's commands anew, so
+  a prompt through a recurrent layer takes time on the host for every token.
+  Finished when Qwen 3.5 (0.8B) takes at most 30 times as long over a prompt of
+  256 tokens as over a token after it.
 - A table stays where it is stored. A weight that only a `Gather` reads,
   as an embedding is, is prepared as a table whose storage the backend
   chooses, and a pass reads only the rows it gathers. Finished when Gemma 4
@@ -532,9 +528,9 @@ JSON, so its probe has to parse one to report an extent.
 
 ### WebGPU
 
-The WebGPU backend runs `convolution`, `reduce_window`, a running fold, a `sort`
-and a `scatter` that folds on the CPU, each downloading its operands. So does a
-kernel over an element type other than a float or `bool`, a product with more
+The WebGPU backend runs `reduce_window`, a running fold, a `sort` and a `scatter`
+that folds on the CPU, each downloading its operands. So does a convolution
+whose operand or result outgrows one binding, a kernel over an element type other than a float or `bool`, a product with more
 batch elements or tiles than one dispatch dimension holds, and an elementwise
 kernel, a row kernel or a product whose output outgrows one binding. A model
 whose graph alternates the two crosses the boundary at every such node.

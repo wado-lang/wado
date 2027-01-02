@@ -1006,8 +1006,8 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             return Err(self.refuse("it has no body, and no builtin of this name is known"));
         };
         let key = function_key(func);
-        // A holder's name records where its default is written, so a proof
-        // unfolds every holder through these sets rather than naming one.
+        // A proof unfolds every holder through these sets, as it unfolds a
+        // step, rather than naming each.
         let attributes = if matches!(func.kind, FunctionKind::DefaultHolder { .. }) {
             "@[wado_step, wado_default] "
         } else {

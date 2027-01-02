@@ -11,8 +11,20 @@ cd "$(dirname "$0")/.."
 
 target_dir="$(tools/cargo-target-dir.sh)"
 embed="$(tools/build-exe-runtime.sh "${target_dir}/exe-runtime" "${target_dir}" dev)"
-WADO_EMBED_RUNTIME_DIR="${embed}" cargo build --locked --bin wado
-wado="${target_dir}/debug/wado"
+case "$(uname -s)" in
+Linux)
+    target="$(tools/release-target.sh)"
+    WADO_EMBED_RUNTIME_DIR="${embed}" cargo build --locked --bin wado --target "${target}"
+    wado="${target_dir}/${target}/debug/wado"
+    tools/check-static.sh "${wado}"
+    ;;
+*)
+    # The release target is the host's. Naming it would compile again what the
+    # host's builds left in target/.
+    WADO_EMBED_RUNTIME_DIR="${embed}" cargo build --locked --bin wado
+    wado="${target_dir}/debug/wado"
+    ;;
+esac
 
 # Link `$1` as `$2` and check that it prints `$3`. A directory is a package,
 # linked from inside it with no file named.

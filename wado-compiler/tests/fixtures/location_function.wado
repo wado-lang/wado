@@ -62,6 +62,14 @@ test "#function names the item where no function encloses it" {
     assert IN_CLOSURE == "IN_CLOSURE::{closure}";
 }
 
+test "#function in a local struct's field default names the struct as written" {
+    struct Local {
+        at: String = #function,
+    }
+    let local = Local {};
+    assert local.at == "Local";
+}
+
 test "#function names every function/method kind" {
     let f = Foo {};
     assert free_fn() == "free_fn";

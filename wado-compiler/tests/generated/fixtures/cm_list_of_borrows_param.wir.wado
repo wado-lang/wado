@@ -31,9 +31,9 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-item" = fn() -> i32;  // TypeId(10
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#submit" = fn(i32, i32);  // TypeId(11)
 
-type "functype//./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/Borrow<./cm_list_of_borrows_param.wado/Item>>");  // TypeId(12)
+type "functype//./cm_list_of_borrows_param.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//./cm_list_of_borrows_param.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/Borrow<./cm_list_of_borrows_param.wado/Item>>");  // TypeId(13)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(14)
 
@@ -93,6 +93,15 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+fn "./cm_list_of_borrows_param.wado/$cm_export__run"() {
+    let a: i32;
+    "./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Borrow<./cm_list_of_borrows_param.wado/Item>>" { repr: array.new_fixed<ref "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>">(struct.new "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>" { handle: local.tee a("./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"()) }), used: 1 });
+    if (a == 0) == 0 {
+        "wasi/resource-drop:./cm_list_of_borrows_param.wado#Item"(a);
+    }
+    "wasi/task-return"(0);
+}
+
 fn "./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
     return "wasi/$wasi:demo/gfx@0.1.0#get-item"();
 }
@@ -110,38 +119,29 @@ fn "./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(ite
     $items_base = "mem/realloc"(0, 0, 4, self_14 * 4);
     $items_i = 0;
     $licm_repr_24 = items.repr;
-    b1: block {
-        l2: loop {
-            break_if b1 (builtin::i64_extend_i32_s($items_i) + 3_i64) >= builtin::i64_extend_i32_s(self_14);
+    b2: block {
+        l3: loop {
+            break_if b2 (builtin::i64_extend_i32_s($items_i) + 3_i64) >= builtin::i64_extend_i32_s(self_14);
             builtin::store_i32($items_base + ($items_i * 4), builtin::array_get_value<ref "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>">($licm_repr_24, $items_i).handle);
             builtin::store_i32($items_base + (local.tee $items_i($items_i + 1) * 4), builtin::array_get_value<ref "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>">($licm_repr_24, $items_i).handle);
             builtin::store_i32($items_base + (local.tee $items_i($items_i + 1) * 4), builtin::array_get_value<ref "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>">($licm_repr_24, $items_i).handle);
             builtin::store_i32($items_base + (local.tee $items_i($items_i + 1) * 4), builtin::array_get_value<ref "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>">($licm_repr_24, $items_i).handle);
             $items_i = $items_i + 1;
-            continue l2;
+            continue l3;
         };
     };
-    b3: block {
-        l4: loop {
-            break_if b3 $items_i >= self_14;
+    b4: block {
+        l5: loop {
+            break_if b4 $items_i >= self_14;
             builtin::store_i32($items_base + ($items_i * 4), builtin::array_get_value<ref "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>">($licm_repr_24, $items_i).handle);
             $items_i = $items_i + 1;
-            continue l4;
+            continue l5;
         };
     };
     "wasi/$wasi:demo/gfx@0.1.0#submit"($items_base, self_14);
     if self_14 > 0 {
         drop("mem/realloc"($items_base, self_14 * 4, 4, 0));
     }
-}
-
-fn "./cm_list_of_borrows_param.wado/$cm_export__run"() {
-    let a: i32;
-    "./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Borrow<./cm_list_of_borrows_param.wado/Item>>" { repr: array.new_fixed<ref "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>">(struct.new "core:prelude/async.wado//Borrow<./cm_list_of_borrows_param.wado/Item>" { handle: local.tee a("./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"()) }), used: 1 });
-    if (a == 0) == 0 {
-        "wasi/resource-drop:./cm_list_of_borrows_param.wado#Item"(a);
-    }
-    "wasi/task-return"(0);
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

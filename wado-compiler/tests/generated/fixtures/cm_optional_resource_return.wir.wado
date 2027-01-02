@@ -45,23 +45,6 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>$0: ref "core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>" = struct.new "core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>" { 0 };
 
-fn "./cm_optional_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
-    return "wasi/$wasi:demo/gfx@0.1.0#get-device"();
-}
-
-fn "./cm_optional_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.adapter"(self) with Device {
-    let $outptr: i32;
-    let $option_result: ref null "core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>";
-    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    self = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>$0;
-    if self != 0 {
-        $option_result = struct.new "core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $option_result;
-}
-
 fn "./cm_optional_resource_return.wado/$cm_export__run"() {
     let device: i32;
     let $cm_handle_2: i32;
@@ -79,6 +62,23 @@ fn "./cm_optional_resource_return.wado/$cm_export__run"() {
         "wasi/resource-drop:./cm_optional_resource_return.wado#Device"(device);
     }
     "wasi/task-return"(0);
+}
+
+fn "./cm_optional_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
+    return "wasi/$wasi:demo/gfx@0.1.0#get-device"();
+}
+
+fn "./cm_optional_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.adapter"(self) with Device {
+    let $outptr: i32;
+    let $option_result: ref null "core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>";
+    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    self = builtin::load_u8($outptr);
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>$0;
+    if self != 0 {
+        $option_result = struct.new "core:prelude/option.wado//Option<./cm_optional_resource_return.wado/Adapter>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $option_result;
 }
 
 export fn "./cm_optional_resource_return.wado/$cm_export__run" as "run"

@@ -3,7 +3,8 @@
 
 use { HashMap } from "core:collections";
 use { from_bytes, from_string } from "core:json";
-use { Deserialize, DeserializeError, IgnoredAny, Serialize, SerializeError, Serializer, wire_name } from "core:serde";
+use { Deserialize, DeserializeError, Serialize, SerializeError, Serializer, wire_name } from "core:serde";
+use { Value } from "core:value";
 use {
     described,
     Document,
@@ -46,9 +47,9 @@ pub trait Tools with () {
 
 /// The arguments of a `tools/call`.
 pub struct Given {
-    /// `None` where the call has none. Only the names: the values wait for the
-    /// tool's own type to read them.
-    internal arguments: Option<HashMap<String, IgnoredAny>>,
+    /// `None` where the call has none. Only for the names in them: the tool's own
+    /// type reads the values.
+    internal arguments: Option<HashMap<String, Value>>,
     /// The whole message, which the tool's type reads the arguments from.
     internal body: ByteList,
 }
@@ -56,24 +57,12 @@ pub struct Given {
 /// The arguments of a tool: a struct no field of which is less visible than the
 /// struct, or `()` for none.
 pub trait Arguments: JsonSchema + Deserialize with () {
-    fn names() -> List<String>;
 }
 
 impl<A: ReflectStruct<FieldTypes = [..F]> + JsonSchema + Deserialize, ..F> Arguments for A {
-    fn names() -> List<String> {
-        let policy = Reflect::<A>::wire_name_policy();
-        let mut names: List<String> = [];
-        for let field of ReflectStruct::<A>::members() {
-            names.push(wire_name(&field, policy));
-        }
-        return names;
-    }
 }
 
 impl Arguments for () {
-    fn names() -> List<String> {
-        return [];
-    }
 }
 
 /// A tool as `tools/list` describes it.
@@ -150,15 +139,9 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Arguments> Tools for V {
 }
 
 fn read_case<V, P: Arguments>(case: &VariantCase<V, P>, given: &Given) -> Result<V, String> {
-    // The derived `Deserialize` skips a key it does not know, and the caller
-    // would never learn that it said nothing.
-    let known = P::names();
-    if let Some(arguments) = &given.arguments {
-        for let [key, _] of arguments.entries() {
-            if !known.contains(&key) {
-                let expected = if known.is_empty() { "this tool takes none" } else { `expected ${known.join(", ")}` };
-                return Result::Err(`unknown argument: ${key}; ${expected}`);
-            }
+    if let Some(arguments) = given.arguments {
+        if let Some(reason) = unknown_key(&input_schema(&case), &Value::Object(arguments), "") {
+            return Result::Err(reason);
         }
     }
     if case.is_unit() {
@@ -200,11 +183,68 @@ fn input_schema<V, P: Arguments>(case: &VariantCase<V, P>) -> Schema {
         schema.defs = generator.definitions();
     }
     assert schema.type == JsonTypes::Object, "a tool's arguments hold no value of their own type";
-    for let [name, property] of schema.properties.entries() {
-        schema.properties[name] = without_null(property);
-    }
     schema.additional_properties = Option::Some(Schema::Bool(false));
-    return Schema::Object(schema);
+    return closed(Schema::Object(schema));
+}
+
+/// `schema`, where no object in it that names its keys takes another, and no
+/// argument that may be left out takes `null`.
+fn closed(schema: Schema) -> Schema {
+    let Object(mut object) = schema else {
+        return schema;
+    };
+    for let [name, property] of object.properties.entries() {
+        object.properties[name] = closed(without_null(property));
+    }
+    if let Some(items) = object.items {
+        object.items = Option::Some(closed(items));
+    }
+    if !object.properties.is_empty() && object.additional_properties matches { null } {
+        object.additional_properties = Option::Some(Schema::Bool(false));
+    }
+    return Schema::Object(object);
+}
+
+/// What is wrong with the first key in `value` that `schema` does not take. The
+/// derived `Deserialize` skips such a key, and the caller would never learn that
+/// it said nothing. `path` leads to `value`.
+fn unknown_key(schema: &Schema, value: &Value, path: String) -> Option<String> {
+    let Object(schema) = schema else {
+        return null;
+    };
+    match &value {
+        Object(entries) => {
+            let takes_others = !schema.additional_properties matches { Some(Bool(false)) };
+            for let [key, inner] of entries.entries() {
+                let at = if path.is_empty() { key } else { `${path}.${key}` };
+                if let Some(property) = schema.properties.get(key) {
+                    if let Some(reason) = unknown_key(&property, &inner, at) {
+                        return Option::Some(reason);
+                    }
+                } else if !takes_others {
+                    let known: List<String> = schema.properties.keys().collect();
+                    let expected = if known.is_empty() {
+                        "this tool takes none";
+                    } else {
+                        `expected ${known.join(", ")}`;
+                    };
+                    return Option::Some(`unknown argument: ${at}; ${expected}`);
+                }
+            }
+        },
+        List(values) => {
+            if let Some(items) = &schema.items {
+                for let i of 0..<values.len() {
+                    if let Some(reason) = unknown_key(&items, &values[i], `${path}[${i}]`) {
+                        return Option::Some(reason);
+                    }
+                }
+            }
+        },
+        _ => {
+        },
+    }
+    return null;
 }
 
 /// The schema of an `Option<T> = null` field as `T`'s own: leaving the argument

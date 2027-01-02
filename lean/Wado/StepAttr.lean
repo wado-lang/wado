@@ -6,6 +6,5 @@ must be declared a module before its first use, hence this file of its own. -/
 register_simp_attr wado_step
 
 /-- The definitions of the functions holding a default argument, which
-`wado lean` tags. A holder's name records the line and column of its default,
-so a proof unfolds holders through this set rather than by name. -/
+`wado lean` tags, so a proof unfolds every holder it reaches at once. -/
 register_simp_attr wado_default
