@@ -1,0 +1,223 @@
+//! The stack of open elements, § 13.2.4.2 of the HTML Standard.
+
+use { Attribute, Namespace, value_of } from "./model.wado";
+
+/// An open element: its node, and what the tree is built by.
+internal struct Open {
+    internal node: i32,
+    name: StrSlice,
+    /// The name of an HTML element, and empty for any other, which no rule means
+    /// when it names one.
+    internal html_name: StrSlice,
+    internal namespace: Namespace,
+    kind: Kind,
+}
+
+internal flags Kind {
+    /// "The following elements have varying levels of special parsing rules".
+    Special,
+    /// It ends each scope but a table's.
+    Scope,
+    /// A MathML text integration point.
+    MathMlText,
+    /// An HTML integration point.
+    HtmlContent,
+    /// An `annotation-xml` of MathML, where an `svg` is as in HTML.
+    SvgContent,
+    /// An insertion mode is for what is in it.
+    Mode,
+}
+
+/// What ends the search for an element in scope, along with what ends it in
+/// each.
+internal enum Scope {
+    Any,
+    ListItem,
+    Button,
+    Table,
+}
+
+internal struct Stack {
+    /// The first is the root, which stays until the end. Only `Builder::open`
+    /// makes the list longer, which keeps it within `LIMIT`.
+    internal open: List<Open> = [],
+}
+
+impl Open {
+    internal fn new(node: i32, name: StrSlice, namespace: Namespace, attributes: &List<Attribute>) -> Open {
+        let kind = match namespace {
+            _::Html => html_kind(name),
+            _::Svg => match name {
+                "foreignObject" | "desc" | "title" => Kind::Special | Kind::Scope | Kind::HtmlContent,
+                _ => Kind::none(),
+            },
+            _::MathMl => match name {
+                "mi" | "mo" | "mn" | "ms" | "mtext" => Kind::Special | Kind::Scope | Kind::MathMlText,
+                "annotation-xml" => if holds_html(&attributes) {
+                    Kind::Special | Kind::Scope | Kind::SvgContent | Kind::HtmlContent;
+                } else {
+                    Kind::Special | Kind::Scope | Kind::SvgContent;
+                },
+                _ => Kind::none(),
+            },
+        };
+        let html_name: StrSlice = if namespace == Namespace::Html { name } else { "" };
+        return Open { node, name, html_name, namespace, kind };
+    }
+
+    internal fn is(&self, kind: Kind) -> bool {
+        return self.kind & kind != Kind::none();
+    }
+
+    internal fn is_html(&self, name: StrSlice) -> bool {
+        return self.html_name == name;
+    }
+
+    /// Whether an end tag named `name` in foreign content is for it.
+    internal fn is_foreign(&self, name: StrSlice) -> bool {
+        return self.name.eq_ignore_ascii_case(name);
+    }
+
+    /// Whether only the parts of a table go directly in it.
+    internal fn is_table_part(&self) -> bool {
+        return self.html_name matches { "table" | "tbody" | "tfoot" | "thead" | "tr" };
+    }
+
+    fn ends(&self, scope: Scope) -> bool {
+        return match scope {
+            _::Any => self.is(Kind::Scope),
+            _::ListItem => self.is(Kind::Scope) || self.html_name matches { "ol" | "ul" },
+            _::Button => self.is(Kind::Scope) || self.html_name == "button",
+            _::Table => self.html_name matches { "html" | "table" | "template" },
+        };
+    }
+}
+
+fn html_kind(name: StrSlice) -> Kind {
+    return match name {
+        "caption" | "table" | "td" | "th" | "template" => Kind::Special | Kind::Scope | Kind::Mode,
+        "colgroup" | "tbody" | "tfoot" | "thead" | "tr" => Kind::Special | Kind::Mode,
+        "applet" | "html" | "marquee" | "object" | "select" => Kind::Special | Kind::Scope,
+        "address" | "area" | "article" | "aside" | "base" | "basefont" | "bgsound" | "blockquote" | "body" | "br" | "button" | "center" | "col" | "dd" | "details" | "dir" | "div" | "dl" | "dt" | "embed" | "fieldset" | "figcaption" | "figure" | "footer" | "form" | "frame" | "frameset" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "head" | "header" | "hgroup" | "hr" | "iframe" | "img" | "input" | "keygen" | "li" | "link" | "listing" | "main" | "menu" | "meta" | "nav" | "noembed" | "noframes" | "noscript" | "ol" | "p" | "param" | "plaintext" | "pre" | "script" | "search" | "section" | "source" | "style" | "summary" | "textarea" | "title" | "track" | "ul" | "wbr" | "xmp" => Kind::Special,
+        _ => Kind::none(),
+    };
+}
+
+/// Whether an `annotation-xml` with `attributes` is an HTML integration point.
+fn holds_html(attributes: &List<Attribute>) -> bool {
+    let encoding = value_of(&attributes, "encoding").unwrap_or("");
+    return encoding.eq_ignore_ascii_case("text/html") || encoding.eq_ignore_ascii_case("application/xhtml+xml");
+}
+
+impl Stack {
+    internal fn current(&self) -> Open {
+        return self.open[self.open.len() - 1];
+    }
+
+    internal fn pop(&mut self) {
+        self.open.pop();
+    }
+
+    /// Forgets that the oldest element is open, and gives its node. It is none of
+    /// the first two, the root and the body, nor one that an insertion mode is
+    /// for, unless all are. What is open in it stays so.
+    internal fn forget(&mut self) -> i32 {
+        for let i of 2..<self.open.len() {
+            if !self.open[i].is(Kind::Mode) {
+                return self.open.remove(i).node;
+            }
+        }
+        return self.open.remove(2).node;
+    }
+
+    /// Whether the current node is an HTML element named `name`.
+    internal fn at(&self, name: StrSlice) -> bool {
+        return self.current().is_html(name);
+    }
+
+    /// The last HTML element in scope that `wanted` takes the name of, or null.
+    internal fn find_in(&self, scope: Scope, wanted: &fn(StrSlice) -> bool) -> Option<i32> {
+        for let mut i = self.open.len() - 1; i >= 0; i -= 1 {
+            let element = self.open[i];
+            if wanted(element.html_name) {
+                return Some(i);
+            }
+            if element.ends(scope) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    internal fn has(&self, name: StrSlice, scope: Scope = Scope::Any) -> bool {
+        return self.find_in(scope, &|n| n == name) matches { Some(_) };
+    }
+
+    /// Whether an HTML element named `name` is open, in whatever scope.
+    internal fn holds(&self, name: StrSlice) -> bool {
+        return self.open.into_iter().any(&|e| e.is_html(name));
+    }
+
+    /// Where `node` is in the stack.
+    internal fn index_of(&self, node: i32) -> Option<i32> {
+        for let mut i = self.open.len() - 1; i >= 0; i -= 1 {
+            if self.open[i].node == node {
+                return Some(i);
+            }
+        }
+        return null;
+    }
+
+    /// Closes the open elements down to the last HTML element that `wanted` takes
+    /// the name of, and that one. The root stays.
+    internal fn pop_through(&mut self, wanted: &fn(StrSlice) -> bool) {
+        while self.open.len() > 1 {
+            let element = self.current();
+            self.pop();
+            if wanted(element.html_name) {
+                return;
+            }
+        }
+    }
+
+    internal fn pop_to(&mut self, name: StrSlice) {
+        self.pop_through(&|n| n == name);
+    }
+
+    /// Closes the open elements above an HTML element that `wanted` takes the
+    /// name of, or above the root.
+    internal fn clear_to(&mut self, wanted: &fn(StrSlice) -> bool) {
+        while self.open.len() > 1 {
+            if wanted(self.current().html_name) {
+                return;
+            }
+            self.pop();
+        }
+    }
+
+    /// Generates implied end tags, but not for elements named `except`.
+    internal fn close_implied(&mut self, except: StrSlice = "") {
+        loop {
+            let name = self.current().html_name;
+            if name == except
+                || !name matches { "dd" | "dt" | "li" | "optgroup" | "option" | "p" | "rb" | "rp" | "rt" | "rtc" } {
+                return;
+            }
+            self.pop();
+        }
+    }
+
+    /// Closes the last `name` with all that is open in it, which some `name` in
+    /// scope must be.
+    internal fn close(&mut self, name: StrSlice) {
+        self.close_implied(name);
+        self.pop_to(name);
+    }
+
+    /// Closes the `p` in button scope, if there is one.
+    internal fn close_p(&mut self) {
+        if self.has("p", Scope::Button) {
+            self.close("p");
+        }
+    }
+}

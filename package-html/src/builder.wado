@@ -1,0 +1,1798 @@
+//! Tree construction, § 13.2.6 of the HTML Standard, as it is with scripting
+//! disabled. An insertion mode is a method here, which answers whether the token
+//! is to be read again, by the rules of the mode that is then current.
+
+use { adjust_attributes, element_name } from "./foreign.wado";
+use { Attribute, LIMIT, Namespace, Quirks, value_of } from "./model.wado";
+use { quirks_of } from "./quirks.wado";
+use { Kind, Open, Scope, Stack } from "./stack.wado";
+use { add_attribute, Content, is_text_space, normalize, Tag, Token, Tokenizer } from "./tokenizer.wado";
+use { Item, Place, Tree } from "./tree.wado";
+
+/// A page read whole. The node 0 of `tree` is the document.
+internal struct Parsed {
+    internal tree: Tree,
+    internal quirks: Quirks,
+}
+
+enum Mode {
+    Initial,
+    BeforeHtml,
+    BeforeHead,
+    InHead,
+    InHeadNoscript,
+    AfterHead,
+    InBody,
+    Text,
+    InTable,
+    InTableText,
+    InCaption,
+    InColumnGroup,
+    InTableBody,
+    InRow,
+    InCell,
+    InTemplate,
+    AfterBody,
+    InFrameset,
+    AfterFrameset,
+    AfterAfterBody,
+    AfterAfterFrameset,
+}
+
+/// An entry of the list of active formatting elements.
+variant Formatting {
+    Marker,
+    Element(FormattingElement),
+}
+
+struct FormattingElement {
+    node: i32,
+    /// What the element was made for, which makes another like it.
+    name: StrSlice,
+    attributes: Shared<List<Attribute>>,
+    /// `attributes` as `by_name` gives them.
+    sorted: Shared<List<Attribute>>,
+}
+
+struct Builder {
+    tokenizer: Tokenizer,
+    tree: Tree = {},
+    quirks: Quirks = Quirks::None,
+    stack: Stack = {},
+    formatting: List<Formatting> = [],
+    /// How many more formatting elements may be opened again.
+    reopenings: i32,
+    mode: Mode = Mode::Initial,
+    /// The mode that "text" and "in table text" return to.
+    original: Mode = Mode::Initial,
+    template_modes: List<Mode> = [],
+    head: Option<i32> = null,
+    form: Option<i32> = null,
+    /// The element a fragment is read as the content of.
+    context: Option<Open> = null,
+    frameset_ok: bool = true,
+    foster_parenting: bool = false,
+    /// Whether a line break that comes next is dropped.
+    skip_line_break: bool = false,
+    /// The characters read in "in table text".
+    table_text: String = "",
+}
+
+internal fn parse_document(text: StrSlice) -> Parsed {
+    let mut builder = builder_of(text);
+    builder.run();
+    return Parsed { tree: builder.tree, quirks: builder.quirks };
+}
+
+/// Reads `text` as the content of an element `name`, which is the one node in the
+/// document that results.
+internal fn parse_fragment(text: StrSlice, name: StrSlice, namespace: Namespace) -> Parsed {
+    let mut builder = builder_of(text);
+    let root = builder.tree.create(Item::Element({ name, namespace, attributes: no_attributes() }));
+    builder.tree.insert(root, Place { parent: 0 });
+    // To the rules the root is an `html` element, and the context apart from it.
+    builder.open(Open::new(root, "html", Namespace::Html, &[]));
+    let context = Open::new(root, name, namespace, &[]);
+    builder.context = Some(context);
+    if namespace == Namespace::Html {
+        builder.tokenizer.content = match name {
+            "title" | "textarea" => Content::Rcdata,
+            "style" | "xmp" | "iframe" | "noembed" | "noframes" => Content::Rawtext,
+            "script" => Content::Script,
+            "plaintext" => Content::Plaintext,
+            _ => Content::Data,
+        };
+        if name == "template" {
+            builder.template_modes.push(Mode::InTemplate);
+        }
+        if name == "form" {
+            builder.form = Some(root);
+        }
+    }
+    builder.reset_mode();
+    builder.run();
+    return Parsed { tree: builder.tree, quirks: builder.quirks };
+}
+
+fn builder_of(text: StrSlice) -> Builder {
+    let text = normalize(text);
+    let mut builder = Builder {
+        tokenizer: Tokenizer { text },
+        // What is opened again may outgrow the text. It may not by far.
+        reopenings: text.len() + LIMIT,
+    };
+    builder.tree.create(Item::Document);
+    return builder;
+}
+
+fn is_hidden(tag: &Tag) -> bool {
+    return value_of(&tag.attributes, "type") matches { Some(t) && t.eq_ignore_ascii_case("hidden") };
+}
+
+fn is_heading(name: StrSlice) -> bool {
+    return name matches { "h1" | "h2" | "h3" | "h4" | "h5" | "h6" };
+}
+
+fn is_cell(name: StrSlice) -> bool {
+    return name matches { "td" | "th" };
+}
+
+fn is_table_section(name: StrSlice) -> bool {
+    return name matches { "tbody" | "tfoot" | "thead" };
+}
+
+fn no_attributes() -> Shared<List<Attribute>> {
+    let none: List<Attribute> = [];
+    return Shared::new(none);
+}
+
+/// The white space in `text`, for where any other character is ignored.
+fn spaces_of(text: StrSlice) -> StrSlice {
+    let mut spaces = "";
+    for let b of text.bytes() {
+        if is_text_space(b) {
+            spaces.push(b as char);
+        }
+    }
+    return spaces.as_str_slice();
+}
+
+/// `attributes` in an order of their own, so the same ones make the same list.
+fn by_name(attributes: &List<Attribute>) -> List<Attribute> {
+    let mut sorted: List<Attribute> = attributes;
+    sorted.sort_by(&|a, b| a.name.cmp(&b.name));
+    return sorted;
+}
+
+impl Builder {
+    fn run(&mut self) {
+        loop {
+            let mut token = self.tokenizer.next(self.in_foreign());
+            if self.skip_line_break {
+                self.skip_line_break = false;
+                if let Space(text) = token && text.starts_with("\n") {
+                    if text.len() == 1 {
+                        continue;
+                    }
+                    token = Token::Space(text.slice(1, text.len()));
+                }
+            }
+            if !self.is_foreign(&token) || !self.foreign(&token) {
+                while self.step(self.mode, &token) {
+                }
+            }
+            if token matches { _::End } {
+                return;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Nodes
+
+    fn adjusted_current(&self) -> Option<Open> {
+        return match self.stack.open.len() {
+            0 => null,
+            1 => Some(self.context.unwrap_or(self.stack.open[0])),
+            _ => Some(self.stack.current()),
+        };
+    }
+
+    fn in_foreign(&self) -> bool {
+        return self.adjusted_current() matches { Some(c) && c.namespace != Namespace::Html };
+    }
+
+    /// The appropriate place for inserting a node, into `target`.
+    fn place_in(&self, target: Open) -> Place {
+        if !self.foster_parenting || !target.is_table_part() {
+            return Place { parent: target.node };
+        }
+        for let mut i = self.stack.open.len() - 1; i > 0; i -= 1 {
+            let element = self.stack.open[i];
+            if element.is_html("template") {
+                return Place { parent: element.node };
+            }
+            if element.is_html("table") {
+                return match self.tree.nodes[element.node].parent {
+                    Some(parent) => Place { parent, before: Some(element.node) },
+                    null => Place { parent: self.stack.open[i - 1].node },
+                };
+            }
+        }
+        return Place { parent: self.stack.open[0].node };
+    }
+
+    fn place(&self) -> Place {
+        return self.place_in(self.stack.current());
+    }
+
+    fn insert_text(&mut self, text: StrSlice) {
+        let place = self.place();
+        self.tree.insert_text(text, place);
+    }
+
+    /// Opens an element. Where too many are open, the oldest is forgotten, and not
+    /// opened again either.
+    fn open(&mut self, element: Open) {
+        if self.stack.open.len() == LIMIT {
+            let node = self.stack.forget();
+            if let Some(i) = self.formatting_index(node) {
+                self.formatting.remove(i);
+            }
+        }
+        self.stack.open.push(element);
+    }
+
+    fn insert_element(&mut self, name: StrSlice, namespace: Namespace, attributes: Shared<List<Attribute>>) -> i32 {
+        return self.insert_element_at(self.place(), name, namespace, attributes);
+    }
+
+    fn insert_element_at(
+        &mut self,
+        place: Place,
+        name: StrSlice,
+        namespace: Namespace,
+        attributes: Shared<List<Attribute>>,
+    ) -> i32 {
+        let node = self.tree.create(Item::Element({ name, namespace, attributes }));
+        self.tree.insert(node, place);
+        self.open(Open::new(node, name, namespace, &attributes.value));
+        return node;
+    }
+
+    /// Inserts an HTML element for `tag`.
+    fn insert(&mut self, tag: &Tag) -> i32 {
+        return self.insert_element(tag.name, Namespace::Html, Shared::new(tag.attributes));
+    }
+
+    /// Inserts an HTML element for a start tag the page left out.
+    fn insert_bare(&mut self, name: StrSlice) -> i32 {
+        return self.insert_element(name, Namespace::Html, no_attributes());
+    }
+
+    fn insert_void(&mut self, tag: &Tag) {
+        self.insert(&tag);
+        self.stack.pop();
+    }
+
+    fn insert_foreign(&mut self, tag: &Tag, namespace: Namespace) {
+        self.insert_element(
+            element_name(tag.name, namespace),
+            namespace,
+            Shared::new(adjust_attributes(tag.attributes, namespace)),
+        );
+        if tag.self_closing {
+            self.stack.pop();
+        }
+    }
+
+    /// Inserts an element that holds text alone, which `content` says how to
+    /// read.
+    fn insert_text_element(&mut self, tag: &Tag, content: Content) {
+        self.insert(&tag);
+        self.tokenizer.content = content;
+        self.original = self.mode;
+        self.mode = Mode::Text;
+    }
+
+    /// Adds to the open element at `index` the attributes of `tag` it lacks.
+    fn merge_attributes(&mut self, index: i32, tag: &Tag) {
+        if let Element(element) = &mut self.tree.nodes[self.stack.open[index].node].item {
+            for let attribute of &tag.attributes {
+                add_attribute(&mut element.attributes.value, attribute);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // The list of active formatting elements
+
+    /// Where `node` is in the list.
+    fn formatting_index(&self, node: i32) -> Option<i32> {
+        for let mut i = self.formatting.len() - 1; i >= 0; i -= 1 {
+            if self.formatting[i] matches { Element(e) && e.node == node } {
+                return Some(i);
+            }
+        }
+        return null;
+    }
+
+    /// The last entry after the last marker that is named `name`.
+    fn last_formatting(&self, name: StrSlice) -> Option<i32> {
+        for let mut i = self.formatting.len() - 1; i >= 0; i -= 1 {
+            match &self.formatting[i] {
+                _::Marker => {
+                    return null;
+                },
+                Element(element) => if element.name == name {
+                    return Some(i);
+                },
+            }
+        }
+        return null;
+    }
+
+    fn insert_formatting(&mut self, tag: &Tag) {
+        let sorted = Shared::new(by_name(&tag.attributes));
+        let mut same = 0;
+        let mut earliest = 0;
+        for let mut i = self.formatting.len() - 1; i >= 0; i -= 1 {
+            match &self.formatting[i] {
+                _::Marker => {
+                    break;
+                },
+                Element(element) => if element.name == tag.name && element.sorted.value == sorted.value {
+                    same += 1;
+                    earliest = i;
+                },
+            }
+        }
+        // "If there are already three elements in the list … then remove the
+        // earliest such element".
+        if same >= 3 {
+            self.formatting.remove(earliest);
+        }
+        let attributes = Shared::new(tag.attributes);
+        let node = self.insert_element(tag.name, Namespace::Html, attributes);
+        self.remember(Formatting::Element({ node, name: tag.name, attributes, sorted }));
+    }
+
+    /// Adds `entry` to the list, which forgets its first one where it is full.
+    fn remember(&mut self, entry: Formatting) {
+        if self.formatting.len() == LIMIT {
+            self.formatting.remove(0);
+        }
+        self.formatting.push(entry);
+    }
+
+    fn clear_formatting(&mut self) {
+        while let Some(entry) = self.formatting.pop() {
+            if entry matches { _::Marker } {
+                return;
+            }
+        }
+    }
+
+    /// Whether the entry at `index` is an element that is no longer open.
+    fn is_closed(&self, index: i32) -> bool {
+        return match &self.formatting[index] {
+            _::Marker => false,
+            Element(element) => self.stack.index_of(element.node) matches { null },
+        };
+    }
+
+    /// Reconstructs the active formatting elements: opens again those after the
+    /// last that is still open. Past `reopenings` it forgets them instead.
+    fn reconstruct(&mut self) {
+        let mut closed = 0;
+        while closed < self.formatting.len() && self.is_closed(self.formatting.len() - 1 - closed) {
+            closed += 1;
+        }
+        if closed > self.reopenings {
+            self.formatting.truncate(self.formatting.len() - closed);
+            return;
+        }
+        self.reopenings -= closed;
+        // Counted from the end, as `open` may take out an entry before.
+        for let mut left = closed; left > 0; left -= 1 {
+            let Element(element) = self.formatting[self.formatting.len() - left] else {
+                unreachable();
+            };
+            let node = self.insert_element(element.name, Namespace::Html, element.attributes);
+            self.formatting[self.formatting.len() - left] = Formatting::Element({ ..element, node });
+        }
+    }
+
+    /// The adoption agency algorithm, for a tag named `subject`.
+    fn adopt(&mut self, subject: StrSlice) {
+        if self.stack.at(subject) && self.formatting_index(self.stack.current().node) matches { null } {
+            self.stack.pop();
+            return;
+        }
+        for let _ of 0..<8 {
+            let Some(entry) = self.last_formatting(subject) else {
+                self.end_any_other(subject);
+                return;
+            };
+            if !self.adopt_from(entry) {
+                return;
+            }
+        }
+    }
+
+    /// One turn of the algorithm, for the formatting element at `entry` in the
+    /// list. Answers whether there may be more to do.
+    fn adopt_from(&mut self, entry: i32) -> bool {
+        let Element(formatting) = self.formatting[entry] else {
+            unreachable();
+        };
+        let Some(at) = self.stack.index_of(formatting.node) else {
+            self.formatting.remove(entry);
+            return false;
+        };
+        let mut block = at + 1;
+        while block < self.stack.open.len() && !self.stack.open[block].is(Kind::Special) {
+            block += 1;
+        }
+        for let i of at + 1..<self.stack.open.len() {
+            if self.stack.open[i].is(Kind::Scope) {
+                return false;
+            }
+        }
+        if block == self.stack.open.len() {
+            self.stack.open.truncate(at);
+            self.formatting.remove(entry);
+            return false;
+        }
+
+        let furthest = self.stack.open[block];
+        let ancestor = self.stack.open[at - 1];
+        let mut bookmark = entry;
+        let mut bookmark_moved = false;
+        let mut last = furthest.node;
+        let mut turn = 0;
+        for let mut i = block - 1; i > at; i -= 1 {
+            turn += 1;
+            let node = self.stack.open[i].node;
+            let listed = self.formatting_index(node);
+            if let Some(index) = listed && turn <= 3 && let Element(element) = self.formatting[index] {
+                let clone = self.clone_of(&element);
+                self.formatting[index] = Formatting::Element({ ..element, node: clone.node });
+                self.stack.open[i] = clone;
+                if !bookmark_moved {
+                    bookmark = index + 1;
+                    bookmark_moved = true;
+                }
+                self.tree.detach(last);
+                self.tree.insert(last, Place { parent: clone.node });
+                last = clone.node;
+                continue;
+            }
+            if let Some(index) = listed {
+                self.formatting.remove(index);
+                if index < bookmark {
+                    bookmark -= 1;
+                }
+            }
+            self.stack.open.remove(i);
+            block -= 1;
+        }
+
+        let place = self.place_in(ancestor);
+        self.tree.detach(last);
+        self.tree.insert(last, place);
+        let clone = self.clone_of(&formatting);
+        self.tree.move_children(furthest.node, clone.node);
+        self.tree.insert(clone.node, Place { parent: furthest.node });
+
+        self.formatting.insert(bookmark, Formatting::Element({ ..formatting, node: clone.node }));
+        self.formatting.remove(if entry < bookmark { entry } else { entry + 1 });
+        self.stack.open.insert(block + 1, clone);
+        self.stack.open.remove(at);
+        return true;
+    }
+
+    /// Another element like `element`, which is nowhere yet.
+    fn clone_of(&mut self, element: &FormattingElement) -> Open {
+        let item = Item::Element({ name: element.name, namespace: Namespace::Html, attributes: element.attributes });
+        let node = self.tree.create(item);
+        return Open::new(node, element.name, Namespace::Html, &element.attributes.value);
+    }
+
+    // ---------------------------------------------------------------------
+    // The insertion modes
+
+    fn in_template(&self) -> bool {
+        return self.stack.holds("template") || self.context matches { Some(c) && c.is_html("template") };
+    }
+
+    /// Resets the insertion mode appropriately.
+    fn reset_mode(&mut self) {
+        for let mut i = self.stack.open.len() - 1; i >= 0; i -= 1 {
+            let last = i == 0;
+            let element = if last { self.context.unwrap_or(self.stack.open[0]) } else { self.stack.open[i] };
+            self.mode = match element.html_name {
+                "td" | "th" && !last => Mode::InCell,
+                "tr" => Mode::InRow,
+                "tbody" | "thead" | "tfoot" => Mode::InTableBody,
+                "caption" => Mode::InCaption,
+                "colgroup" => Mode::InColumnGroup,
+                "table" => Mode::InTable,
+                "template" => self.template_modes[self.template_modes.len() - 1],
+                "head" && !last => Mode::InHead,
+                "body" => Mode::InBody,
+                "frameset" => Mode::InFrameset,
+                "html" => if self.head matches { null } { Mode::BeforeHead } else { Mode::AfterHead },
+                _ => {
+                    continue;
+                },
+            };
+            return;
+        }
+        self.mode = Mode::InBody;
+    }
+
+    /// Reads `token` by the rules of `mode`.
+    fn step(&mut self, mode: Mode, token: &Token) -> bool {
+        if mode == Mode::InTableText {
+            return self.in_table_text(&token);
+        }
+        match token {
+            Comment(data) => {
+                self.insert_aside(mode, Item::Comment(data));
+                return false;
+            },
+            ProcessingInstruction([target, data]) => {
+                self.insert_aside(mode, Item::ProcessingInstruction({ target, data }));
+                return false;
+            },
+            Doctype(_) => if mode != Mode::Initial {
+                return false;
+            },
+            _ => {
+            },
+        }
+        return match mode {
+            _::Initial => self.initial(&token),
+            _::BeforeHtml => self.before_html(&token),
+            _::BeforeHead => self.before_head(&token),
+            _::InHead => self.in_head(&token),
+            _::InHeadNoscript => self.in_head_noscript(&token),
+            _::AfterHead => self.after_head(&token),
+            _::InBody => self.in_body(&token),
+            _::Text => self.text(&token),
+            _::InTable => self.in_table(&token),
+            _::InTableText => unreachable(),
+            _::InCaption => self.in_caption(&token),
+            _::InColumnGroup => self.in_column_group(&token),
+            _::InTableBody => self.in_table_body(&token),
+            _::InRow => self.in_row(&token),
+            _::InCell => self.in_cell(&token),
+            _::InTemplate => self.in_template_mode(&token),
+            _::AfterBody => self.after_body(&token),
+            _::InFrameset => self.in_frameset(&token),
+            _::AfterFrameset => self.after_frameset(&token),
+            _::AfterAfterBody => self.after_after_body(&token),
+            _::AfterAfterFrameset => self.after_after_frameset(&token),
+        };
+    }
+
+    /// Inserts a comment or a processing instruction where `mode` puts one.
+    fn insert_aside(&mut self, mode: Mode, item: Item) {
+        let place = match mode {
+            _::Initial | _::BeforeHtml | _::AfterAfterBody | _::AfterAfterFrameset => Place { parent: 0 },
+            _::AfterBody => Place { parent: self.stack.open[0].node },
+            _ => self.place(),
+        };
+        self.insert_item(item, place);
+    }
+
+    fn insert_item(&mut self, item: Item, place: Place) {
+        let node = self.tree.create(item);
+        self.tree.insert(node, place);
+    }
+
+    fn initial(&mut self, token: &Token) -> bool {
+        match token {
+            Space(_) => {
+            },
+            Doctype(read) => {
+                self.insert_item(Item::Doctype(read.doctype), Place { parent: 0 });
+                self.quirks = quirks_of(&read);
+                self.mode = Mode::BeforeHtml;
+            },
+            _ => {
+                self.quirks = Quirks::Full;
+                self.mode = Mode::BeforeHtml;
+                return true;
+            },
+        }
+        return false;
+    }
+
+    fn before_html(&mut self, token: &Token) -> bool {
+        let mut attributes = no_attributes();
+        let mut again = true;
+        match token {
+            Space(_) => {
+                return false;
+            },
+            StartTag(tag) && tag.name == "html" => {
+                attributes = Shared::new(tag.attributes);
+                again = false;
+            },
+            EndTag(tag) && !tag.name matches { "head" | "body" | "html" | "br" } => {
+                return false;
+            },
+            _ => {
+            },
+        }
+        self.insert_element_at(Place { parent: 0 }, "html", Namespace::Html, attributes);
+        self.mode = Mode::BeforeHead;
+        return again;
+    }
+
+    fn before_head(&mut self, token: &Token) -> bool {
+        match token {
+            Space(_) => {
+                return false;
+            },
+            StartTag(tag) && tag.name == "html" => {
+                return self.in_body(&token);
+            },
+            StartTag(tag) && tag.name == "head" => {
+                self.head = Some(self.insert(&tag));
+                self.mode = Mode::InHead;
+                return false;
+            },
+            EndTag(tag) && !tag.name matches { "head" | "body" | "html" | "br" } => {
+                return false;
+            },
+            _ => {
+            },
+        }
+        self.head = Some(self.insert_bare("head"));
+        self.mode = Mode::InHead;
+        return true;
+    }
+
+    fn in_head(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) => {
+                self.insert_text(text);
+                return false;
+            },
+            StartTag(tag) => match tag.name {
+                "html" => {
+                    return self.in_body(&token);
+                },
+                "base" | "basefont" | "bgsound" | "link" | "meta" => {
+                    self.insert_void(&tag);
+                    return false;
+                },
+                "title" => {
+                    self.insert_text_element(&tag, Content::Rcdata);
+                    return false;
+                },
+                "noframes" | "style" => {
+                    self.insert_text_element(&tag, Content::Rawtext);
+                    return false;
+                },
+                "script" => {
+                    self.insert_text_element(&tag, Content::Script);
+                    return false;
+                },
+                "noscript" => {
+                    self.insert(&tag);
+                    self.mode = Mode::InHeadNoscript;
+                    return false;
+                },
+                "template" => {
+                    self.remember(Formatting::Marker);
+                    self.frameset_ok = false;
+                    self.insert(&tag);
+                    self.mode = Mode::InTemplate;
+                    self.template_modes.push(Mode::InTemplate);
+                    return false;
+                },
+                "head" => {
+                    return false;
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) => match tag.name {
+                "template" => {
+                    if self.stack.holds("template") {
+                        self.end_template();
+                    }
+                    return false;
+                },
+                "head" => {
+                    self.stack.pop();
+                    self.mode = Mode::AfterHead;
+                    return false;
+                },
+                "body" | "html" | "br" => {
+                },
+                _ => {
+                    return false;
+                },
+            },
+            _ => {
+            },
+        }
+        self.stack.pop();
+        self.mode = Mode::AfterHead;
+        return true;
+    }
+
+    /// Closes the last open template.
+    fn end_template(&mut self) {
+        self.stack.pop_to("template");
+        self.clear_formatting();
+        self.template_modes.pop();
+        self.reset_mode();
+    }
+
+    fn in_head_noscript(&mut self, token: &Token) -> bool {
+        match token {
+            Space(_) => {
+                return self.in_head(&token);
+            },
+            StartTag(tag) => match tag.name {
+                "html" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "style" => {
+                    return self.in_head(&token);
+                },
+                "head" | "noscript" => {
+                    return false;
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) => match tag.name {
+                "noscript" => {
+                    self.stack.pop();
+                    self.mode = Mode::InHead;
+                    return false;
+                },
+                "br" => {
+                },
+                _ => {
+                    return false;
+                },
+            },
+            _ => {
+            },
+        }
+        self.stack.pop();
+        self.mode = Mode::InHead;
+        return true;
+    }
+
+    fn after_head(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) => {
+                self.insert_text(text);
+                return false;
+            },
+            StartTag(tag) => match tag.name {
+                "html" => {
+                    return self.in_body(&token);
+                },
+                "body" => {
+                    self.insert(&tag);
+                    self.frameset_ok = false;
+                    self.mode = Mode::InBody;
+                    return false;
+                },
+                "frameset" => {
+                    self.insert(&tag);
+                    self.mode = Mode::InFrameset;
+                    return false;
+                },
+                "base" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "script" | "style" | "template" | "title" => {
+                    // Back into the head, which is closed already.
+                    let head = self.head.unwrap();
+                    self.open(Open::new(head, "head", Namespace::Html, &[]));
+                    self.in_head(&token);
+                    self.stack.open.remove(self.stack.index_of(head).unwrap());
+                    return false;
+                },
+                "head" => {
+                    return false;
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) => match tag.name {
+                "template" => {
+                    return self.in_head(&token);
+                },
+                "body" | "html" | "br" => {
+                },
+                _ => {
+                    return false;
+                },
+            },
+            _ => {
+            },
+        }
+        self.insert_bare("body");
+        self.frameset_ok = true;
+        self.mode = Mode::InBody;
+        return true;
+    }
+
+    fn in_body(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) => {
+                self.reconstruct();
+                self.insert_text(text);
+            },
+            Text(text) => {
+                self.reconstruct();
+                self.insert_text(text);
+                self.frameset_ok = false;
+            },
+            StartTag(tag) => self.start_in_body(&token, &tag),
+            EndTag(tag) => {
+                return self.end_in_body(&token, &tag);
+            },
+            _::End => if !self.template_modes.is_empty() {
+                return self.in_template_mode(&token);
+            },
+            _ => {
+            },
+        }
+        return false;
+    }
+
+    fn start_in_body(&mut self, token: &Token, tag: &Tag) {
+        match tag.name {
+            "html" => if !self.in_template() && self.context matches { null } {
+                self.merge_attributes(0, &tag);
+            },
+            "base" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "script" | "style" | "template" | "title" => {
+                self.in_head(&token);
+            },
+            "body" => if self.has_body() && !self.in_template() {
+                self.frameset_ok = false;
+                self.merge_attributes(1, &tag);
+            },
+            "frameset" => if self.has_body() && self.frameset_ok {
+                self.tree.detach(self.stack.open[1].node);
+                self.stack.open.truncate(1);
+                self.insert(&tag);
+                self.mode = Mode::InFrameset;
+            },
+            "address" | "article" | "aside" | "blockquote" | "center" | "details" | "dialog" | "dir" | "div" | "dl" | "fieldset" | "figcaption" | "figure" | "footer" | "header" | "hgroup" | "main" | "menu" | "nav" | "ol" | "p" | "search" | "section" | "summary" | "ul" => {
+                self.stack.close_p();
+                self.insert(&tag);
+            },
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                self.stack.close_p();
+                if is_heading(self.stack.current().html_name) {
+                    self.stack.pop();
+                }
+                self.insert(&tag);
+            },
+            "pre" | "listing" => {
+                self.stack.close_p();
+                self.insert(&tag);
+                self.skip_line_break = true;
+                self.frameset_ok = false;
+            },
+            "form" => {
+                if self.may_open_form() {
+                    self.stack.close_p();
+                }
+                self.insert_form(&tag);
+            },
+            "li" | "dd" | "dt" => {
+                self.frameset_ok = false;
+                self.close_item(tag.name);
+                self.stack.close_p();
+                self.insert(&tag);
+            },
+            "plaintext" => {
+                self.stack.close_p();
+                self.insert(&tag);
+                self.tokenizer.content = Content::Plaintext;
+            },
+            "button" => {
+                if self.stack.has("button") {
+                    self.stack.close("button");
+                }
+                self.reconstruct();
+                self.insert(&tag);
+                self.frameset_ok = false;
+            },
+            "a" => {
+                if let Some(entry) = self.last_formatting("a") && let Element(element) = self.formatting[entry] {
+                    self.adopt("a");
+                    if let Some(i) = self.formatting_index(element.node) {
+                        self.formatting.remove(i);
+                    }
+                    if let Some(i) = self.stack.index_of(element.node) {
+                        self.stack.open.remove(i);
+                    }
+                }
+                self.reconstruct();
+                self.insert_formatting(&tag);
+            },
+            "b" | "big" | "code" | "em" | "font" | "i" | "s" | "small" | "strike" | "strong" | "tt" | "u" => {
+                self.reconstruct();
+                self.insert_formatting(&tag);
+            },
+            "nobr" => {
+                self.reconstruct();
+                if self.stack.has("nobr") {
+                    self.adopt("nobr");
+                    self.reconstruct();
+                }
+                self.insert_formatting(&tag);
+            },
+            "applet" | "marquee" | "object" => {
+                self.reconstruct();
+                self.insert(&tag);
+                self.remember(Formatting::Marker);
+                self.frameset_ok = false;
+            },
+            "table" => {
+                if self.quirks != Quirks::Full {
+                    self.stack.close_p();
+                }
+                self.insert(&tag);
+                self.frameset_ok = false;
+                self.mode = Mode::InTable;
+            },
+            "area" | "br" | "embed" | "img" | "keygen" | "wbr" => {
+                self.reconstruct();
+                self.insert_void(&tag);
+                self.frameset_ok = false;
+            },
+            "input" => {
+                if self.in_select_context() {
+                    return;
+                }
+                if self.stack.has("select") {
+                    self.stack.pop_to("select");
+                }
+                self.reconstruct();
+                self.insert_void(&tag);
+                if !is_hidden(&tag) {
+                    self.frameset_ok = false;
+                }
+            },
+            "param" | "source" | "track" => self.insert_void(&tag),
+            "hr" => {
+                self.stack.close_p();
+                if self.stack.has("select") {
+                    self.stack.close_implied();
+                }
+                self.insert_void(&tag);
+                self.frameset_ok = false;
+            },
+            // "Change the token's tag name to "img" and reprocess it. (Don't
+            // ask.)"
+            "image" => {
+                let img = Tag { ..tag, name: "img" };
+                self.start_in_body(&token, &img);
+            },
+            "textarea" => {
+                self.insert_text_element(&tag, Content::Rcdata);
+                self.skip_line_break = true;
+                self.frameset_ok = false;
+            },
+            "xmp" => {
+                self.stack.close_p();
+                self.reconstruct();
+                self.frameset_ok = false;
+                self.insert_text_element(&tag, Content::Rawtext);
+            },
+            "iframe" => {
+                self.frameset_ok = false;
+                self.insert_text_element(&tag, Content::Rawtext);
+            },
+            "noembed" => self.insert_text_element(&tag, Content::Rawtext),
+            "select" => {
+                if self.in_select_context() {
+                    return;
+                }
+                if self.stack.has("select") {
+                    self.stack.pop_to("select");
+                    return;
+                }
+                self.reconstruct();
+                self.insert(&tag);
+                self.frameset_ok = false;
+            },
+            "option" | "optgroup" => {
+                if self.stack.has("select") {
+                    self.stack.close_implied(if tag.name == "option" { "optgroup" } else { "" });
+                } else if self.stack.at("option") {
+                    self.stack.pop();
+                }
+                self.reconstruct();
+                self.insert(&tag);
+            },
+            "rb" | "rtc" | "rp" | "rt" => {
+                if self.stack.has("ruby") {
+                    self.stack.close_implied(if tag.name matches { "rp" | "rt" } { "rtc" } else { "" });
+                }
+                self.insert(&tag);
+            },
+            "math" => {
+                self.reconstruct();
+                self.insert_foreign(&tag, Namespace::MathMl);
+            },
+            "svg" => {
+                self.reconstruct();
+                self.insert_foreign(&tag, Namespace::Svg);
+            },
+            "caption" | "col" | "colgroup" | "frame" | "head" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" => {
+            },
+            _ => {
+                self.reconstruct();
+                self.insert(&tag);
+            },
+        }
+    }
+
+    /// Whether a form may open here, as one may not in another.
+    fn may_open_form(&self) -> bool {
+        return self.in_template() || self.form matches { null };
+    }
+
+    /// Inserts a form, if one may open here, and answers whether it did.
+    fn insert_form(&mut self, tag: &Tag) -> bool {
+        if !self.may_open_form() {
+            return false;
+        }
+        let form = self.insert(&tag);
+        if !self.in_template() {
+            self.form = Some(form);
+        }
+        return true;
+    }
+
+    /// Whether the second open element is the body.
+    fn has_body(&self) -> bool {
+        return self.stack.open.len() > 1 && self.stack.open[1].is_html("body");
+    }
+
+    fn in_select_context(&self) -> bool {
+        return self.context matches { Some(c) && c.is_html("select") };
+    }
+
+    /// Closes the item that a new `name`, one of `li`, `dd` and `dt`, ends.
+    fn close_item(&mut self, name: StrSlice) {
+        for let mut i = self.stack.open.len() - 1; i >= 0; i -= 1 {
+            let element = self.stack.open[i];
+            if element.html_name == name || name != "li" && element.html_name matches { "dd" | "dt" } {
+                self.stack.close(element.html_name);
+                return;
+            }
+            if element.is(Kind::Special) && !element.html_name matches { "address" | "div" | "p" } {
+                return;
+            }
+        }
+    }
+
+    fn end_in_body(&mut self, token: &Token, tag: &Tag) -> bool {
+        match tag.name {
+            "template" => {
+                return self.in_head(&token);
+            },
+            "body" | "html" => if self.stack.has("body") {
+                self.mode = Mode::AfterBody;
+                return tag.name == "html";
+            },
+            "address" | "article" | "aside" | "blockquote" | "button" | "center" | "details" | "dialog" | "dir" | "div" | "dl" | "fieldset" | "figcaption" | "figure" | "footer" | "header" | "hgroup" | "listing" | "main" | "menu" | "nav" | "ol" | "pre" | "search" | "section" | "select" | "summary" | "ul" | "dd" | "dt" => if self.stack.has(
+                tag.name,
+            ) {
+                self.stack.close(tag.name);
+            },
+            "form" => self.end_form(),
+            "p" => {
+                if !self.stack.has("p", Scope::Button) {
+                    self.insert_bare("p");
+                }
+                self.stack.close_p();
+            },
+            "li" => if self.stack.has("li", Scope::ListItem) {
+                self.stack.close("li");
+            },
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => if self.stack.find_in(Scope::Any, &is_heading) matches { Some(_) } {
+                self.stack.close_implied();
+                self.stack.pop_through(&is_heading);
+            },
+            "a" | "b" | "big" | "code" | "em" | "font" | "i" | "nobr" | "s" | "small" | "strike" | "strong" | "tt" | "u" => self.adopt(
+                tag.name,
+            ),
+            "applet" | "marquee" | "object" => if self.stack.has(tag.name) {
+                self.stack.close(tag.name);
+                self.clear_formatting();
+            },
+            "br" => {
+                self.reconstruct();
+                self.insert_bare("br");
+                self.stack.pop();
+                self.frameset_ok = false;
+            },
+            _ => self.end_any_other(tag.name),
+        }
+        return false;
+    }
+
+    fn end_form(&mut self) {
+        if self.in_template() {
+            if self.stack.has("form") {
+                self.stack.close("form");
+            }
+            return;
+        }
+        let form = self.form;
+        self.form = null;
+        let Some(form) = form else {
+            return;
+        };
+        let Some(at) = self.stack.find_in(Scope::Any, &|n| n == "form") else {
+            return;
+        };
+        if self.stack.open[at].node == form {
+            self.stack.close_implied();
+            self.stack.open.remove(at);
+        }
+    }
+
+    fn end_any_other(&mut self, name: StrSlice) {
+        for let mut i = self.stack.open.len() - 1; i > 0; i -= 1 {
+            if self.stack.open[i].is_html(name) {
+                self.stack.open.truncate(i);
+                return;
+            }
+            if self.stack.open[i].is(Kind::Special) {
+                return;
+            }
+        }
+    }
+
+    fn text(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) | Text(text) => {
+                self.insert_text(text);
+                return false;
+            },
+            _ => {
+                self.stack.pop();
+                self.mode = self.original;
+                return token matches { _::End };
+            },
+        }
+    }
+
+    fn in_table(&mut self, token: &Token) -> bool {
+        match token {
+            Space(_) | Text(_) | _::Null => {
+                let current = self.stack.current();
+                if current.is_table_part() || current.is_html("template") {
+                    self.original = self.mode;
+                    self.mode = Mode::InTableText;
+                    self.table_text = "";
+                    return true;
+                }
+            },
+            StartTag(tag) => match tag.name {
+                "caption" => {
+                    self.clear_to_table();
+                    self.remember(Formatting::Marker);
+                    self.insert(&tag);
+                    self.mode = Mode::InCaption;
+                    return false;
+                },
+                "colgroup" => {
+                    self.clear_to_table();
+                    self.insert(&tag);
+                    self.mode = Mode::InColumnGroup;
+                    return false;
+                },
+                "col" => {
+                    self.clear_to_table();
+                    self.insert_bare("colgroup");
+                    self.mode = Mode::InColumnGroup;
+                    return true;
+                },
+                "tbody" | "tfoot" | "thead" => {
+                    self.clear_to_table();
+                    self.insert(&tag);
+                    self.mode = Mode::InTableBody;
+                    return false;
+                },
+                "td" | "th" | "tr" => {
+                    self.clear_to_table();
+                    self.insert_bare("tbody");
+                    self.mode = Mode::InTableBody;
+                    return true;
+                },
+                "table" => {
+                    return self.end_table();
+                },
+                "style" | "script" | "template" => {
+                    return self.in_head(&token);
+                },
+                "input" => if is_hidden(&tag) {
+                    self.insert_void(&tag);
+                    return false;
+                },
+                "form" => {
+                    if self.insert_form(&tag) {
+                        self.stack.pop();
+                    }
+                    return false;
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) => match tag.name {
+                "table" => {
+                    self.end_table();
+                    return false;
+                },
+                "body" | "caption" | "col" | "colgroup" | "html" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" => {
+                    return false;
+                },
+                "template" => {
+                    return self.in_head(&token);
+                },
+                _ => {
+                },
+            },
+            _ => {
+                return self.in_body(&token);
+            },
+        }
+        self.foster(&token);
+        return false;
+    }
+
+    /// Reads what is out of place in a table, to put it before the table.
+    fn foster(&mut self, token: &Token) {
+        self.foster_parenting = true;
+        self.in_body(&token);
+        self.foster_parenting = false;
+    }
+
+    fn clear_to_table(&mut self) {
+        self.stack.clear_to(&|n| n matches { "table" | "template" });
+    }
+
+    /// Closes the table, if one is in table scope, and answers whether it was.
+    fn end_table(&mut self) -> bool {
+        if !self.stack.has("table", Scope::Table) {
+            return false;
+        }
+        self.stack.pop_to("table");
+        self.reset_mode();
+        return true;
+    }
+
+    fn in_table_text(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) | Text(text) => {
+                self.table_text.push_str(text);
+                return false;
+            },
+            _::Null => {
+                return false;
+            },
+            _ => {
+            },
+        }
+        let text = self.table_text.as_str_slice();
+        self.mode = self.original;
+        if spaces_of(text) == text {
+            self.insert_text(text);
+        } else {
+            self.foster(&Token::Text(text));
+        }
+        return true;
+    }
+
+    fn in_caption(&mut self, token: &Token) -> bool {
+        match token {
+            StartTag(tag) && tag.name matches { "caption" | "col" | "colgroup" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" } => {
+                return self.end_caption();
+            },
+            EndTag(tag) => match tag.name {
+                "caption" => {
+                    self.end_caption();
+                    return false;
+                },
+                "table" => {
+                    return self.end_caption();
+                },
+                "body" | "col" | "colgroup" | "html" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" => {
+                    return false;
+                },
+                _ => {
+                },
+            },
+            _ => {
+            },
+        }
+        return self.in_body(&token);
+    }
+
+    /// Closes the caption, if one is in table scope, and answers whether it was.
+    fn end_caption(&mut self) -> bool {
+        if !self.stack.has("caption", Scope::Table) {
+            return false;
+        }
+        self.stack.close("caption");
+        self.clear_formatting();
+        self.mode = Mode::InTable;
+        return true;
+    }
+
+    fn in_column_group(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) => {
+                self.insert_text(text);
+                return false;
+            },
+            StartTag(tag) => match tag.name {
+                "html" => {
+                    return self.in_body(&token);
+                },
+                "col" => {
+                    self.insert_void(&tag);
+                    return false;
+                },
+                "template" => {
+                    return self.in_head(&token);
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) => match tag.name {
+                "colgroup" => {
+                    self.end_column_group();
+                    return false;
+                },
+                "col" => {
+                    return false;
+                },
+                "template" => {
+                    return self.in_head(&token);
+                },
+                _ => {
+                },
+            },
+            Text(text) && !self.stack.at("colgroup") => {
+                self.insert_text(spaces_of(text));
+                return false;
+            },
+            _::End => {
+                return self.in_body(&token);
+            },
+            _ => {
+            },
+        }
+        return self.end_column_group();
+    }
+
+    /// Closes the column group, if it is the current node, and answers whether it
+    /// was.
+    fn end_column_group(&mut self) -> bool {
+        if !self.stack.at("colgroup") {
+            return false;
+        }
+        self.stack.pop();
+        self.mode = Mode::InTable;
+        return true;
+    }
+
+    fn in_table_body(&mut self, token: &Token) -> bool {
+        match token {
+            StartTag(tag) => match tag.name {
+                "tr" => {
+                    self.clear_to_table_body();
+                    self.insert(&tag);
+                    self.mode = Mode::InRow;
+                    return false;
+                },
+                "th" | "td" => {
+                    self.clear_to_table_body();
+                    self.insert_bare("tr");
+                    self.mode = Mode::InRow;
+                    return true;
+                },
+                "caption" | "col" | "colgroup" | "tbody" | "tfoot" | "thead" => {
+                    return self.end_table_body();
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) => match tag.name {
+                "tbody" | "tfoot" | "thead" => {
+                    if self.stack.has(tag.name, Scope::Table) {
+                        self.end_table_body();
+                    }
+                    return false;
+                },
+                "table" => {
+                    return self.end_table_body();
+                },
+                "body" | "caption" | "col" | "colgroup" | "html" | "td" | "th" | "tr" => {
+                    return false;
+                },
+                _ => {
+                },
+            },
+            _ => {
+            },
+        }
+        return self.in_table(&token);
+    }
+
+    fn clear_to_table_body(&mut self) {
+        self.stack.clear_to(&|n| is_table_section(n) || n == "template");
+    }
+
+    /// Closes the part of the table, if one is in table scope, and answers whether
+    /// it was.
+    fn end_table_body(&mut self) -> bool {
+        if self.stack.find_in(Scope::Table, &is_table_section) matches { null } {
+            return false;
+        }
+        self.clear_to_table_body();
+        self.stack.pop();
+        self.mode = Mode::InTable;
+        return true;
+    }
+
+    fn in_row(&mut self, token: &Token) -> bool {
+        match token {
+            StartTag(tag) => match tag.name {
+                "th" | "td" => {
+                    self.clear_to_row();
+                    self.insert(&tag);
+                    self.mode = Mode::InCell;
+                    self.remember(Formatting::Marker);
+                    return false;
+                },
+                "caption" | "col" | "colgroup" | "tbody" | "tfoot" | "thead" | "tr" => {
+                    return self.end_row();
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) => match tag.name {
+                "tr" => {
+                    self.end_row();
+                    return false;
+                },
+                "table" => {
+                    return self.end_row();
+                },
+                "tbody" | "tfoot" | "thead" => {
+                    return self.stack.has(tag.name, Scope::Table) && self.end_row();
+                },
+                "body" | "caption" | "col" | "colgroup" | "html" | "td" | "th" => {
+                    return false;
+                },
+                _ => {
+                },
+            },
+            _ => {
+            },
+        }
+        return self.in_table(&token);
+    }
+
+    fn clear_to_row(&mut self) {
+        self.stack.clear_to(&|n| n matches { "tr" | "template" });
+    }
+
+    /// Closes the row, if one is in table scope, and answers whether it was.
+    fn end_row(&mut self) -> bool {
+        if !self.stack.has("tr", Scope::Table) {
+            return false;
+        }
+        self.clear_to_row();
+        self.stack.pop();
+        self.mode = Mode::InTableBody;
+        return true;
+    }
+
+    fn in_cell(&mut self, token: &Token) -> bool {
+        match token {
+            StartTag(tag) && tag.name matches { "caption" | "col" | "colgroup" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" } => {
+                self.end_cell();
+                return true;
+            },
+            EndTag(tag) => match tag.name {
+                "td" | "th" => {
+                    if self.stack.has(tag.name, Scope::Table) {
+                        self.end_cell();
+                    }
+                    return false;
+                },
+                "body" | "caption" | "col" | "colgroup" | "html" => {
+                    return false;
+                },
+                "table" | "tbody" | "tfoot" | "thead" | "tr" => {
+                    let open = self.stack.has(tag.name, Scope::Table);
+                    if open {
+                        self.end_cell();
+                    }
+                    return open;
+                },
+                _ => {
+                },
+            },
+            _ => {
+            },
+        }
+        return self.in_body(&token);
+    }
+
+    fn end_cell(&mut self) {
+        self.stack.close_implied();
+        self.stack.pop_through(&is_cell);
+        self.clear_formatting();
+        self.mode = Mode::InRow;
+    }
+
+    fn in_template_mode(&mut self, token: &Token) -> bool {
+        match token {
+            StartTag(tag) => {
+                let mode = match tag.name {
+                    "base" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "script" | "style" | "template" | "title" => {
+                        return self.in_head(&token);
+                    },
+                    "caption" | "colgroup" | "tbody" | "tfoot" | "thead" => Mode::InTable,
+                    "col" => Mode::InColumnGroup,
+                    "tr" => Mode::InTableBody,
+                    "td" | "th" => Mode::InRow,
+                    _ => Mode::InBody,
+                };
+                self.template_modes.pop();
+                self.template_modes.push(mode);
+                self.mode = mode;
+                return true;
+            },
+            EndTag(tag) => {
+                if tag.name == "template" {
+                    self.in_head(&token);
+                }
+                return false;
+            },
+            _::End => {
+                if !self.stack.holds("template") {
+                    return false;
+                }
+                self.end_template();
+                return true;
+            },
+            _ => {
+                return self.in_body(&token);
+            },
+        }
+    }
+
+    fn after_body(&mut self, token: &Token) -> bool {
+        match token {
+            Space(_) => {
+                return self.in_body(&token);
+            },
+            StartTag(tag) && tag.name == "html" => {
+                return self.in_body(&token);
+            },
+            EndTag(tag) && tag.name == "html" => {
+                if self.context matches { null } {
+                    self.mode = Mode::AfterAfterBody;
+                }
+                return false;
+            },
+            _::End => {
+                return false;
+            },
+            _ => {
+                self.mode = Mode::InBody;
+                return true;
+            },
+        }
+    }
+
+    fn in_frameset(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) | Text(text) => self.insert_text(spaces_of(text)),
+            StartTag(tag) => match tag.name {
+                "html" => {
+                    return self.in_body(&token);
+                },
+                "frameset" => {
+                    self.insert(&tag);
+                },
+                "frame" => self.insert_void(&tag),
+                "noframes" => {
+                    return self.in_head(&token);
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) && tag.name == "frameset" && self.stack.open.len() > 1 => {
+                self.stack.pop();
+                if self.context matches { null } && !self.stack.at("frameset") {
+                    self.mode = Mode::AfterFrameset;
+                }
+            },
+            _ => {
+            },
+        }
+        return false;
+    }
+
+    fn after_frameset(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) | Text(text) => self.insert_text(spaces_of(text)),
+            StartTag(tag) => match tag.name {
+                "html" => {
+                    return self.in_body(&token);
+                },
+                "noframes" => {
+                    return self.in_head(&token);
+                },
+                _ => {
+                },
+            },
+            EndTag(tag) && tag.name == "html" => {
+                self.mode = Mode::AfterAfterFrameset;
+            },
+            _ => {
+            },
+        }
+        return false;
+    }
+
+    fn after_after_body(&mut self, token: &Token) -> bool {
+        match token {
+            Space(_) => {
+                return self.in_body(&token);
+            },
+            StartTag(tag) && tag.name == "html" => {
+                return self.in_body(&token);
+            },
+            _::End => {
+                return false;
+            },
+            _ => {
+                self.mode = Mode::InBody;
+                return true;
+            },
+        }
+    }
+
+    fn after_after_frameset(&mut self, token: &Token) -> bool {
+        match token {
+            Space(text) | Text(text) => {
+                let spaces = spaces_of(text);
+                if !spaces.is_empty() {
+                    return self.in_body(&Token::Space(spaces));
+                }
+            },
+            StartTag(tag) => match tag.name {
+                "html" => {
+                    return self.in_body(&token);
+                },
+                "noframes" => {
+                    return self.in_head(&token);
+                },
+                _ => {
+                },
+            },
+            _ => {
+            },
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Foreign content
+
+    /// Whether `token` is read by the rules for foreign content, as the tree
+    /// construction dispatcher says.
+    fn is_foreign(&self, token: &Token) -> bool {
+        let Some(current) = self.adjusted_current() else {
+            return false;
+        };
+        if current.namespace == Namespace::Html {
+            return false;
+        }
+        return match token {
+            _::End => false,
+            StartTag(tag) => !(current.is(Kind::HtmlContent)
+                || current.is(Kind::MathMlText) && !tag.name matches { "mglyph" | "malignmark" }
+                || current.is(Kind::SvgContent) && tag.name == "svg"),
+            Space(_) | Text(_) | _::Null => !(current.is(Kind::HtmlContent) || current.is(Kind::MathMlText)),
+            _ => true,
+        };
+    }
+
+    /// Reads `token` in foreign content, or answers that the current insertion
+    /// mode is to.
+    fn foreign(&mut self, token: &Token) -> bool {
+        match token {
+            _::Null => self.insert_text("\u{FFFD}"),
+            Space(text) => self.insert_text(text),
+            Text(text) => {
+                self.insert_text(text);
+                self.frameset_ok = false;
+            },
+            // As in the modes that put it where anything else goes.
+            Comment(_) | ProcessingInstruction(_) => {
+                self.step(Mode::InBody, &token);
+            },
+            StartTag(tag) => {
+                if ends_foreign(&tag) {
+                    self.leave_foreign();
+                    return false;
+                }
+                self.insert_foreign(&tag, self.adjusted_current().unwrap().namespace);
+            },
+            EndTag(tag) => {
+                if tag.name matches { "br" | "p" } {
+                    self.leave_foreign();
+                    return false;
+                }
+                return self.end_foreign(&token, tag.name);
+            },
+            _ => {
+            },
+        }
+        return true;
+    }
+
+    /// Closes the open elements down to one that holds HTML.
+    fn leave_foreign(&mut self) {
+        loop {
+            let current = self.stack.current();
+            if current.namespace == Namespace::Html || current.is(Kind::HtmlContent) || current.is(Kind::MathMlText) {
+                return;
+            }
+            self.stack.pop();
+        }
+    }
+
+    fn end_foreign(&mut self, token: &Token, name: StrSlice) -> bool {
+        for let mut i = self.stack.open.len() - 1; i > 0; i -= 1 {
+            let element = self.stack.open[i];
+            if element.namespace == Namespace::Html {
+                if element.html_name != "template" {
+                    return false;
+                }
+                if name == "template" {
+                    self.in_head(&token);
+                }
+                return true;
+            }
+            if element.is_foreign(name) {
+                self.stack.open.truncate(i);
+                return true;
+            }
+        }
+        return true;
+    }
+}
+
+/// Whether a start tag is of HTML even in foreign content.
+fn ends_foreign(tag: &Tag) -> bool {
+    return match tag.name {
+        "b" | "big" | "blockquote" | "body" | "br" | "center" | "code" | "dd" | "div" | "dl" | "dt" | "em" | "embed" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "head" | "hr" | "i" | "img" | "li" | "listing" | "menu" | "meta" | "nobr" | "ol" | "p" | "pre" | "ruby" | "s" | "small" | "span" | "strong" | "strike" | "sub" | "sup" | "table" | "tt" | "u" | "ul" | "var" => true,
+        "font" => tag.attributes.into_iter().any(&|a| a.name matches { "color" | "face" | "size" }),
+        _ => false,
+    };
+}

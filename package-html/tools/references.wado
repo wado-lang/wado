@@ -1,0 +1,36 @@
+//! Writes `assets/references.txt`, the named character references, from the
+//! HTML Standard's own table, https://html.spec.whatwg.org/entities.json. A line
+//! is a name without its `&` and `;`, with a `!` where it is also read without
+//! the semicolon, and the characters it stands for.
+//!
+//! Run as part of `mise run sync-html-data`, which fetches the table and passes
+//! its path.
+
+use { args, Environment, Exit, exit, println, Stdout } from "core:cli";
+use { HashMap } from "core:collections";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { from_string } from "core:json";
+use { Command } from "wasi:cli";
+
+struct Entity {
+    characters: String,
+}
+
+export(Command::run) fn run() with (Stdout, Preopens, Environment, Exit) {
+    let Some(path) = args().get(0) else {
+        println("usage: references.wado <entities.json>");
+        exit(2);
+    };
+    let table = from_string::<HashMap<String, Entity>>(fs::read_to_string(path).unwrap()).unwrap();
+    let mut out = "";
+    for let [reference, entity] of table.entries() {
+        let Some(name) = reference.strip_suffix(";") else {
+            continue;
+        };
+        let bare = if table.contains_key_str(name) { "!" } else { "" };
+        // `&NewLine;` is a line break, which would end the line.
+        out.push_str(`${name.trim_prefix("&")}${bare} ${entity.characters.replace("\n", "\\n")}\n`);
+    }
+    fs::write("package-html/assets/references.txt", &out).unwrap();
+}

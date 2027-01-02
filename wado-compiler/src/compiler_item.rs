@@ -148,6 +148,8 @@ pub enum CompilerItem {
     /// codegen (CM binding, serde, format) refers to it through this
     /// item so the Rust side never hard-codes the struct name.
     String,
+    /// `NumberLiteral` — what a numeric literal is before it converts.
+    NumberLiteral,
     /// `StrSlice` — the view a synthesized `ReflectTemplate::tail` answers.
     StrSlice,
     /// `Case<T, P>` — the per-case member struct minted by
@@ -871,6 +873,7 @@ impl CompilerItem {
         Self::KilnInputFile,
         Self::KilnLogSink,
         Self::String,
+        Self::NumberLiteral,
         Self::StrSlice,
         Self::Option,
         Self::WaitOn,
@@ -1219,6 +1222,7 @@ impl CompilerItem {
             Self::KilnInputFile => "kiln_input_file",
             Self::KilnLogSink => "kiln_log_sink",
             Self::String => "string",
+            Self::NumberLiteral => "number_literal",
             Self::StrSlice => "str_slice",
             Self::Option => "option",
             Self::WaitOn => "wait_on",
@@ -1649,6 +1653,7 @@ impl CompilerItem {
             | Self::RangeExclusive
             | Self::RangeInclusive
             | Self::String
+            | Self::NumberLiteral
             | Self::StrSlice
             | Self::Option
             | Self::WaitOn
@@ -2050,6 +2055,7 @@ impl CompilerItem {
             | Self::KilnInputFile
             | Self::KilnLogSink
             | Self::String
+            | Self::NumberLiteral
             | Self::StrSlice
             | Self::ReflectVariantCase
             | Self::ReflectStructField

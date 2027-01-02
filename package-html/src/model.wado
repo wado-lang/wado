@@ -1,0 +1,54 @@
+//! The parts of a document that hold no other.
+
+/// What a page can hold that grows no further than this: elements open at once,
+/// formatting elements remembered, and attributes of an element. The work the
+/// tree takes is then bounded by the text's length. § 13.2.6: "practical concerns
+/// will likely force user agents to impose nesting depth constraints."
+internal global LIMIT: i32 = 512;
+
+/// The language an element is of.
+pub enum Namespace {
+    Html,
+    Svg,
+    MathMl,
+}
+
+/// An attribute, its references replaced.
+pub struct Attribute {
+    /// In lower case, except for what SVG and MathML write otherwise, as in
+    /// `viewBox`. A prefix is part of it, as in `xlink:href`.
+    pub name: StrSlice,
+    /// Empty where the page gives none.
+    pub value: StrSlice,
+}
+
+/// The value of the one of `attributes` named `name`.
+internal fn value_of(attributes: &List<Attribute>, name: StrSlice) -> Option<StrSlice> {
+    for let attribute of attributes {
+        if attribute.name == name {
+            return Some(attribute.value);
+        }
+    }
+    return null;
+}
+
+/// `<!DOCTYPE …>`.
+pub struct Doctype {
+    /// In lower case; `html` unless a page is odd.
+    pub name: StrSlice,
+    pub public_id: Option<StrSlice>,
+    pub system_id: Option<StrSlice>,
+}
+
+/// `<?target data>`.
+pub struct ProcessingInstruction {
+    pub target: StrSlice,
+    pub data: StrSlice,
+}
+
+/// Which rules of old browsers a page is laid out by, which its doctype says.
+pub enum Quirks {
+    None,
+    Limited,
+    Full,
+}
