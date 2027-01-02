@@ -418,15 +418,14 @@ impl NetPolicy {
         &self.0.grant
     }
 
-    /// The addresses of `port` at `host` the guest may connect to. `host` is as
-    /// a URL writes it. Never empty.
+    /// The addresses of `port` at `host` the guest may connect to, never none.
+    /// An IPv6 `host` is bare of the brackets a URL writes.
     ///
     /// # Errors
     ///
     /// Fails where `host` does not resolve, and reports it where the grant
     /// covers none of its addresses.
     pub async fn resolve(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
-        let host = host.trim_matches(['[', ']']);
         let asked = Host::of(host);
         // A name is not looked up for a guest that may reach nothing.
         if self.grant().is_none() {

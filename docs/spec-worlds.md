@@ -547,14 +547,14 @@ A program reaches the public addresses of the internet and no other, whichever
 subcommand of `wado` runs it. This keeps a service from being sent to an address
 that only its host reaches, by a caller who chose the URL it fetches.
 
-| Options         | What the program reaches                                 |
-| --------------- | -------------------------------------------------------- |
-| none            | public addresses                                         |
-| `--net <grant>` | what the grant covers; repeated, what any of them covers |
-| `--no-net`      | nothing                                                  |
+| Options          | What the program reaches                 |
+| ---------------- | ---------------------------------------- |
+| none             | public addresses                         |
+| `--net <target>` | the target; repeated, every target named |
+| `--no-net`       | nothing                                  |
 
-The grants given replace the default, so `--net localhost` alone leaves the
-public addresses out. `--net` and `--no-net` together are an error. A grant is
+The targets named replace the default, so `--net localhost` alone leaves the
+public addresses out. `--net` and `--no-net` together are an error. A target is
 one of these:
 
 - `public`, the public addresses.
@@ -573,8 +573,8 @@ otherwise. An IPv6 one must also lie in `2000::/3`. A multicast address is not
 public, and an IPv6 address that carries an IPv4 one is judged by the latter.
 
 The host judges the address it connects to, not the name that led there. A
-program that is refused gets `HTTP-request-denied` from `wasi:http`, and
-`access-denied` from `wasi:sockets`. The host names the destination on its
+program that is refused gets `ErrorCode::HttpRequestDenied` from `wasi:http`, and
+`ErrorCode::AccessDenied` from `wasi:sockets`. The host names the destination on its
 stderr, with the options that would grant it.
 
 Listening and name lookup are refused only under `--no-net`. A child that
