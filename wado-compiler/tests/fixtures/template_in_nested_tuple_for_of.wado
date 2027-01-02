@@ -1,0 +1,14 @@
+//! An untagged template unrolled by nested tuple loops, in a closure and in an
+//! `assert` message included, renders each element by that element's type.
+
+test "each unrolled template renders its own element" {
+    let mut out: List<String> = [];
+    for let a of [1, "x"] {
+        for let b of [true, 2.5, 'c'] {
+            let show = |n: i32| `${a}/${b}/${n}`;
+            out.push(show(7));
+            assert out.len() > 0, `${a} ${b}`;
+        }
+    }
+    assert out == ["1/true/7", "1/2.5/7", "1/c/7", "x/true/7", "x/2.5/7", "x/c/7"];
+}

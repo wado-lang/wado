@@ -1009,7 +1009,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// read and recorded there, once per element. An instantiation counted
     /// before belongs to another walk of the same source, an earlier element
     /// of a loop around this one.
-    pub(super) fn in_each_store_of(
+    fn in_each_store_of(
         &mut self,
         id: AstId,
         overlays_before: &IndexMap<AstId, usize>,

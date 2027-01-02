@@ -63,7 +63,7 @@ pub(crate) struct InferHoleTable {
     /// The innermost statement being walked.
     pub(super) statement: Option<Span>,
     /// The untagged templates walked, whose types wait for the body's end.
-    pub(super) rendered: Vec<RenderedTemplate>,
+    rendered: Vec<Waiting<RenderedTemplate>>,
     /// Whether a body is being walked, which settles everything here when it
     /// ends.
     pub(super) in_body: bool,
@@ -84,8 +84,8 @@ pub(crate) struct InferHoleTable {
     /// What each pending selection selected, by the id its recorded dispatch
     /// carries; `None` until it is made, and for good where it is reported.
     selections: Vec<Option<SelectedDispatch>>,
-    /// The unrolled tuple `for-of` element being walked, which a selection
-    /// queued now is made into the facts of.
+    /// The unrolled tuple `for-of` element being walked, which work queued now
+    /// is done into the facts of.
     pub(super) element_home: Option<ElementHome>,
     /// Whether an equation is being settled, which asks the obligations once
     /// it is.
@@ -142,7 +142,7 @@ pub(super) enum Obligation {
     Check(DeferredCheck),
     /// A call that selects its impl once its receiver settles. Asked only once
     /// the body ends, by [`Elaborator::settle_pending_selections`].
-    Pending(Waiting),
+    Pending(Waiting<PendingSelection>),
 }
 
 /// A type check a variable left undecided, and how its mismatch is worded.
@@ -193,10 +193,20 @@ impl InferHoleTable {
 
     /// Queue `selection`, to be made into the facts of the walk queuing it.
     pub(super) fn require_pending(&self, selection: PendingSelection) {
-        self.require(Obligation::Pending(Waiting {
-            selection,
+        self.require(Obligation::Pending(self.waiting(selection)));
+    }
+
+    /// Queue `template`, to be typed into the facts of the walk queuing it.
+    pub(super) fn require_rendered(&mut self, template: RenderedTemplate) {
+        let waiting = self.waiting(template);
+        self.rendered.push(waiting);
+    }
+
+    fn waiting<T>(&self, work: T) -> Waiting<T> {
+        Waiting {
+            work,
             home: self.element_home,
-        }));
+        }
     }
 
     /// The id of a selection yet to be made.
@@ -212,7 +222,7 @@ impl InferHoleTable {
 
     /// Take the pending selections out of the queue, in the order they were
     /// owed.
-    pub(super) fn take_pending(&self) -> Vec<Waiting> {
+    pub(super) fn take_pending(&self) -> Vec<Waiting<PendingSelection>> {
         let mut queue = self.obligations.borrow_mut();
         let (pending, rest): (Vec<Obligation>, Vec<Obligation>) = std::mem::take(&mut *queue)
             .into_iter()

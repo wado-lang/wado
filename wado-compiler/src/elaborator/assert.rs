@@ -71,7 +71,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Walk the assert message for fact recording too.
         if let Some(msg) = &assert_stmt.message {
             self.resolve_expr(msg, ctx, None);
-            self.infer_holes.rendered.push(RenderedTemplate {
+            self.infer_holes.require_rendered(RenderedTemplate {
                 id: assert_stmt.id,
                 holes: vec![(msg.id(), None)],
                 has_text: false,

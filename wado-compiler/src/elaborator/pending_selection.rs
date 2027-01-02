@@ -62,15 +62,16 @@ pub(super) enum PendingSelection {
     Static(Box<PendingStatic>),
 }
 
-/// A selection queued, with the walk whose facts it is made into.
-pub(super) struct Waiting {
-    pub(super) selection: PendingSelection,
+/// Work a walk leaves for when more is settled, with the walk whose facts it
+/// is done into.
+pub(super) struct Waiting<T> {
+    pub(super) work: T,
     pub(super) home: Option<ElementHome>,
 }
 
 /// One unrolled element of a tuple `for-of`. Its facts are peeled off into an
-/// overlay once it is walked, so a selection it queued that is made later is
-/// made into that overlay.
+/// overlay once it is walked, so work it left that is done later is done into
+/// that overlay.
 #[derive(Clone, Copy)]
 pub(super) struct ElementHome {
     pub(super) for_of: AstId,
@@ -443,17 +444,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
             let asked = pending.len();
-            let waiting: Vec<Waiting> = pending
+            let waiting: Vec<Waiting<PendingSelection>> = pending
                 .into_iter()
-                .filter_map(|Waiting { selection, home }| {
-                    self.at_home(home, |this| this.select(selection))
-                        .map(|selection| Waiting { selection, home })
+                .filter_map(|Waiting { work, home }| {
+                    self.at_home(home, |this| this.select(work))
+                        .map(|work| Waiting { work, home })
                 })
                 .collect();
             if waiting.len() == asked {
                 for waiting in waiting {
                     match undecided {
-                        Undecided::Report => self.report_stuck_selection(waiting.selection),
+                        Undecided::Report => self.report_stuck_selection(waiting.work),
                         Undecided::Wait => {
                             self.infer_holes.require(Obligation::Pending(waiting));
                         }
@@ -486,7 +487,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Run `make` recording into the facts of `home`: its overlay where the
     /// element's facts were already peeled off, else the walk's own, which
     /// the element's are still part of.
-    fn at_home<R>(&mut self, home: Option<ElementHome>, make: impl FnOnce(&mut Self) -> R) -> R {
+    pub(super) fn at_home<R>(
+        &mut self,
+        home: Option<ElementHome>,
+        make: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         let peeled = home.filter(|home| {
             self.sem
                 .types
