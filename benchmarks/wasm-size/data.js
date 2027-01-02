@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798875140015,
+  "lastUpdate": 1798876561223,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110541,6 +110541,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/93430ac81b3d97da85c096e3981f35e5fc991482"
         },
         "date": 1798875138824,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9d3852de961dd1ac79f2f2d4ae3d61797b34c1dc",
+          "message": "Merge pull request #3503 from wado-lang/ccr-07f8fec4-kubm6k\n\nrefactor(compiler)!: name a default's holder by its owner and member, not by where it is written, and remove compress_bound",
+          "timestamp": "2027-01-02T06:15:11Z",
+          "tree_id": "98fa004a9ddaff2403828c466f11cb7e53b1cb68",
+          "url": "https://github.com/wado-lang/wado/commit/9d3852de961dd1ac79f2f2d4ae3d61797b34c1dc"
+        },
+        "date": 1798876560542,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
