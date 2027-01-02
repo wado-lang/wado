@@ -7,6 +7,7 @@
 //! context an argument. See WEP 2026-12-26 (Handler Context).
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 
 use crate::ast::{RestClause, Visibility};
@@ -19,7 +20,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FqTypeName, LocalMethodName, cm_wrap_async_func_name, dispatch_field_name,
+    DeclaredHead, FqTypeName, FunctionId, LocalMethodName, cm_wrap_async_func_name, dispatch_field_name,
     dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name, effect_default_impl_name,
     effect_namespace, mangle_generic_name, minted_name,
 };
@@ -722,8 +723,7 @@ fn build_dispatch_wrapper_function(
     };
     let then_block = TirBlock::new(returned(dispatched), span);
 
-    // Else-branch: fallback. Synthesised before `cm_binding::generate_adapters`
-    // runs, so it emits the same pre-adapter shape user code would — an
+    // Else-branch: fallback. It emits the same unbound shape user code would — an
     // effect-like `Call` for effects, a `cm_name`-tagged one for resources —
     // and cm_binding rewrites both uniformly.
     let mut else_stmts: Vec<TirStmt> = Vec::new();
@@ -1058,7 +1058,7 @@ struct DispatchEnv<'a> {
     impl_index: &'a IndexMap<HandlerImplKey, HandlerImplInfo>,
     type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: ModuleSource,
-    call_sites: &'a CmCallSites<'a>,
+    call_sites: &'a CmCallSites,
 }
 
 /// Mutable context threaded through the dispatch-aware lowering walker, holding
@@ -1116,7 +1116,7 @@ fn lower_with_handler_dispatch_in_modules(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
     impl_index: &IndexMap<HandlerImplKey, HandlerImplInfo>,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
 ) {
     let entry_source = project.entry_module_source.clone();
     for module in project.tir_modules.values_mut() {
@@ -1994,7 +1994,7 @@ fn wrap_async_result(
     op: &TirEffectOp,
     method_call: TirExpr,
     method_ret: TypeId,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
     span: token::Span,
 ) -> TirExpr {
     // The elaborator rejects a handler impl for a user-defined async effect.
@@ -2138,7 +2138,7 @@ fn build_handler_op_closure(
     handler_type: TypeId,
     h_local_index: u32,
     h_name: &str,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirExpr {
     let span = synth_span();
@@ -2354,37 +2354,23 @@ fn build_forward_closure(
 }
 
 /// Route each call of an operation a handler is installed for through its
-/// dispatch wrapper. Runs before `cm_binding`, which points the calls left at
-/// their import's adapter. Keeps the wrappers for [`rewrite_instantiated_calls`].
-fn rewrite_call_sites_to_wrappers(
-    project: &mut Package,
-    plans: &IndexMap<InstantiationKey, DispatchPlan>,
-) {
-    project.dispatch_wrappers = index_wrappers(plans);
-    for module in project.tir_modules.values() {
-        let ctx = RewriteCtx {
-            wrappers: &project.dispatch_wrappers,
-            type_table: module.type_table.clone(),
-            entry_source: &project.entry_module_source,
-        };
-        rewrite_calls_in_functions(&module.functions, &ctx);
-    }
-}
-
-/// Route the calls monomorphization brought in the functions from `from` on:
-/// one whose type arguments a generic body left open, and a drop that drop
-/// elaboration inserted. Runs before the CM binding of the async and resource
-/// primitives.
-pub fn rewrite_instantiated_calls(flat: &FlatPackage, from: usize) {
+/// dispatch wrapper, in the functions of `flat` from `from` on, the ones ahead
+/// of it routed already. Runs before the CM binding, which takes the calls left.
+pub fn route_handled_calls(flat: &FlatPackage, from: usize) {
     if flat.dispatch_wrappers.is_empty() {
         return;
     }
-    let ctx = RewriteCtx {
-        wrappers: &flat.dispatch_wrappers,
-        type_table: flat.type_table.clone(),
-        entry_source: &flat.entry_module_source,
-    };
-    rewrite_calls_in_functions(&flat.functions[from..], &ctx);
+    rewrite_calls_in_functions(&flat.functions[from..], &RewriteCtx::of(flat));
+}
+
+/// The dispatch wrapper [`route_handled_calls`] routes `expr` through, where a
+/// handler is installed for the operation it calls.
+pub(crate) fn dispatch_wrapper_of(expr: &TirExpr, flat: &FlatPackage) -> Option<FunctionId> {
+    let wrapper = wrapper_of(expr, &RewriteCtx::of(flat))?;
+    Some(FunctionId::from_module_source(
+        &flat.entry_module_source,
+        &wrapper,
+    ))
 }
 
 /// Calls inside `$effect_dispatch__*`, and in what
@@ -2435,20 +2421,35 @@ struct RewriteCtx<'a> {
     entry_source: &'a ModuleSource,
 }
 
-/// Pick the wrapper name for the call `func` of an operation: an interface's,
-/// or a resource's method. Returns `None` if no instantiation matches (the call
-/// falls through to `cm_binding`'s normal rewriting).
-fn pick_wrapper(
-    func: &FunctionRef,
-    call_type_args: &[TypeId],
-    ctx: &RewriteCtx<'_>,
-) -> Option<String> {
+impl<'a> RewriteCtx<'a> {
+    fn of(flat: &'a FlatPackage) -> Self {
+        Self {
+            wrappers: &flat.dispatch_wrappers,
+            type_table: flat.type_table.clone(),
+            entry_source: &flat.entry_module_source,
+        }
+    }
+}
+
+/// The name of the wrapper that answers the call `expr` of an operation: an
+/// interface's, or a resource's method. `None` where no handler is installed
+/// for the instantiation it calls.
+fn wrapper_of(expr: &TirExpr, ctx: &RewriteCtx<'_>) -> Option<String> {
+    let TirExprKind::Call { func, args, .. } = &expr.kind else {
+        return None;
+    };
     let template = func.template.as_ref()?;
     let operation = template.operation().or_else(|| template.def())?;
-    ctx.wrappers
-        .get(&operation)?
+    let wrappers = ctx.wrappers.get(&operation)?;
+    let type_args = match args.receiver() {
+        None => static_call_type_args(func),
+        // `extends` can declare the method above the receiver's resource,
+        // never on a generic one, so the receiver's type args are its.
+        Some(receiver) => resource_type_args(receiver.expr.type_id, &ctx.type_table.borrow())?,
+    };
+    wrappers
         .iter()
-        .find(|(args, _)| args == call_type_args)
+        .find(|(args, _)| *args == type_args)
         .map(|(_, name)| name.clone())
 }
 
@@ -2520,45 +2521,23 @@ fn rewrite_calls_in_expr(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
     // Recurse into children first.
     rewrite_call_children(expr, ctx);
 
-    // Then check if THIS expression is a call worth rewriting. The two
-    // pre-cm_binding shapes the rewriter routes are: user-effect calls
-    // (`Effect::op(...)`) and resource method calls.
-    let new_call: Option<TirExpr> = match &expr.kind {
-        TirExprKind::Call { func, args, .. } if args.receiver().is_none() => {
-            let return_type = expr.type_id;
-            pick_wrapper(func, &static_call_type_args(func), ctx).map(|wrapper| {
-                wrapper_call(
-                    wrapper,
-                    args.to_vec(),
-                    return_type,
-                    expr.span,
-                    ctx.entry_source,
-                )
-            })
-        }
-        TirExprKind::Call { func, args, .. } if let (Some(receiver), args) = args.split() => {
-            let receiver = &receiver.expr;
-            // `extends` can declare the method above the receiver's resource,
-            // never on a generic one, so the receiver's type args are its.
-            let type_args = resource_type_args(receiver.type_id, &ctx.type_table.borrow());
-            type_args
-                .and_then(|type_args| pick_wrapper(func, &type_args, ctx))
-                .map(|wrapper| {
-                    // The receiver keeps its shape: `&r` for a `&self` operation,
-                    // and `r` itself for one taking `self`, whose wrapper takes
-                    // the end by value (WEP: Affine Types).
-                    let mut all_args: Vec<CallArg> = Vec::with_capacity(args.len() + 1);
-                    all_args.push(CallArg::new(receiver.clone(), false));
-                    all_args.extend(args.iter().cloned());
-                    wrapper_call(wrapper, all_args, expr.type_id, expr.span, ctx.entry_source)
-                })
-        }
-        _ => None,
+    let Some(wrapper) = wrapper_of(expr, ctx) else {
+        return;
     };
-
-    if let Some(new) = new_call {
-        expr.rewrite(new);
-    }
+    let TirExprKind::Call { args, .. } = &expr.kind else {
+        unreachable!("only a call has a wrapper");
+    };
+    let args = match args.split() {
+        (None, args) => args.to_vec(),
+        // The receiver keeps its shape: `&r` for a `&self` operation, and `r`
+        // itself for one taking `self`, whose wrapper takes the end by value
+        // (WEP: Affine Types).
+        (Some(receiver), args) => iter::once(CallArg::new(receiver.expr.clone(), false))
+            .chain(args.iter().cloned())
+            .collect(),
+    };
+    let call = wrapper_call(wrapper, args, expr.type_id, expr.span, ctx.entry_source);
+    expr.rewrite(call);
 }
 
 /// Build a `Call` to the dispatch wrapper in the entry module.
@@ -2721,13 +2700,11 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
     }
 }
 
-/// Synthesise the dispatch infrastructure, rewrite call sites to route through
-/// it, and desugar `WithHandler` into it, before `cm_binding::generate_adapters`.
-/// That ordering catches resource calls at their pre-adapter `cm_name`-tagged
-/// shape and lets the wrapper fallbacks emit that same shape.
-pub(super) fn synthesize_pre_cm_binding(
+/// Synthesise the dispatch infrastructure and desugar `WithHandler` into it.
+/// [`route_handled_calls`] points the calls at it once monomorphized.
+pub(super) fn synthesize_dispatch(
     mut project: Package,
-    call_sites: &CmCallSites<'_>,
+    call_sites: &CmCallSites,
 ) -> Result<Package, String> {
     let effect_index = build_effect_index(&project);
     let impl_index = build_handler_impl_index(&project, &effect_index);
@@ -2755,7 +2732,7 @@ pub(super) fn synthesize_pre_cm_binding(
         &active_effects,
         &open_effects,
     );
-    rewrite_call_sites_to_wrappers(&mut project, &plans);
+    project.dispatch_wrappers = index_wrappers(&plans);
     lower_with_handler_dispatch_in_modules(&mut project, &plans, &impl_index, call_sites);
     Ok(project)
 }

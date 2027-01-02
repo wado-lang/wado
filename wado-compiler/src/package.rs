@@ -14,6 +14,7 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::member_test_name;
 use crate::pgo::HeatMap;
 use crate::symbol::SymbolTable;
+use crate::synthesis::cm_binding::CmCallSites;
 use crate::synthesis::effect_dispatch::{HandlerSlot, WrapperIndex};
 use crate::tir::{TirModule, TirTest};
 use crate::world_registry::{
@@ -99,10 +100,6 @@ pub struct Package {
     /// `export_binding_names`; absent for every other export, which gets no
     /// `post-return` canonical option.
     pub post_return_binding_names: IndexMap<String, String>,
-    /// The entry module's functions a host of the web imports calls, to call
-    /// a closure back or to reach an extern handle's slot: core exports the
-    /// component does not lift. Populated by `synthesis::cm_binding`.
-    pub host_core_exports: Vec<String>,
     /// The guest-effect interfaces a provider component satisfies, which no
     /// handler of the program answers.
     pub provided_import_fqs: IndexSet<String>,
@@ -123,6 +120,9 @@ pub struct Package {
 
     /// The effect-dispatch wrapper of each operation a handler is installed for.
     pub dispatch_wrappers: WrapperIndex,
+
+    /// Which CM function each call binds.
+    pub cm_call_sites: CmCallSites,
 
     /// The slots of the handler context, one per effect that has dispatch
     /// infrastructure. Populated by `synthesis::effect_dispatch`.
@@ -228,12 +228,12 @@ impl Package {
             // CM export adapter mapping
             export_binding_names: IndexMap::default(),
             post_return_binding_names: IndexMap::default(),
-            host_core_exports: Vec::new(),
             provided_import_fqs: IndexSet::default(),
             guest_callbacks: Vec::new(),
             // Wasm assets loaded from `use _ from "<path>" with { type: ... }`
             wasm_assets: IndexMap::default(),
             dispatch_wrappers: IndexMap::default(),
+            cm_call_sites: CmCallSites::default(),
             handler_slots: Vec::new(),
         }
     }

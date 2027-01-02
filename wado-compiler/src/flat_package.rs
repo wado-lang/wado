@@ -19,6 +19,7 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::FunctionId;
 use crate::param_roles::ParamRoles;
 use crate::pgo::HeatMap;
+use crate::synthesis::cm_binding::CmCallSites;
 use crate::synthesis::effect_dispatch::{HandlerSlot, WrapperIndex};
 use crate::tir::{
     BuiltinDeclarations, StructDef, TirEnum, TirFlags, TirFunction, TirGlobal, TirStruct, TirTest,
@@ -49,6 +50,9 @@ pub struct FlatPackage {
 
     /// See [`Package`](crate::package::Package).
     pub dispatch_wrappers: WrapperIndex,
+
+    /// See [`Package`](crate::package::Package).
+    pub cm_call_sites: CmCallSites,
 
     /// The slots of the handler context, which `synthesis::handler_context`
     /// lays out.

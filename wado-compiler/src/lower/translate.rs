@@ -110,6 +110,7 @@ pub fn translate(
         type_table,
         interner: _,
         dispatch_wrappers: _,
+        cm_call_sites: _,
         handler_slots: _,
         functions,
         structs,

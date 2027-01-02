@@ -20,7 +20,6 @@ pub mod traits;
 pub mod widen;
 pub mod worker_entries;
 
-use std::sync::Arc;
 
 use crate::compiler_host::Code;
 use crate::module_source::ModuleSource;
@@ -115,18 +114,13 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
         list_view::expand_list_views(module, &tt, &trait_env);
     }
 
-    // Effect-dispatch wrapper synthesis and call-site rewriting run before
-    // cm_binding, so a user resource call is intercepted at its pre-cm_binding
-    // `cm_name`-tagged shape and routed to the dispatch wrapper, whose fallback
-    // emits that same shape for cm_binding to rewrite uniformly.
-    let registry = Arc::clone(&project.cm_interface_registry);
-    let call_sites = CmCallSites::new(&registry, &project);
-    let mut project = effect_dispatch::synthesize_pre_cm_binding(project, &call_sites)
-        .map_err(SynthesisError::from)?;
+    let call_sites = CmCallSites::new(&project);
+    let mut project =
+        effect_dispatch::synthesize_dispatch(project, &call_sites).map_err(SynthesisError::from)?;
+    project.cm_call_sites = call_sites;
 
     // Before CM bindings, which export `respond`.
     worker_entries::synthesize_worker_export(&mut project);
 
-    let project = cm_binding::generate_adapters(project, &call_sites)?;
-    Ok(project)
+    cm_binding::generate_export_adapters(project)
 }

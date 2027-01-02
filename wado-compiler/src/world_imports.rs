@@ -22,6 +22,7 @@ use crate::name::{FunctionId, global_init_target};
 use crate::nir_package::AmbientStream;
 use crate::prelower_reach::{Callee, callees, function_key};
 use crate::tir::{DeclarationLookup, TemplateId, TirExpr, TirExprKind, TirFunction};
+use crate::synthesis::effect_dispatch::dispatch_wrapper_of;
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::world_conformance::ImportBound;
@@ -175,6 +176,14 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
                 .filter_map(resolve)
                 .collect();
             if let Node::Template(id) = key {
+                let mut unbound = UnboundCalls::new(flat);
+                unbound.walk_block(body);
+                imports.extend(unbound.interfaces);
+                called.extend((unbound.wrappers.into_iter()).map(|name| {
+                    (functions.get_key_value(&Node::Function(name)))
+                        .expect("a dispatch wrapper is a root")
+                        .0
+                }));
                 called.extend(instantiated.closed_selections(id).map(|name| {
                     (functions.get_key_value(&Node::Function(name)))
                         .expect("a closed selection is instantiated")
@@ -345,6 +354,38 @@ impl AuthoredKind {
             Self::Function => "function",
             Self::Initializer => "initializer",
         }
+    }
+}
+
+/// What the calls of a template bring in, which only an instance's are bound
+/// for.
+struct UnboundCalls<'a> {
+    flat: &'a FlatPackage,
+    /// The interfaces of the CM imports called.
+    interfaces: IndexSet<String>,
+    /// The dispatch wrappers answering the other calls of an operation.
+    wrappers: IndexSet<FunctionId>,
+}
+
+impl<'a> UnboundCalls<'a> {
+    fn new(flat: &'a FlatPackage) -> Self {
+        Self {
+            flat,
+            interfaces: IndexSet::default(),
+            wrappers: IndexSet::default(),
+        }
+    }
+}
+
+impl TirRefVisitor for UnboundCalls<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let Some(wrapper) = dispatch_wrapper_of(expr, self.flat) {
+            self.wrappers.insert(wrapper);
+        } else if let Some((_, _, import)) = self.flat.cm_call_sites.import_of(expr, self.flat) {
+            let interface = import.interface().map(|interface| interface.path.clone());
+            self.interfaces.extend(interface);
+        }
+        self.walk_expr(expr);
     }
 }
 

@@ -19,16 +19,19 @@ export bindings described here.
 ### Bindings are TIR functions
 
 One type-driven, recursive synthesizer generates every binding as a TIR
-function. Synthesis runs after the effect check and before monomorphization. A
-binding then goes through monomorphization, lowering, optimization, WIR and
-codegen like any other function. So the optimizer can inline a small binding and
-fold its branches, and codegen knows nothing about lifting or lowering.
-`wado dump` shows the whole CM glue as TIR.
+function, which then goes through lowering, optimization, WIR and codegen like
+any other. So the optimizer can inline a small binding and fold its branches,
+and codegen knows nothing about lifting or lowering. `wado dump` shows the whole
+CM glue as TIR.
 
-An operation on a stream or a future, and the release of a resource, is bound
-after monomorphization instead, in every function alike. A generic body names its
-payload by a type parameter until then, and drop elaboration, which inserts most
-releases, runs there.
+What the host calls is bound before monomorphization: an export's signature is
+concrete. What the program calls is bound after it: an import, an operation on a
+stream or a future, and the release of a resource. A generic body leaves a
+payload or a resource's type arguments open until then, and drop elaboration,
+which inserts most releases, runs there. An installed handler takes a call before
+any binding does. A binding calls generics of its own, whose instances hold
+calls to bind in turn, so binding and instantiating repeat until nothing is
+added.
 
 ### Lifting and lowering follow the type
 
@@ -75,7 +78,7 @@ A reference crosses only as a borrowed resource handle, on an import
 
 ### Import adapters
 
-Each import the program references gets one adapter. The adapter takes
+Each import that a call the program reaches names gets one adapter. The adapter takes
 Wado-typed parameters and lowers them to flat values. It calls the lowered import
 through a `CmRawCall`. A sync import's result is lifted back to a Wado value,
 through an out-pointer when it flattens to more than one core value. An async

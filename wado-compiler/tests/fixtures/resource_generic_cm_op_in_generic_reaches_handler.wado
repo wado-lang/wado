@@ -1,0 +1,34 @@
+// A generic function names the resource's instance by its own parameter. The
+// handler installed for `Counter<i32>` answers the call of `ask::<i32>`, as it
+// answers one written `Counter::<i32>::value()`.
+use { println, Stdout } from "core:cli";
+
+#[cm("example:demo/counter", linearity = "unrestricted", repr = "externref")]
+resource Counter<T = i32> {
+    #[cm("example:demo/counter#value")]
+    fn value() -> i32;
+}
+
+struct Fixed {
+    n: i32,
+}
+
+impl Counter<i32> for Fixed {
+    fn value(&self) -> i32 {
+        resume self.n;
+    }
+}
+
+fn ask<T>() -> i32 with Counter {
+    return Counter::<T>::value();
+}
+
+export fn run() with Stdout {
+    let mut fixed = Fixed { n: 7 };
+    with Counter<i32> => &mut fixed do {
+        println(`${ask::<i32>()}`);
+    }
+}
+
+__DATA__
+{"stdout": "7\n"}
