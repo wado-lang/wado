@@ -2,7 +2,7 @@
 //! (`wado-compiler/ref/rfc8949.txt`). Each `enc`/`dec` assertion cites the
 //! value and its canonical diagnostic/hex form from that table.
 
-use { to_bytes, to_bytes_canonical, from_bytes } from "core:cbor";
+use { Decimals, to_bytes, to_bytes_canonical, from_bytes } from "core:cbor";
 use {
     Serialize,
     Deserialize,
@@ -1054,13 +1054,40 @@ test "a number keeps every digit both ways" {
         [1e-400, "c4 82 39 018f 01", "1e-400"],
     ];
     for let [number, wire, back] of cases {
-        let bytes = to_bytes(&number).unwrap();
+        let bytes = to_bytes(&number, _::Exact).unwrap();
         assert bytes == hex(wire), `${number}`;
         assert `${from_bytes::<NumberLiteral>(bytes).unwrap()}` == back;
     }
     // The canonical form takes the shortest float.
     let half: NumberLiteral = 0.5;
     assert to_bytes_canonical(&half).unwrap() == hex("fa 3f000000");
+}
+
+test "encode: a fraction is the nearest f64 unless asked for exactly" {
+    let printed: NumberLiteral = -65.613616999999977;
+    assert to_bytes(&printed).unwrap() == to_bytes(&-65.61361699999998).unwrap();
+    assert to_bytes(&printed, _::Exact).unwrap() == hex("c4 82 2e 3b 00e91b3cadb6a9e8");
+    let tiny: NumberLiteral = 1e-400;
+    assert to_bytes(&tiny).unwrap() == to_bytes(&0.0).unwrap();
+    let huge: NumberLiteral = 15e400;
+    for let result of [
+        to_bytes(&huge),
+        to_bytes_canonical(&huge),
+    ] as List<Result<ByteList, SerializeError>> {
+        assert result matches { Err(e) && e.message == "15e400 is past f64's range" };
+    }
+
+    // An integer is exact either way, and what holds a number passes the choice on.
+    let list = Value::List([
+        Value::Number(36893488147419103232),
+        Value::Number(printed),
+    ]);
+    let mut map = HashMap::<String, Value>::new();
+    map["a"] = list;
+    let exact = hex("a1 6161 82 c2 49 020000000000000000 c4 82 2e 3b 00e91b3cadb6a9e8");
+    assert to_bytes(&map, _::Exact).unwrap() == exact && to_bytes_canonical(&map, _::Exact).unwrap() == exact;
+    let exact_value = from_bytes::<Value>(exact).unwrap();
+    assert from_bytes::<Value>(to_bytes(&map).unwrap()) matches { Ok(v) && v != exact_value };
 }
 
 test "decode: a decimal fraction (RFC 8949 §3.4.4)" {

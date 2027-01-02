@@ -60,11 +60,11 @@ need: their claim and header labels are integers. The API is bytes-only.
 /// Serialize to CBOR using preferred (shortest) serialization. Not guaranteed
 /// to be deterministic across equal values whose maps were built in different
 /// orders; use `to_bytes_canonical` when byte-exact reproducibility matters.
-pub fn to_bytes<T: Serialize>(value: &T) -> Result<ByteList, SerializeError>;
+pub fn to_bytes<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError>;
 
 /// Serialize using the Core Deterministic Encoding profile (RFC 8949 §4.2.1),
 /// with the documented float caveat below.
-pub fn to_bytes_canonical<T: Serialize>(value: &T) -> Result<ByteList, SerializeError>;
+pub fn to_bytes_canonical<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError>;
 
 /// Deserialize from CBOR. `strict` (default `true`) rejects items the target
 /// cannot represent; `strict = false` is only meaningful when deserializing
@@ -76,6 +76,10 @@ pub fn from_bytes<T: Deserialize, B: AsByteSlice>(
     max_depth: i32 = DEFAULT_MAX_DEPTH,
 ) -> Result<T, DeserializeError>;
 ```
+
+`Decimals` says how a `NumberLiteral` spelled with a point or an exponent is
+written; [Exact Numbers in Serde](./wep-2027-01-02-exact-numbers-in-serde.md)
+decides it.
 
 There is no `to_bytes_pretty` (CBOR is binary). Diagnostic notation (RFC 8949
 §8) is out of scope; if needed it becomes a separate debug helper later.

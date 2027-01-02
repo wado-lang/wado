@@ -2,6 +2,7 @@
 // a `core:value::Value` is one.
 
 use { to_string, from_string } from "core:json";
+use cbor from "core:cbor";
 use { Value, from_value } from "core:value";
 
 struct Price { amount: NumberLiteral }
@@ -10,6 +11,13 @@ test {
     let price = from_string::<Price>(`{"amount":123456789012345678.90}`).unwrap();
     assert `${price.amount}` == "123456789012345678.90";
     assert to_string(&price).unwrap() == `{"amount":123456789012345678.90}`;
+}
+
+test {
+    let printed: NumberLiteral = 0.10000000000000001;
+    assert cbor::to_bytes(&printed).unwrap() == cbor::to_bytes(&0.1).unwrap();
+    let exact = cbor::to_bytes(&printed, _::Exact).unwrap();
+    assert `${cbor::from_bytes::<NumberLiteral>(exact).unwrap()}` == "0.10000000000000001";
 }
 
 test {

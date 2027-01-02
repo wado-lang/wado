@@ -131,15 +131,23 @@ derived impl would write `{"text":"1.5"}`.
 ### CBOR
 
 - `serialize_number` writes a number spelled with no point and no exponent as an
-  integer, or as a bignum past 64 bits. It writes any other as a float where an
-  `f64` holds it, and otherwise as a decimal fraction (tag 4). An `f64` holds the
-  number that its shortest decimal spells. So `0.1` is held, and
-  `0.10000000000000001` is not.
-- RFC 8949 § 6.2 suggests rounding JSON's fractions to binary64: "Decimal
-  representation should only be used on the CBOR side if that is specified in a
-  protocol." That would lose what a `NumberLiteral` is for. So a fraction that
-  some C library printed with 17 digits is a decimal fraction here, which is
-  longer, and which a decoder without tag 4 cannot read.
+  integer, or as a bignum past 64 bits. It writes any other as the nearest `f64`,
+  and refuses one past the range. RFC 8949 § 6.2 suggests so for JSON's fractions:
+  "Decimal representation should only be used on the CBOR side if that is
+  specified in a protocol."
+- A caller whose protocol does specify it says so with
+  `to_bytes(&v, _::Exact)`, and the same for `to_bytes_canonical`. The argument is
+  an `enum Decimals { Rounded, Exact }`. An exact number is a float where an `f64`
+  holds it, and otherwise a decimal fraction (tag 4). An `f64` holds the number
+  that its shortest decimal spells. So `0.1` is held, and `0.10000000000000001` is
+  not.
+- The default loses digits of a `NumberLiteral` without an error. In return it is
+  short, fast, and readable by a decoder without tag 4. A fraction that some C
+  library printed with 17 digits, as in many JSON files, is otherwise a decimal
+  fraction, though it came from an `f64`.
+- The choice is an argument and not a type parameter, because a program can then
+  take it from its configuration. Its cost is one branch for each fraction, next
+  to reading the fraction's text.
 - `deserialize_number` reads an integer, a bignum of any length, a float and a
   decimal fraction. A NaN or an infinity is an `Err`.
 - `deserialize_any` calls `visit_number` for a bignum past 128 bits and for a
@@ -187,7 +195,7 @@ written back with every number exact.
 
 - A decimal type of any package is a JSON number by calling `serialize_number`
   and `deserialize_number`.
-- Reading JSON into a `Value` and writing it back converts no number to binary
+- Reading JSON into a `Value` and writing it back as JSON converts no number to binary
   and none to decimal. Arithmetic on a number of a `Value` converts it first, and
   reading CBOR into a `Value` spells each number in decimal.
 - A program that matches `Int` or `Float` of a `Value` changes to `Number`.

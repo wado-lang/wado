@@ -189,6 +189,31 @@ fn write_bignum(buf: &mut ByteList, tag: u64, mag: u128) {
     }
 }
 
+/// How a `NumberLiteral` spelled with a point or an exponent is written. One
+/// spelled with neither is an integer either way.
+pub enum Decimals {
+    /// As the nearest f64, which RFC 8949 §6.2 suggests and every decoder
+    /// reads. A number past f64's range is an `Err`.
+    Rounded,
+    /// As the f64 whose shortest decimal it is, where there is one, and
+    /// otherwise as a decimal fraction (tag 4), which not every decoder reads.
+    Exact,
+}
+
+/// The float to write `v` as, or `None` where it is no float.
+fn float_of(v: &NumberLiteral, decimals: Decimals) -> Result<Option<f64>, SerializeError> {
+    if v.is_integer_text() {
+        return Result::Ok(null);
+    }
+    if decimals == _::Exact {
+        return Result::Ok(v.to_exact_f64());
+    }
+    return match f64::from_str(v.as_str_slice()) {
+        Ok(x) => Result::Ok(Option::Some(x)),
+        Err(_) => Result::Err(SerializeError::unsupported_value(`${v} is past f64's range`)),
+    };
+}
+
 /// `v`, which is no float, as an integer where it is spelled as one, and
 /// otherwise as a decimal fraction (RFC 8949 §3.4.4).
 fn write_exact_number(buf: &mut ByteList, v: &NumberLiteral) -> Result<(), SerializeError> {
@@ -411,6 +436,8 @@ pub struct CborVariantSerializer {
 pub struct CborSerializer {
     /// The bytes written so far.
     pub buf: ByteList,
+    /// How a fraction is written.
+    pub decimals: Decimals = Decimals::Rounded,
 }
 
 impl SerializeSeq<CborSerializer> for CborSeqSerializer {
@@ -514,7 +541,7 @@ impl Serializer for CborSerializer {
     }
 
     fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
-        if !v.is_integer_text() && let Some(x) = v.to_exact_f64() {
+        if let Some(x) = float_of(&v, self.decimals)? {
             return self.serialize_f64(x);
         }
         return write_exact_number(&mut self.buf, &v);
@@ -598,8 +625,8 @@ impl Serializer for CborSerializer {
 /// Not guaranteed to be deterministic across equal values whose maps were built
 /// in different orders; use `to_bytes_canonical` when byte-exact reproducibility
 /// matters (e.g. COSE/CWT signing).
-pub fn to_bytes<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut ser = CborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
+pub fn to_bytes<T: Serialize>(value: &T, decimals: Decimals = Decimals::Rounded) -> Result<ByteList, SerializeError> {
+    let mut ser = CborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY), decimals };
     value.serialize(&mut ser)?;
     return Result::Ok(ser.buf);
 }
@@ -661,8 +688,8 @@ fn emit_sorted_map(buf: &mut ByteList, entries: &mut List<[ByteList, ByteList]>)
     }
 }
 
-fn canonical_encode<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(16) };
+fn canonical_encode<T: Serialize>(value: &T, decimals: Decimals) -> Result<ByteList, SerializeError> {
+    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(16), decimals };
     value.serialize(&mut ser)?;
     return Result::Ok(ser.buf);
 }
@@ -685,6 +712,8 @@ pub struct CanonicalCborVariantSerializer {
 pub struct CanonicalCborSerializer {
     /// The bytes written so far.
     pub buf: ByteList,
+    /// How a fraction is written.
+    pub decimals: Decimals = Decimals::Rounded,
 }
 
 impl SerializeSeq<CanonicalCborSerializer> for CanonicalCborSeqSerializer {
@@ -698,13 +727,13 @@ impl SerializeSeq<CanonicalCborSerializer> for CanonicalCborSeqSerializer {
 }
 
 impl SerializeMap<CanonicalCborSerializer> for CanonicalCborMapSerializer {
-    fn key<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError> {
-        self.pending_key = canonical_encode(&key)?;
+    fn key<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError> {
+        self.pending_key = canonical_encode(&key, s.decimals)?;
         return Result::Ok(());
     }
 
-    fn value<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError> {
-        let vbuf = canonical_encode(&value)?;
+    fn value<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError> {
+        let vbuf = canonical_encode(&value, s.decimals)?;
         self.entries.push([self.pending_key, vbuf]);
         return Result::Ok(());
     }
@@ -718,13 +747,13 @@ impl SerializeMap<CanonicalCborSerializer> for CanonicalCborMapSerializer {
 impl SerializeStruct<CanonicalCborSerializer> for CanonicalCborStructSerializer {
     fn field<T: Serialize, N: AsStrSlice>(
         &mut self,
-        _s: &mut CanonicalCborSerializer,
+        s: &mut CanonicalCborSerializer,
         name: N,
         value: &T,
     ) -> Result<(), SerializeError> {
         let mut kbuf = ByteList::with_capacity(name.len() + 1);
         write_text(&mut kbuf, name);
-        let vbuf = canonical_encode(&value)?;
+        let vbuf = canonical_encode(&value, s.decimals)?;
         self.entries.push([kbuf as ByteList, vbuf]);
         return Result::Ok(());
     }
@@ -792,7 +821,7 @@ impl Serializer for CanonicalCborSerializer {
     }
 
     fn serialize_number(&mut self, v: &NumberLiteral) -> Result<(), SerializeError> {
-        if !v.is_integer_text() && let Some(x) = v.to_exact_f64() {
+        if let Some(x) = float_of(&v, self.decimals)? {
             return self.serialize_f64(x);
         }
         return write_exact_number(&mut self.buf, &v);
@@ -879,8 +908,11 @@ impl Serializer for CanonicalCborSerializer {
 ///
 /// Float caveat: the ladder stops at binary32, so output may differ from a
 /// reference deterministic encoder on float-bearing values.
-pub fn to_bytes_canonical<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
+pub fn to_bytes_canonical<T: Serialize>(
+    value: &T,
+    decimals: Decimals = Decimals::Rounded,
+) -> Result<ByteList, SerializeError> {
+    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY), decimals };
     value.serialize(&mut ser)?;
     return Result::Ok(ser.buf);
 }

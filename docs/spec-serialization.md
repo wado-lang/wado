@@ -274,15 +274,31 @@ It writes `f32` and `f64` at their own widths. `to_bytes_canonical` writes an
 like any other.
 
 A `NumberLiteral` spelled with no point and no exponent is an integer or a
-bignum. Any other is the `f64` whose shortest decimal it is, where there is one,
-and otherwise a decimal fraction (RFC 8949 §3.4.4, tag 4). A reader takes each of
-those forms as a `NumberLiteral`, but a NaN or an infinity is an `Err`. A bignum
-of more than 1024 bytes is an `Err` both ways.
+bignum. Any other is written as `to_bytes` and `to_bytes_canonical` are told by
+their last argument, a `Decimals`:
+
+- `Rounded`, the default, writes the nearest `f64`, and refuses a number past the
+  range.
+- `Exact` writes the `f64` whose shortest decimal the number is, where there is
+  one, and otherwise a decimal fraction (RFC 8949 §3.4.4, tag 4). Some decoders
+  do not read tag 4.
+
+<!-- {"fixture":"spec_serialization_numbers.wado"} -->
+
+```wado
+let printed: NumberLiteral = 0.10000000000000001;
+assert cbor::to_bytes(&printed).unwrap() == cbor::to_bytes(&0.1).unwrap();
+let exact = cbor::to_bytes(&printed, _::Exact).unwrap();
+assert `${cbor::from_bytes::<NumberLiteral>(exact).unwrap()}` == "0.10000000000000001";
+```
+
+A reader takes each of those forms as a `NumberLiteral`, but a NaN or an infinity
+is an `Err`. A bignum of more than 1024 bytes is an `Err` both ways.
 
 ## Dynamic Values (`core:value`)
 
 A `core:value::Value` holds a value of any shape, and each number in it as a
-`NumberLiteral`. So reading a document and writing it back changes no number,
+`NumberLiteral`. So reading a JSON document and writing it back changes no number,
 and `from_value` decides what type one becomes:
 
 <!-- {"fixture":"spec_serialization_numbers.wado"} -->
