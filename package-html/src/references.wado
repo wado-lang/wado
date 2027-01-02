@@ -1,0 +1,128 @@
+//! Character references: `&amp;`, `&#38;` and `&#x26;`.
+
+use { HashMap } from "core:collections";
+
+/// What a name stands for.
+struct Named {
+    characters: StrSlice,
+    /// Whether the name is read without its semicolon too.
+    bare: bool,
+}
+
+/// The named character references table. `tools/references.wado` writes it.
+global NAMED: HashMap<StrSlice, Named> = read_table(#include_str("../assets/references.txt"));
+
+/// The length of the longest name read without its semicolon.
+global LONGEST_BARE: i32 = 6;
+
+fn read_table(text: String) -> HashMap<StrSlice, Named> {
+    let mut table = HashMap::<StrSlice, Named>::with_capacity(2200);
+    for let line of text.split("\n") {
+        let Some([name, characters]) = line.split_once(" ") else {
+            continue;
+        };
+        table[name.trim_suffix("!")] = {
+            characters: if characters == "\\n" { "\n" } else { characters },
+            bare: name.ends_with("!"),
+        };
+    }
+    return table;
+}
+
+/// What the `&` at `at` in `text` begins: what it stands for, and where the
+/// text after it starts. One that begins no reference stands for itself.
+internal fn read_reference(text: StrSlice, at: i32, in_attribute: bool) -> [StrSlice, i32] {
+    let start = at + 1;
+    let read = if byte(text, start) == b'#' { numeric(text, start + 1) } else { named(text, start, in_attribute) };
+    return read.unwrap_or([text.slice(at, start), start]);
+}
+
+fn byte(text: StrSlice, at: i32) -> u8 {
+    return if at < text.len() { text.byte_at(at) } else { 0 };
+}
+
+fn named(text: StrSlice, start: i32, in_attribute: bool) -> Option<[StrSlice, i32]> {
+    let mut end = start;
+    while byte(text, end).is_ascii_alphanumeric() {
+        end += 1;
+    }
+    if byte(text, end) == b';' && let Some(name) = NAMED.get(text.slice(start, end)) {
+        return Some([name.characters, end + 1]);
+    }
+    for let mut stop = i32::min(end, start + LONGEST_BARE); stop > start; stop -= 1 {
+        let Some(name) = NAMED.get(text.slice(start, stop)) else {
+            continue;
+        };
+        if !name.bare {
+            continue;
+        }
+        // "… and the next input character is either a U+003D EQUALS SIGN
+        // character (=) or an ASCII alphanumeric, then, for historical reasons,
+        // flush code points consumed as a character reference".
+        let next = byte(text, stop);
+        if in_attribute && (next == b'=' || next.is_ascii_alphanumeric()) {
+            return null;
+        }
+        return Some([name.characters, stop]);
+    }
+    return null;
+}
+
+/// The rest of a numeric reference, its `&#` already read.
+fn numeric(text: StrSlice, start: i32) -> Option<[StrSlice, i32]> {
+    let hex = byte(text, start) == b'x' || byte(text, start) == b'X';
+    let digits = if hex { start + 1 } else { start };
+    let radix: u32 = if hex { 16 } else { 10 };
+    let mut at = digits;
+    let mut code: u32 = 0;
+    loop {
+        let c = byte(text, at) as char;
+        if !(c.is_ascii_digit() || hex && c.is_hexdigit()) {
+            break;
+        }
+        // Past the last character it only has to stay there.
+        code = u32::min(code * radix + c.hex_digit_value() as u32, 0x11_0000);
+        at += 1;
+    }
+    if at == digits {
+        return null;
+    }
+    let end = if byte(text, at) == b';' { at + 1 } else { at };
+    return Some([`${numbered(code)}`.as_str_slice(), end]);
+}
+
+/// The character the number `code` refers to.
+fn numbered(code: u32) -> char {
+    return match code {
+        0 => '\u{FFFD}',
+        0x80 => '€',
+        0x82 => '‚',
+        0x83 => 'ƒ',
+        0x84 => '„',
+        0x85 => '…',
+        0x86 => '†',
+        0x87 => '‡',
+        0x88 => 'ˆ',
+        0x89 => '‰',
+        0x8A => 'Š',
+        0x8B => '‹',
+        0x8C => 'Œ',
+        0x8E => 'Ž',
+        0x91 => '‘',
+        0x92 => '’',
+        0x93 => '“',
+        0x94 => '”',
+        0x95 => '•',
+        0x96 => '–',
+        0x97 => '—',
+        0x98 => '˜',
+        0x99 => '™',
+        0x9A => 'š',
+        0x9B => '›',
+        0x9C => 'œ',
+        0x9E => 'ž',
+        0x9F => 'Ÿ',
+        // Past the last character, or a surrogate.
+        _ => char::try_from(code).unwrap_or('\u{FFFD}'),
+    };
+}
