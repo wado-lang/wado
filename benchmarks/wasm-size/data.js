@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798865635479,
+  "lastUpdate": 1798869193110,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110365,6 +110365,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/402909b808ead7c9c19c21c6981d5610d392c1fa"
         },
         "date": 1798865634612,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9fd4bbf9c97757de130086619cb0b9039db431aa",
+          "message": "Merge pull request #3498 from wado-lang/gfx/hopeful-newton-uw7m24\n\nfeat(playground): show a module's documentation in the browser, as the page wado doc writes",
+          "timestamp": "2027-01-02T03:39:08Z",
+          "tree_id": "343ad3c6549598d3aa30644095f62aeb48ba383f",
+          "url": "https://github.com/wado-lang/wado/commit/9fd4bbf9c97757de130086619cb0b9039db431aa"
+        },
+        "date": 1798869191904,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
