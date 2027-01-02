@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798881992941,
+  "lastUpdate": 1798883383068,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110629,6 +110629,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d6283d31c120840d7f6596973fa666202cdca056"
         },
         "date": 1798881991859,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a5465486c5eb23ed7a705aedc4f8cdae8291560a",
+          "message": "Merge pull request #3504 from wado-lang/gfx/closure-inspect-source\n\nfix(inspect): print a closure as it is written, keeping its type arguments",
+          "timestamp": "2027-01-02T08:45:11Z",
+          "tree_id": "f298f2cbec4baab9719da6bb697873663f5ba852",
+          "url": "https://github.com/wado-lang/wado/commit/a5465486c5eb23ed7a705aedc4f8cdae8291560a"
+        },
+        "date": 1798883382308,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
